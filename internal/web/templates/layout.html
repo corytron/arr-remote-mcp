@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>{{template "title" .Page}} · sonarr-remote-mcp</title>
+<title>{{template "title" .Page}} · Sonarr Remote MCP</title>
 <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
 <link rel="icon" href="{{asset "favicon.ico"}}" sizes="48x48">
 <link rel="apple-touch-icon" href="{{asset "apple-touch-icon.png"}}">
@@ -14,11 +14,11 @@
 <a class="skip" href="#app">Skip to content</a>
 {{sprite}}
 <header class="topbar"><div class="topbar-in">
-<a class="brand" href="/sessions"><img class="mark" src="{{asset "logo-mark.svg"}}" alt="" width="28" height="28"><span class="vh">sonarr-remote-mcp home</span><b aria-hidden="true">sonarr-remote-<span>mcp</span></b></a>
+<a class="brand" href="/sessions"><img class="mark" src="{{asset "logo-mark.svg"}}" alt="" width="34" height="34"><span class="vh">Sonarr Remote MCP home</span><b aria-hidden="true">Sonarr Remote MCP</b></a>
 {{with .Site.Host}}<span class="host" title="Server address"><span class="dot{{if $.Site.Sonarr}}{{if (call $.Site.Sonarr).OK}} live{{else}} off{{end}}{{end}}" aria-hidden="true"></span>{{.}}</span>{{end}}
 </div></header>
 {{template "main" .}}
-<footer class="foot"><div class="foot-in"><span>sonarr-remote-mcp {{.Site.Version}} · Apache-2.0</span><span>Unofficial · not affiliated with Sonarr</span></div></footer>
+<footer class="foot"><div class="foot-in"><span>Sonarr Remote MCP {{.Site.Version}} · Apache-2.0</span><span>Unofficial · not affiliated with Sonarr</span></div></footer>
 {{if .Script}}<script src="/login/passkey.js"></script>
 {{end}}</body>
 </html>

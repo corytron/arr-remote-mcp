@@ -10,6 +10,7 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 ## Unreleased
 
 ### Added
+- The sign-in, consent and Connected apps pages take a Sonarr-like dark look with their own icon (#14).
 - The design contract and the Sonarr API research note (#1).
 - The server itself: OAuth 2.1 sign-in with a passkey, the consent page with "Add series, run searches and scans, and import stuck downloads" ticked by default and "Delete series" unticked (offered only with `SONARR_MCP_ENABLE_DELETE=true`), Connected apps with Sonarr's link state, and the settings `SONARR_MCP_PUBLIC_URL`, `SONARR_MCP_SONARR_URL` and `SONARR_MCP_SONARR_API_KEY` (#3).
 - Read tools: `list_series`, `get_series`, `lookup_series`, `get_health` (Sonarr, health issues, download clients, indexers, import lists, notifications, root folders, disks), `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates` and `get_command`. A season pack shows as one queue item. Provider settings are never read into the output. (#5)

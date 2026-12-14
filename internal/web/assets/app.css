@@ -1,43 +1,45 @@
-/* truenas-remote-mcp — app.css (served as /assets/app.css; needs style-src 'self'). */
+/* sonarr-remote-mcp — app.css (served as /assets/app.css; needs style-src 'self'). Design §3.2. */
 :root{
   color-scheme:dark;
-  --bg:#0e1014;--bg-2:#13161b;--surface:#181b21;--surface-2:#1e2229;--surface-3:#262b33;
-  --line:#2a2f37;--line-2:#363c46;--text:#e8ebef;--muted:#9da6b2;--faint:#6f7884;
-  --primary:#4aa8f5;--primary-2:#2b8de6;--btn:#1a70c8;--btn-2:#155fae;--on-btn:#fff;
-  --success:#4cc987;--warning:#f0b43c;--danger:#f2716b;
-  --success-bg:rgba(76,201,135,.12);--warning-bg:rgba(240,180,60,.11);--danger-bg:rgba(242,113,107,.12);--primary-bg:rgba(74,168,245,.12);
-  --glow-a:rgba(43,141,230,.20);--glow-b:rgba(76,201,135,.08);--grid:rgba(255,255,255,.028);
-  --glass:rgba(20,23,28,.72);--hi:rgba(255,255,255,.05);
+  --frame:#18233a;--frame-2:#1f2d49;--frame-text:#e8eef7;--frame-muted:#a7b6cc;--frame-line:#2c3c5c;
+  --bg:#131b2b;--bg-2:#0f1624;--surface:#1b2538;--surface-2:#202c42;--surface-3:#283650;
+  --line:#2b3a56;--line-2:#3a4b6b;--text:#e8edf5;--muted:#a3b2c8;--faint:#8a9ab3;
+  --primary:#35c5f4;--primary-2:#5dd2f8;--btn:#35c5f4;--btn-2:#27b3e2;--on-btn:#06202e;
+  --success:#4cc987;--warning:#f0b43c;--danger:#f58680;
+  --success-bg:rgba(76,201,135,.12);--warning-bg:rgba(240,180,60,.11);--danger-bg:rgba(245,134,128,.12);--primary-bg:rgba(53,197,244,.12);
+  --glow-a:rgba(53,197,244,.10);--glow-b:rgba(76,201,135,.04);--grid:rgba(255,255,255,.0);
+  --glass:var(--frame);--hi:rgba(255,255,255,.04);
   --sh-1:0 1px 2px rgba(0,0,0,.4),0 2px 8px rgba(0,0,0,.25);
   --sh-2:0 1px 2px rgba(0,0,0,.4),0 12px 32px -8px rgba(0,0,0,.55);
   --sh-3:0 2px 4px rgba(0,0,0,.4),0 28px 64px -16px rgba(0,0,0,.7);
-  --r-sm:6px;--r:10px;--r-lg:14px;--r-xl:20px;
-  --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r-sm:4px;--r:6px;--r-lg:8px;--r-xl:12px;
+  --sans:"Roboto","open sans","Helvetica Neue",Helvetica,Arial,sans-serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;
   --ease:cubic-bezier(.2,.7,.2,1);
+  --side:236px;
 }
 @media (prefers-color-scheme:light){:root:not(.theme-dark){
   color-scheme:light;
-  --bg:#f2f4f7;--bg-2:#eaedf1;--surface:#fff;--surface-2:#f7f9fb;--surface-3:#eef1f5;
-  --line:#dce1e8;--line-2:#c9d0da;--text:#121821;--muted:#545f6e;--faint:#8a94a2;
-  --primary:#1366c2;--primary-2:#0f58a8;--btn:#1668c4;--btn-2:#0f57a6;
-  --success:#17804a;--warning:#93570a;--danger:#c0362f;
-  --success-bg:#e5f5ec;--warning-bg:#fdf3e1;--danger-bg:#fde9e8;--primary-bg:#e6f0fb;
-  --glow-a:rgba(22,104,196,.10);--glow-b:rgba(23,128,74,.06);--grid:rgba(18,24,33,.035);
-  --glass:rgba(255,255,255,.78);--hi:rgba(255,255,255,.9);
+  --bg:#eef2f7;--bg-2:#e6ecf3;--surface:#fff;--surface-2:#f6f9fc;--surface-3:#e9eff6;
+  --line:#d5dde8;--line-2:#bcc8d8;--text:#14202f;--muted:#4b5a6f;--faint:#5a697e;
+  --primary:#0b6f9c;--primary-2:#085a80;--btn:#35c5f4;--btn-2:#27b3e2;--on-btn:#06202e;
+  --success:#136e3f;--warning:#8a5208;--danger:#b32f29;
+  --success-bg:#e5f5ec;--warning-bg:#fdf3e1;--danger-bg:#fde9e8;--primary-bg:#e3f4fb;
+  --glow-a:rgba(53,197,244,.08);--glow-b:rgba(23,128,74,.0);--grid:rgba(18,24,33,0);
+  --hi:rgba(255,255,255,.9);
   --sh-1:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
   --sh-2:0 1px 2px rgba(16,24,40,.05),0 12px 28px -10px rgba(16,24,40,.16);
   --sh-3:0 2px 4px rgba(16,24,40,.05),0 28px 60px -18px rgba(16,24,40,.24);
 }}
 :root.theme-light{
   color-scheme:light;
-  --bg:#f2f4f7;--bg-2:#eaedf1;--surface:#fff;--surface-2:#f7f9fb;--surface-3:#eef1f5;
-  --line:#dce1e8;--line-2:#c9d0da;--text:#121821;--muted:#545f6e;--faint:#8a94a2;
-  --primary:#1366c2;--primary-2:#0f58a8;--btn:#1668c4;--btn-2:#0f57a6;
-  --success:#17804a;--warning:#93570a;--danger:#c0362f;
-  --success-bg:#e5f5ec;--warning-bg:#fdf3e1;--danger-bg:#fde9e8;--primary-bg:#e6f0fb;
-  --glow-a:rgba(22,104,196,.10);--glow-b:rgba(23,128,74,.06);--grid:rgba(18,24,33,.035);
-  --glass:rgba(255,255,255,.78);--hi:rgba(255,255,255,.9);
+  --bg:#eef2f7;--bg-2:#e6ecf3;--surface:#fff;--surface-2:#f6f9fc;--surface-3:#e9eff6;
+  --line:#d5dde8;--line-2:#bcc8d8;--text:#14202f;--muted:#4b5a6f;--faint:#5a697e;
+  --primary:#0b6f9c;--primary-2:#085a80;--btn:#35c5f4;--btn-2:#27b3e2;--on-btn:#06202e;
+  --success:#136e3f;--warning:#8a5208;--danger:#b32f29;
+  --success-bg:#e5f5ec;--warning-bg:#fdf3e1;--danger-bg:#fde9e8;--primary-bg:#e3f4fb;
+  --glow-a:rgba(53,197,244,.08);--glow-b:rgba(23,128,74,.0);--grid:rgba(18,24,33,0);
+  --hi:rgba(255,255,255,.9);
   --sh-1:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
   --sh-2:0 1px 2px rgba(16,24,40,.05),0 12px 28px -10px rgba(16,24,40,.16);
   --sh-3:0 2px 4px rgba(16,24,40,.05),0 28px 60px -18px rgba(16,24,40,.24);
@@ -62,7 +64,7 @@ a:hover{text-decoration:underline}
 code,.mono{font-family:var(--mono);font-size:.9em}
 :focus-visible{outline:2px solid var(--primary);outline-offset:3px;border-radius:var(--r-sm)}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.skip{position:absolute;left:12px;top:-48px;z-index:9;padding:8px 12px;background:var(--btn);color:#fff;border-radius:var(--r-sm)}
+.skip{position:absolute;left:12px;top:-48px;z-index:9;padding:8px 12px;background:var(--btn);color:var(--on-btn);border-radius:var(--r-sm)}
 .skip:focus{top:12px}
 .ico{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .ico-sm{width:14px;height:14px}.ico-lg{width:22px;height:22px}
@@ -339,3 +341,32 @@ label.scope{font-size:15px;font-weight:400;color:var(--text);margin:0}.scope .ba
 [hidden]{display:none!important}
 /* Consent: the scope list and the checkbox sit inside the form, spaced like card children. */
 .consent>*+*{margin-top:14px}.consent>.label{margin-top:20px}.consent>.actions{margin-top:22px}
+
+/* Sonarr-like frame (design §3.2): navy sidebar on wide screens, top bar on narrow ones. */
+body{background-image:none}
+body::before{display:none}
+.topbar{background:var(--frame);border-bottom:1px solid var(--frame-line);-webkit-backdrop-filter:none;backdrop-filter:none;color:var(--frame-text)}
+.topbar-in{max-width:none;margin:0;padding:10px 16px}
+.brand{color:var(--frame-text)}
+.brand b{font-weight:500;font-size:15px;letter-spacing:0}
+.brand span{color:inherit}
+.host{background:var(--frame-2);border-color:var(--frame-line);color:var(--frame-muted)}
+.card{background:var(--surface);box-shadow:var(--sh-1)}
+.btn-primary{background:var(--btn);box-shadow:none}
+.btn-primary:hover{box-shadow:none;background:var(--btn-2);filter:none}
+.hero-mark{background:var(--primary-bg);box-shadow:none;border-radius:var(--r-lg)}
+.foot{color:var(--muted)}
+.foot a{color:var(--primary)}
+@media (min-width:900px){
+  body{display:grid;grid-template-columns:var(--side) minmax(0,1fr);grid-template-rows:1fr auto;min-height:100vh}
+  .topbar{grid-column:1;grid-row:1/3;position:sticky;top:0;height:100vh;border-bottom:0;border-right:1px solid var(--frame-line)}
+  .topbar-in{flex-direction:column;align-items:stretch;gap:18px;padding:22px 18px}
+  .brand{gap:12px;padding-bottom:18px;border-bottom:1px solid var(--frame-line)}
+  .brand .mark{width:34px;height:34px}
+  .brand b{line-height:1.2;font-size:16px}
+  .host{margin-left:0;border-radius:var(--r);overflow-wrap:anywhere;font-size:12px}
+  main{grid-column:2;grid-row:1}
+  .foot{grid-column:2;grid-row:2}
+}
+.strip{background:var(--surface)}
+.strip>*{box-shadow:0 0 0 .5px var(--line)}
