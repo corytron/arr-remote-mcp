@@ -1,0 +1,45 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.corytron/sonarr-remote-mcp",
+  "title": "Sonarr Remote MCP",
+  "description": "Remote MCP for Sonarr: TV library, health, queue, stuck-import triage, add series, searches.",
+  "repository": {
+    "url": "https://github.com/corytron/sonarr-remote-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/corytron/sonarr-remote-mcp",
+  "version": "0.0.0-dev",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/corytron/sonarr-remote-mcp:v0.0.0-dev",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:8080/mcp"
+      },
+      "environmentVariables": [
+        {
+          "name": "SONARR_MCP_PUBLIC_URL",
+          "description": "Public https origin of this server; the MCP URL is this plus /mcp",
+          "isRequired": true
+        },
+        {
+          "name": "SONARR_MCP_SONARR_URL",
+          "description": "Sonarr's URL as this container reaches it, http://<host>:8989 (plus any URL base)",
+          "isRequired": true
+        },
+        {
+          "name": "SONARR_MCP_SONARR_API_KEY",
+          "description": "Sonarr API key (Settings > General)",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "SONARR_MCP_ENABLE_DELETE",
+          "description": "true turns on delete_series (off by default)",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

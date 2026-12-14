@@ -1,0 +1,283 @@
+package config
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+func files(m map[string]string) func(string) ([]byte, error) {
+	return func(p string) ([]byte, error) {
+		if v, ok := m[p]; ok {
+			return []byte(v + "\n"), nil
+		}
+		return nil, errors.New("no such file")
+	}
+}
+
+type info struct{ mode fs.FileMode }
+
+func (i info) Name() string       { return "f" }
+func (i info) Size() int64        { return 1 }
+func (i info) Mode() fs.FileMode  { return i.mode }
+func (i info) ModTime() time.Time { return time.Time{} }
+func (i info) IsDir() bool        { return i.mode.IsDir() }
+func (i info) Sys() any           { return nil }
+
+func statMode(m fs.FileMode) func(string) (fs.FileInfo, error) {
+	return func(string) (fs.FileInfo, error) { return info{m}, nil }
+}
+
+var stat600 = statMode(0o600)
+
+func base() map[string]string {
+	return map[string]string{
+		EnvPublicURL: "https://sonarr-mcp.example.net/", EnvSonarrURL: "http://sonarr:8989/",
+		EnvSonarrKeyFile: "/k/api", EnvSessionKeyFile: "/k/session",
+	}
+}
+
+var secrets = map[string]string{"/k/api": "1-key", "/k/session": strings.Repeat("s", 32)}
+
+func TestLoadDefaultsAndDerived(t *testing.T) {
+	c, err := Load(nil, env(base()), files(secrets), stat600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Listen != ":8080" || !c.Writes || c.Delete || c.DataDir != "/data" || c.LogLevel != "info" || len(c.Warnings) != 0 {
+		t.Errorf("defaults: %+v", c)
+	}
+	if c.Issuer() != "https://sonarr-mcp.example.net" || c.Resource() != "https://sonarr-mcp.example.net/mcp" {
+		t.Errorf("issuer/resource: %s %s", c.Issuer(), c.Resource())
+	}
+	if c.SonarrURL != "http://sonarr:8989" {
+		t.Errorf("sonarr url: %q", c.SonarrURL)
+	}
+	if c.SonarrAPIKey != "1-key" {
+		t.Errorf("key not trimmed: %q", c.SonarrAPIKey)
+	}
+}
+
+func TestLoadFeatureFlags(t *testing.T) {
+	for _, tc := range []struct {
+		writes, del  string
+		wantW, wantD bool
+	}{
+		{"", "", true, false}, {"false", "", false, false}, {"TRUE", "true", true, true}, {" false ", " true ", false, true},
+	} {
+		m := base()
+		m[EnvWrites], m[EnvDelete] = tc.writes, tc.del
+		c, err := Load(nil, env(m), files(secrets), stat600)
+		if err != nil || c.Writes != tc.wantW || c.Delete != tc.wantD {
+			t.Errorf("%q/%q: writes=%v delete=%v err=%v", tc.writes, tc.del, c.Writes, c.Delete, err)
+		}
+	}
+}
+
+func TestSonarrURLWarnings(t *testing.T) {
+	for u, warn := range map[string]bool{
+		"http://192.0.2.8:8989": true, "http://[fd00::8]:8989": false, "http://127.0.0.1:8989": false, "http://sonarr:8989": false,
+		"http://nas.local:8989/sonarr": false, "https://sonarr.example.net": false, "http://sonarr.example.net": true,
+	} {
+		m := base()
+		m[EnvSonarrURL] = u
+		c, err := Load(nil, env(m), files(secrets), stat600)
+		if err != nil || (len(c.Warnings) > 0) != warn {
+			t.Errorf("%s: warnings=%v err=%v", u, c.Warnings, err)
+		}
+	}
+}
+
+func TestLoadErrors(t *testing.T) {
+	cases := map[string]func(map[string]string){
+		"missing public url": func(m map[string]string) { delete(m, EnvPublicURL) },
+		"http public url":    func(m map[string]string) { m[EnvPublicURL] = "http://sonarr-mcp.example.net" },
+		"path in public url": func(m map[string]string) { m[EnvPublicURL] = "https://sonarr-mcp.example.net/x" },
+		"bad writes":         func(m map[string]string) { m[EnvWrites] = "yes" },
+		"bad delete":         func(m map[string]string) { m[EnvDelete] = "1" },
+		"missing sonarr url": func(m map[string]string) { delete(m, EnvSonarrURL) },
+		"ftp sonarr url":     func(m map[string]string) { m[EnvSonarrURL] = "ftp://192.0.2.8" },
+		"creds in url":       func(m map[string]string) { m[EnvSonarrURL] = "http://u:p@192.0.2.8:8989" },
+		"query in url":       func(m map[string]string) { m[EnvSonarrURL] = "http://192.0.2.8:8989/?apikey=x" },
+		"no api key":         func(m map[string]string) { delete(m, EnvSonarrKeyFile) },
+		"missing key file":   func(m map[string]string) { m[EnvSonarrKeyFile] = "/nope" },
+		"short session key":  func(m map[string]string) { m[EnvSessionKeyFile] = "/k/short" },
+		"header w/o cidrs":   func(m map[string]string) { m[EnvProxyHeader] = "X-Forwarded-For" },
+		"bad cidr":           func(m map[string]string) { m[EnvProxyCIDRs] = "nonsense" },
+		"bad log level":      func(m map[string]string) { m[EnvLogLevel] = "loud" },
+	}
+	for name, mod := range cases {
+		m := base()
+		mod(m)
+		f := map[string]string{"/k/short": "abc"}
+		for k, v := range secrets {
+			f[k] = v
+		}
+		if _, err := Load(nil, env(m), files(f), stat600); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestDevInsecureOwnerLoopbackOnly(t *testing.T) {
+	for addr, ok := range map[string]bool{"127.0.0.1:8080": true, "[::1]:8080": true, ":8080": false, "0.0.0.0:8080": false, "192.0.2.8:8080": false, "localhost:8080": false} {
+		_, err := Load([]string{"--dev-insecure-owner", "--listen", addr}, env(base()), files(secrets), stat600)
+		if (err == nil) != ok {
+			t.Errorf("%s: err=%v, want ok=%v", addr, err, ok)
+		}
+	}
+}
+
+func TestHealthcheckNeedsNoConfig(t *testing.T) {
+	c, err := Load([]string{"healthcheck"}, env(map[string]string{EnvListen: ":9000"}), nil, nil)
+	if err != nil || !c.Healthcheck || c.Listen != ":9000" {
+		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+func TestSecretsNeverInErrors(t *testing.T) {
+	_, err := Load(nil, env(base()), files(map[string]string{"/k/api": "1-key", "/k/session": "short"}), stat600)
+	if err == nil || strings.Contains(err.Error(), "short") && !strings.Contains(err.Error(), "at least") {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "1-key") {
+		t.Fatalf("API key in error: %v", err)
+	}
+}
+
+func TestSecretFileModes(t *testing.T) {
+	for name, c := range map[string]struct {
+		mode fs.FileMode
+		ok   bool
+		warn bool
+	}{
+		"0600": {0o600, true, false}, "0440 root-owned": {0o440, true, false}, "0444": {0o444, true, true},
+		"group-writable": {0o660, false, false}, "world-writable": {0o602, false, false},
+		"directory": {fs.ModeDir | 0o700, false, false}, "symlink-ish": {fs.ModeSymlink | 0o600, false, false},
+	} {
+		cfg, err := Load(nil, env(base()), files(secrets), statMode(c.mode))
+		if (err == nil) != c.ok || (len(cfg.Warnings) > 0) != c.warn {
+			t.Errorf("%s: err=%v warnings=%v", name, err, cfg.Warnings)
+		}
+	}
+}
+
+// withData returns an env with no session key file and the data dir set.
+func withData(t *testing.T) (map[string]string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	m := base()
+	delete(m, EnvSessionKeyFile)
+	m[EnvDataDir] = dir
+	return m, dir
+}
+
+func TestInternalKeyGeneratedThenReused(t *testing.T) {
+	m, dir := withData(t)
+	c1, err := Load(nil, env(m), files(secrets), stat600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c1.SessionKey) != 48 {
+		t.Fatalf("size %d", len(c1.SessionKey))
+	}
+	fi, err := os.Stat(filepath.Join(dir, "session_key"))
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("session_key: %v %v", fi, err)
+	}
+	if es, _ := filepath.Glob(filepath.Join(dir, ".*.tmp*")); len(es) != 0 {
+		t.Fatalf("temp files left: %v", es)
+	}
+	c2, err := Load(nil, env(m), files(secrets), stat600)
+	if err != nil || string(c2.SessionKey) != string(c1.SessionKey) {
+		t.Fatalf("second run did not reuse: %v", err)
+	}
+}
+
+func TestInternalKeyBadFileRefused(t *testing.T) {
+	m, dir := withData(t)
+	p := filepath.Join(dir, "session_key")
+	if err := os.WriteFile(p, []byte(strings.Repeat("k", 48)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(p, 0o666) // WriteFile is subject to umask
+	if _, err := Load(nil, env(m), files(secrets), stat600); err == nil || !strings.Contains(err.Error(), "world-writable") {
+		t.Fatalf("world-writable accepted: %v", err)
+	}
+	os.Chmod(p, 0o600)
+	os.WriteFile(p, []byte("short"), 0o600)
+	if _, err := Load(nil, env(m), files(secrets), stat600); err == nil || !strings.Contains(err.Error(), "shorter") {
+		t.Fatalf("short key accepted: %v", err)
+	}
+}
+
+func TestInternalKeyOwnerMismatchRefused(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := LoadOrCreateKey(dir, "k", 32, 16); err != nil {
+		t.Fatal(err)
+	}
+	old := getuid
+	getuid = func() int { return os.Getuid() + 1 }
+	defer func() { getuid = old }()
+	if _, err := LoadOrCreateKey(dir, "k", 32, 16); err == nil || !strings.Contains(err.Error(), "owned by") {
+		t.Fatalf("owner mismatch accepted: %v", err)
+	}
+}
+
+func TestInternalKeyGroupReadableWarnedNotRefused(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "k")
+	os.WriteFile(p, []byte(strings.Repeat("k", 32)), 0o600)
+	os.Chmod(p, 0o640)
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(old)
+	for range 2 {
+		if b, err := LoadOrCreateKey(dir, "k", 32, 16); err != nil || len(b) != 32 {
+			t.Fatalf("group-readable refused: %v", err)
+		}
+	}
+	if n := strings.Count(buf.String(), "level=WARN"); n != 1 || !strings.Contains(buf.String(), p) || !strings.Contains(buf.String(), "0640") {
+		t.Fatalf("want one warning naming path and mode, got %q", buf.String())
+	}
+}
+
+func TestExplicitKeyFileWins(t *testing.T) {
+	m, dir := withData(t)
+	m[EnvSessionKeyFile] = "/k/session"
+	c, err := Load(nil, env(m), files(secrets), stat600)
+	if err != nil || string(c.SessionKey) != secrets["/k/session"] {
+		t.Fatalf("%v", err)
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Fatalf("generated keys despite explicit files: %v", es)
+	}
+}
+
+func TestSonarrKeyPrecedenceAndEnvCleared(t *testing.T) {
+	m := base()
+	delete(m, EnvSonarrKeyFile)
+	m[EnvSonarrKey] = "env-key"
+	t.Setenv(EnvSonarrKey, "env-key")
+	c, err := Load(nil, env(m), files(secrets), stat600)
+	if err != nil || c.SonarrAPIKey != "env-key" || len(c.Warnings) != 0 {
+		t.Fatalf("env only: %q %v %v", c.SonarrAPIKey, c.Warnings, err)
+	}
+	if _, ok := os.LookupEnv(EnvSonarrKey); ok {
+		t.Error("API key still in the process environment")
+	}
+	m[EnvSonarrKeyFile] = "/k/api"
+	c, err = Load(nil, env(m), files(secrets), stat600)
+	if err != nil || c.SonarrAPIKey != "1-key" || len(c.Warnings) != 1 || strings.Contains(c.Warnings[0], "env-key") {
+		t.Fatalf("both: %q %v %v", c.SonarrAPIKey, c.Warnings, err)
+	}
+}

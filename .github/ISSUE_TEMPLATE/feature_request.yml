@@ -1,0 +1,45 @@
+name: Feature request
+description: Something the server should do, or do differently
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a personal project with no roadmap (CONTRIBUTING.md); a request is
+        welcome and may stay open for a while. Version 1 reads alerts and apps, and can
+        update apps only when the owner enables it (`docs/design.md`, D27). Other write,
+        shell and start/stop tools are not planned, and would each need a decision in the
+        design. If your request is one of those, say why it matters to you anyway. A
+        security problem is not a feature request: see SECURITY.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The situation and what you cannot do today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How it could work
+      description: What the server should do and where it shows up (a tool, a field, a setting). Anything that touches sign-in, tokens or the Sonarr key needs a written contract in `docs/design.md` first.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Tools and their output
+        - Manual import and the queue
+        - Sign-in, passkey and sessions
+        - Sonarr API and versions
+        - Install and deployment
+        - Documentation
+        - Build, tests and tooling
+        - Other
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I can test a build against my own Sonarr and report back.
+        - label: I would like to implement this myself (we agree the approach first).
