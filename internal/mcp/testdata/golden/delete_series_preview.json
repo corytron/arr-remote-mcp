@@ -1,0 +1,14 @@
+{
+  "add_import_exclusion": false,
+  "confirmed": false,
+  "delete_files": true,
+  "episode_file_count": 6,
+  "path": "/tv/Lanterns of Vell",
+  "question": "Are you sure you want to delete \"Lanterns of Vell\" (2022) from Sonarr? This also deletes its folder /tv/Lanterns of Vell (10.0 GiB, 6 episode files) permanently.",
+  "recycle_bin": "not set",
+  "series_id": 2,
+  "size_bytes": 10737418240,
+  "title": "Lanterns of Vell",
+  "warning": "files will be permanently deleted",
+  "year": 2022
+}

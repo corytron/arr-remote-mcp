@@ -178,13 +178,13 @@ Kept from the sister project as they are:
 
 All are annotated `readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: false`. Every confirmed write is logged at WARN at start and finish, with the tool, the series id or download id, the outcome and the OAuth `client_id`.
 
-**Locks:** a per-key lock registry (the sister's `batch.go`) holds the key `series:<id>` for `add_series` (after it exists), `delete_series` and series-scoped commands, and the key `download:<id>` for `manual_import`. A second write on a busy key is `busy` for that key only. Previews do not lock.
+**Locks:** a per-key lock registry (the sister's `batch.go`) holds the key `tvdb:<id>` for `add_series`, `series:<id>` for `delete_series` and series-scoped commands, `command:<name>` for a library-wide command, and `download:<id>` (or `folder:<path>`) for `manual_import`. A second write on a busy key is `busy` for that key only. Previews do not lock.
 
 **Waiting:** a command is posted, then polled every 2 s. A call returns at most 80 s after it began, under the 90 s write timeout and Cloudflare's 100 s. `state` is then:
 - `completed`, `failed`, `aborted` or `cancelled`, from Sonarr
 - `running`, when it has not finished: it continues in Sonarr, and `get_command` reads it later
 
-The lock is held until the command ends or 30 min pass.
+The lock is held until the command ends or 30 min pass: a command still running when the call returns is polled in the background, and its finish is logged then. Server shutdown ends that polling.
 
 - `add_series(tvdb_id, quality_profile?, root_folder?, monitor?, series_type?, season_folder?, search?, monitor_new_items?, confirm?)` (`sonarr:write`, D7)
   - Inputs:
@@ -203,7 +203,7 @@ The lock is held until the command ends or 30 min pass.
     - the folder Sonarr will create (the root folder plus the lookup's `folder`)
     - the monitoring summary
     - `already_in_library` with `series_id` when present, which a confirm refuses with `already_added`
-  - Confirm: `POST /series`. The result is the new series as in `get_series` (without seasons) plus `search_started`.
+  - Confirm: `POST /series`. The result is the preview with `confirmed: true`, `series_id`, `added` (the new series as in `list_series`) and `search_started`.
   - The description says to add only a series the user asked for, after showing the preview.
 - `run_command(name, series_id?, season_number?, episode_ids?, path?)` (`sonarr:write`)
   - No preview: commands are allowlisted and non-destructive. Sonarr de-duplicates identical queued commands. Names:
@@ -219,12 +219,14 @@ The lock is held until the command ends or 30 min pass.
     - `RefreshMonitoredDownloads`
     - `CheckHealth`
   - Errors: another name is `invalid_command`, a missing or extra argument is `invalid_input`, and an unknown `series_id` is `unknown_series`.
-  - Returns `{command_id, name, state, result?, message?, started?, ended?, duration?}`.
+  - Returns `{command_id, name, state, result?, message?, started?, ended?, duration_seconds?}`.
   - The description says to run searches the user asked for, and that a library-wide search (no `series_id`) hits every indexer and should not be run on the client's own initiative.
 - `manual_import(download_id?, folder?, files[], import_mode?, allow_rejected?, confirm?)` (`sonarr:write`, D10), the triage write:
   - Input:
     - Exactly one of `download_id` (preferred) or `folder`.
     - `files` has 1–50 entries, each `{path, series_id?, season_number?, episode_numbers?, episode_ids?, quality?, languages?, release_group?, release_type?}`. `path` must be one of the candidates `get_import_candidates` returns for that download or folder (else `unknown_file`). An omitted field keeps Sonarr's parsed value.
+    - `path` may be given as Sonarr has it or as `get_import_candidates` showed it (sanitized); a sanitized form that two files share matches neither.
+    - Correcting `series_id` or `season_number` clears the matched episodes unless episodes are given too, so a file is never imported to the old series' episodes.
     - `episode_numbers` are numbers within `season_number`, resolved through `GET /episode` (else `unknown_episode`). `episode_ids` may be given instead, but not both.
     - `quality` is a quality name from `get_quality_profiles.definitions` (else `unknown_quality`). The revision is kept from the candidate.
     - `languages` are names from Sonarr's language list (else `unknown_language`).
@@ -238,7 +240,7 @@ The lock is held until the command ends or 30 min pass.
     - Files that are not `importable` are left out, with their own `error: rejected` (they carry permanent rejections) or `error: incomplete` (no series or no episodes).
     - With `allow_rejected: true`, a file whose only problem is rejections is imported anyway. The description tells the client to set it only after explaining each rejection and the user agreeing.
     - The remaining files go into one `ManualImport` command, awaited as above.
-    - The result is `{confirmed: true, command_id, state, result?, imported_count, skipped[], files[]}`. When no file is left the call returns `nothing_to_import` and posts nothing.
+    - The result is `{confirmed: true, command{command_id, name, state, result?, ...}, imported_count, skipped[{path, error, reasons[]}], files[]}`. When no file is left the call returns `nothing_to_import` and posts nothing.
   - The description says to call `get_import_candidates` first, explain each rejection in plain words, propose a correction, preview it, show the preview, and confirm only when the user agrees.
 - `delete_series(series_id, delete_files?, add_import_exclusion?, confirm?)` (`sonarr:delete`, D8), registered only when deleting is on (`SONARR_MCP_ENABLE_DELETE=true`):
   - Preview (`confirm` false or absent) returns:
