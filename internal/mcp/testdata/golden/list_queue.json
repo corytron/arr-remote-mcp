@@ -1,0 +1,152 @@
+{
+  "count": 6,
+  "items": [
+    {
+      "episode_numbers": [],
+      "eta": "2026-12-14T11:00:00Z",
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 524288000,
+      "messages": [],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 3,
+      "series_title": "Kitchen Patrol",
+      "size_bytes": 524288000,
+      "status": "delay",
+      "stuck": false,
+      "title": "Kitchen.Patrol.2026.12.13.720p"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "SABnzbd_nzo_downloading01",
+      "episode_numbers": [
+        6
+      ],
+      "eta": "2026-12-14T11:00:00Z",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 1073741824,
+      "messages": [],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "size_bytes": 2147483648,
+      "state": "downloading",
+      "status": "downloading",
+      "stuck": false,
+      "title": "Lanterns.of.Vell.S01E06.1080p.WEB-DL",
+      "tracked_status": "ok"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "SABnzbd_nzo_blocked0002",
+      "episode_numbers": [
+        4
+      ],
+      "eta": "2026-12-14T11:00:00Z",
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 0,
+      "messages": [
+        "The.Quiet.Harbor.S02E04.2160p.WEB-DL: Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details."
+      ],
+      "output_path": "/downloads/complete/The.Quiet.Harbor.S02E04.2160p.WEB-DL",
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "size_bytes": 4294967296,
+      "state": "importBlocked",
+      "status": "completed",
+      "stuck": true,
+      "title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL",
+      "tracked_status": "warning"
+    },
+    {
+      "download_client": "Torrents",
+      "download_id": "qbit-hash-pending-0003",
+      "episode_numbers": [],
+      "eta": "2026-12-14T11:00:00Z",
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 0,
+      "messages": [
+        "QH.s2e5.mystery.release: Unknown Series",
+        "sample.mkv: Sample"
+      ],
+      "output_path": "/downloads/complete/QH.s2e5.mystery.release",
+      "protocol": "torrent",
+      "quality": "WEBDL-1080p",
+      "size_bytes": 1610612736,
+      "state": "importPending",
+      "status": "completed",
+      "stuck": true,
+      "title": "QH.s2e5.mystery.release",
+      "tracked_status": "warning"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "SABnzbd_nzo_failedpend04",
+      "episode_numbers": [],
+      "error": "Repair failed",
+      "eta": "2026-12-14T11:00:00Z",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 0,
+      "messages": [
+        "Lanterns.of.Vell.S01E02.720p: Download failed: par2 repair failed"
+      ],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "size_bytes": 734003200,
+      "state": "failedPending",
+      "status": "failed",
+      "stuck": true,
+      "title": "Lanterns.of.Vell.S01E02.720p",
+      "tracked_status": "error"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "SABnzbd_nzo_seasonpack06",
+      "episode_numbers": [
+        4,
+        5
+      ],
+      "eta": "2026-12-14T11:00:00Z",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 3221225472,
+      "messages": [],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "size_bytes": 3221225472,
+      "state": "downloading",
+      "status": "downloading",
+      "stuck": false,
+      "title": "Lanterns.of.Vell.S01.1080p.BluRay",
+      "tracked_status": "ok"
+    }
+  ],
+  "total": 6
+}

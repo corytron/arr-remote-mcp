@@ -1,0 +1,63 @@
+{
+  "added": "2024-03-01T10:00:00Z",
+  "episode_count": 13,
+  "episode_file_count": 11,
+  "genres": [
+    "Drama"
+  ],
+  "id": 1,
+  "monitor_new_items": "all",
+  "monitored": true,
+  "network": "Example One",
+  "next_airing": "2026-12-21T02:00:00Z",
+  "overview": "A lighthouse keeper's family and the town that depends on them.",
+  "path": "/tv/The Quiet Harbor",
+  "percent_complete": 84.6,
+  "previous_airing": "2026-12-14T02:00:00Z",
+  "quality_profile": "HD-1080p",
+  "release_groups": [
+    "EXAMPLE",
+    "SAMPLEGRP"
+  ],
+  "root_folder": "/tv/",
+  "season_count": 2,
+  "season_folder": true,
+  "seasons": [
+    {
+      "episode_count": 0,
+      "episode_file_count": 0,
+      "monitored": false,
+      "percent_complete": 0,
+      "season_number": 0,
+      "size_bytes": 0,
+      "total_episode_count": 2
+    },
+    {
+      "episode_count": 8,
+      "episode_file_count": 8,
+      "monitored": true,
+      "percent_complete": 100,
+      "season_number": 1,
+      "size_bytes": 21474836480,
+      "total_episode_count": 8
+    },
+    {
+      "episode_count": 5,
+      "episode_file_count": 3,
+      "monitored": true,
+      "next_airing": "2026-12-21T02:00:00Z",
+      "percent_complete": 60,
+      "previous_airing": "2026-12-14T02:00:00Z",
+      "season_number": 2,
+      "size_bytes": 6442450944,
+      "total_episode_count": 8
+    }
+  ],
+  "series_type": "standard",
+  "size_bytes": 27917287424,
+  "status": "continuing",
+  "title": "The Quiet Harbor",
+  "total_episode_count": 18,
+  "tvdb_id": 900001,
+  "year": 2019
+}

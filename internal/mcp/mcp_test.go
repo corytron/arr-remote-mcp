@@ -1,5 +1,3 @@
-//lint:file-ignore U1000 the tools that use these arrive with the read and write tool PRs (design §5)
-
 package mcp
 
 import (
@@ -327,16 +325,6 @@ func TestInstructionsFollowOptions(t *testing.T) {
 			t.Error("no untrusted-data note")
 		}
 	}
-}
-
-func eventually(t *testing.T, what string, f func() bool) {
-	t.Helper()
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
-		if f() {
-			return
-		}
-	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 // The server info carries our icon, same-origin with the MCP URL (#68).

@@ -126,6 +126,7 @@ func NewServer(o Options) *sdk.Server {
 		Instructions: instr + untrustedNote,
 	})
 	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now))
+	(&reads{c: o.Sonarr, log: o.Log}).register(s)
 	return s
 }
 

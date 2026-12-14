@@ -2,13 +2,9 @@
 // stateless streamable HTTP transport, behind bearer-token auth.
 package mcp
 
-//lint:file-ignore U1000 the tools that use these arrive with the read and write tool PRs (design §5)
-
 import (
 	"encoding/json"
 	"time"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Error codes in a tool error (design §5.4).
@@ -42,25 +38,4 @@ func ts(t time.Time) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)
-}
-
-func hasScope(req *sdk.CallToolRequest, scope string) bool {
-	if req == nil || req.Extra == nil || req.Extra.TokenInfo == nil {
-		return false
-	}
-	for _, s := range req.Extra.TokenInfo.Scopes {
-		if s == scope {
-			return true
-		}
-	}
-	return false
-}
-
-func clientOf(req *sdk.CallToolRequest) string {
-	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
-		if c, ok := req.Extra.TokenInfo.Extra["client_id"].(string); ok {
-			return c
-		}
-	}
-	return ""
 }

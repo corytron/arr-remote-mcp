@@ -1,0 +1,117 @@
+{
+  "counts": {
+    "error": 1,
+    "notice": 1,
+    "warning": 2
+  },
+  "disks": [
+    {
+      "free_bytes": 53687091200,
+      "path": "/",
+      "total_bytes": 107374182400,
+      "used_percent": 50
+    },
+    {
+      "free_bytes": 1099511627776,
+      "label": "media",
+      "path": "/tv",
+      "total_bytes": 4398046511104,
+      "used_percent": 75
+    }
+  ],
+  "download_clients": [
+    {
+      "enabled": true,
+      "id": 1,
+      "implementation": "Sabnzbd",
+      "issues": [
+        "Download client Grabber places downloads in the root folder /tv/."
+      ],
+      "name": "Grabber",
+      "protocol": "usenet"
+    },
+    {
+      "enabled": false,
+      "id": 2,
+      "implementation": "QBittorrent",
+      "issues": [],
+      "name": "Torrents",
+      "protocol": "torrent"
+    }
+  ],
+  "import_lists": [],
+  "indexers": [
+    {
+      "automatic_search": true,
+      "id": 1,
+      "implementation": "Newznab",
+      "interactive_search": true,
+      "issues": [],
+      "name": "Indexer One",
+      "protocol": "usenet",
+      "rss": true
+    },
+    {
+      "automatic_search": false,
+      "id": 2,
+      "implementation": "Torznab",
+      "interactive_search": true,
+      "issues": [
+        "Indexers unavailable due to failures: Indexer Two"
+      ],
+      "name": "Indexer Two",
+      "protocol": "torrent",
+      "rss": true
+    }
+  ],
+  "issues": [
+    {
+      "message": "Missing root folder: /old-tv/",
+      "source": "RootFolderCheck",
+      "type": "error",
+      "wiki_url": "https://wiki.servarr.com/sonarr/system#missing-root-folder"
+    },
+    {
+      "message": "Indexers unavailable due to failures: Indexer Two",
+      "source": "IndexerStatusCheck",
+      "type": "warning",
+      "wiki_url": "https://wiki.servarr.com/sonarr/system#indexers-are-unavailable-due-to-failures"
+    },
+    {
+      "message": "Download client Grabber places downloads in the root folder /tv/.",
+      "source": "DownloadClientRootFolderCheck",
+      "type": "warning",
+      "wiki_url": "https://wiki.servarr.com/sonarr/system"
+    },
+    {
+      "message": "New update is available",
+      "source": "UpdateCheck",
+      "type": "notice"
+    }
+  ],
+  "notifications": [
+    {
+      "id": 1,
+      "implementation": "Pushover",
+      "issues": [],
+      "name": "Phone"
+    }
+  ],
+  "root_folders": [
+    {
+      "accessible": true,
+      "free_bytes": 1099511627776,
+      "path": "/tv/",
+      "total_bytes": 4398046511104,
+      "unmapped_folder_count": 1
+    }
+  ],
+  "sonarr": {
+    "branch": "main",
+    "docker": true,
+    "os": "debian",
+    "reachable": true,
+    "start_time": "2026-12-01T10:00:00Z",
+    "version": "4.0.17.2952"
+  }
+}

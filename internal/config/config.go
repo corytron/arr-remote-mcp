@@ -177,10 +177,11 @@ func Load(args []string, getenv func(string) string, readFile func(string) ([]by
 	// The API key: the file wins over the environment value. The value is
 	// removed from the process environment once read, so children and
 	// /proc/self/environ readers do not see it. It is never logged.
-	envKey := strings.TrimSpace(getenv(EnvSonarrKey))
-	if envKey != "" {
-		os.Unsetenv(EnvSonarrKey)
+	rawEnvKey := getenv(EnvSonarrKey)
+	if rawEnvKey != "" {
+		os.Unsetenv(EnvSonarrKey) // also when it is only whitespace
 	}
+	envKey := strings.TrimSpace(rawEnvKey)
 	switch {
 	case getenv(EnvSonarrKeyFile) != "":
 		if envKey != "" {
@@ -191,6 +192,10 @@ func Load(args []string, getenv func(string) string, readFile func(string) ([]by
 		c.SonarrAPIKey = envKey
 	default:
 		errs = append(errs, fmt.Errorf("%s or %s is required", EnvSonarrKey, EnvSonarrKeyFile))
+	}
+	if (getenv(EnvSonarrKeyFile) != "" || envKey != "") && !validKey(c.SonarrAPIKey) {
+		errs = append(errs, errors.New("the Sonarr API key is empty or contains spaces or control characters (copy it from Sonarr's Settings > General)"))
+		c.SonarrAPIKey = ""
 	}
 	c.SessionKey = secret(EnvSessionKeyFile, 32, "session_key", 48)
 	for _, s := range strings.Split(getenv(EnvClients), ",") {
@@ -242,6 +247,20 @@ func IsLoopbackAddr(addr string) bool {
 }
 
 func splitHostPort(addr string) (string, string, error) { return net.SplitHostPort(addr) }
+
+// validKey reports whether k is a non-empty run of printable ASCII with no
+// spaces, as Sonarr's keys are (32 hex characters).
+func validKey(k string) bool {
+	if k == "" {
+		return false
+	}
+	for i := 0; i < len(k); i++ {
+		if k[i] <= ' ' || k[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
 
 // boolEnv reads "true" or "false" (any case, surrounding space ignored),
 // def when unset.
