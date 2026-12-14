@@ -1,0 +1,31 @@
+# Deploying sonarr-remote-mcp
+
+The install guide is [docs/install.md](../docs/install.md). `compose.yaml` and `.env.example` here are the templates for **Docker Compose on any host**; the guide also has a ready-to-paste YAML for TrueNAS SCALE ("Install via YAML"). All values are placeholders.
+
+## Docker Compose in short
+
+1. Copy `.env.example` to `.env` and fill it in: the version tag and digest from the [Releases](https://github.com/corytron/sonarr-remote-mcp/releases) page, the public URL, the address to bind port 8921 on, Sonarr's URL as the container sees it, and the data path.
+2. Put Sonarr's API key (Sonarr web UI, **Settings > General > Security > API Key**) in a file that holds only the key, and point `SONARR_MCP_API_KEY_PATH` at it:
+
+   ```sh
+   umask 077; printf '%s' 'PASTE-THE-KEY-HERE' > sonarr_api_key
+   chmod 644 sonarr_api_key   # the container's user must be able to read it
+   ```
+
+   The key is never printed by the server and the file stays out of git. To use an environment value instead, see the comments in `compose.yaml`.
+3. Make the data folder writable by the container's user (default `65532:65532`): `mkdir -p data && sudo chown 65532:65532 data`.
+4. Verify the image signature ([install guide, Updating](../docs/install.md#10-updating)), then `docker compose up -d` and `docker compose logs mcp`.
+
+## How the container reaches Sonarr
+
+`SONARR_MCP_SONARR_URL` is resolved **inside** the container, so `localhost` is the container itself. Pick one:
+
+- **Sonarr's LAN address and port**, for example `http://192.0.2.8:8989`: works when Sonarr publishes its port on the host.
+- **The Docker host from the container**: add `extra_hosts: ["host.docker.internal:host-gateway"]` to the service and use `http://host.docker.internal:8989`.
+- **Sonarr's container name**, when both are on one Docker network: add Sonarr's network to the service (`networks: [mcp, sonarr_default]`, with `sonarr_default` declared `external: true`) and use `http://sonarr:8989`.
+
+If Sonarr has a URL base (Settings > General > Host), add it: `http://192.0.2.8:8989/sonarr`.
+
+## Hardening that is already on
+
+Read-only root filesystem, a tmpfs `/tmp`, non-root user, `cap_drop: ALL`, `no-new-privileges`, a 128 MiB memory limit, 100 processes, half a CPU, a 15 s stop grace and the binary's own `healthcheck`. The published port is bound to one address, never `0.0.0.0`: put an HTTPS edge in front (install guide, Part 5), and do not forward the port on your router.

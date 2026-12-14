@@ -1,0 +1,104 @@
+# sonarr-remote-mcp
+
+[![CI](https://github.com/corytron/sonarr-remote-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/corytron/sonarr-remote-mcp/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/corytron/sonarr-remote-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/corytron/sonarr-remote-mcp)
+[![Latest release](https://img.shields.io/github/v/release/corytron/sonarr-remote-mcp?include_prereleases)](https://github.com/corytron/sonarr-remote-mcp/releases)
+[![License](https://img.shields.io/github/license/corytron/sonarr-remote-mcp)](LICENSE)
+
+**Documents:** [Install guide](docs/install.md) · [Design contract](docs/design.md) ·
+[Changelog](CHANGELOG.md) · [Current state](docs/status.md) · [Docs index](docs/README.md) ·
+[Security policy](SECURITY.md) · [License](LICENSE) and [notice](NOTICE)
+
+A **remote Sonarr MCP server** (Model Context Protocol): Claude (a claude.ai **custom connector**, scheduled Claude tasks, Claude Code) reads your **TV library**, queue and health from your self-hosted Sonarr over the internet, and, with your say-so, adds a series, runs a search and fixes **stuck downloads with a manual import**. It runs as a small container next to Sonarr, behind an HTTPS edge, with its own OAuth 2.1 sign-in protected by your passkey. It is built for a **homelab**: one owner, one Sonarr.
+
+An independent personal project, offered as is. It is not affiliated with, endorsed by or supported by Sonarr or Anthropic (Claude); see [License and trademarks](#license-and-trademarks). To try it: [what you need](#what-you-need), then the [install guide](docs/install.md).
+
+## What it does
+
+Most Sonarr MCP servers run on your own computer over stdio. This one is a **remote MCP** server: it sits on the internet (safely, see below), so a cloud assistant can reach it. It has 13 tools in five groups:
+
+- **Library:** `list_series` (every series with status, quality profile, episode counts, percent complete, size and next airing), `get_series` (one series in full, with every season) and `lookup_series` (search Sonarr's metadata source by title or `tvdb:<id>`, and see what is already in the library).
+- **Health and quality:** `get_health` (Sonarr's version, every health issue, download clients, indexers, import lists, notifications, root folders and disk space) and `get_quality_profiles` (profiles and quality definitions).
+- **Queue and stuck downloads:** `list_queue` (the download queue, newest first) and `list_stuck_imports` (downloads Sonarr will not import by itself, with its reasons), then `get_import_candidates` (what Sonarr would import from one download, and why it refuses).
+- **Writes** (on by default, with a preview before each; ask your assistant to fix, not to guess):
+  - `add_series` adds a series you asked for, after showing the profile, root folder and folder it would use.
+  - `run_command` runs one of an allowlist of Sonarr commands (refresh, rescan, RSS sync, missing or cutoff-unmet search, a series, season or episode search, and so on) and waits for it. `get_command` reads one later.
+  - `manual_import` imports the files of a stuck download with corrections (series, season, episodes, quality, language, release group): a preview first, then a confirm, and an explicit `allow_rejected` for a file Sonarr still rejects.
+- **Delete (off by default):** `delete_series` exists only if you set `SONARR_MCP_ENABLE_DELETE=true`, and then asks a plain "Are you sure?" before it does anything.
+
+## What keeps it safe
+
+- **You sign in with a passkey;** no passwords. Claude gets short-lived tokens you can revoke on a `/sessions` page, and approves each permission on a consent page with its own checkbox.
+- **The API paths answer only Anthropic's published addresses** at the edge (Cloudflare Tunnel or your own proxy).
+- **Writes are narrow and previewed.** Commands are an allowlist, there is no generic API pass-through, and add, import and delete each show a preview first. Writes can be switched off (`SONARR_MCP_ENABLE_WRITES=false`) for a read-only connection.
+- **Deleting is off unless you turn it on,** has its own scope and its own unticked checkbox, and needs a "yes" from you in the conversation.
+- **Text from Sonarr, indexers and download clients is treated as data:** sanitised, capped and labelled, never as instructions. Provider settings are never read into the output.
+- **A locked-down container:** distroless, non-root, read-only filesystem, no capabilities, a 128 MiB memory limit, signed images pinned by digest.
+- **Honest risk:** Sonarr has only one kind of API key, and it has full access to Sonarr. The server's code is limited by design, but a stolen key or a compromised container is not. Keep it on a private network. See [SECURITY.md](SECURITY.md).
+
+```
+Claude ──HTTPS──> edge (Cloudflare Tunnel or your proxy) ──> sonarr-remote-mcp (port 8921) ──> Sonarr /api/v3
+```
+
+## Status
+
+**Beta** (1.0 prereleases, the first is `v1.0-beta.1`). Tested against a fake Sonarr, and read-only against a real Sonarr 5. It uses Sonarr's `/api/v3`, which Sonarr v4 and v5 both serve. The write tools have not been run against a real Sonarr by the author. See [docs/status.md](docs/status.md) and the [changelog](CHANGELOG.md).
+
+## What you need
+
+- **Sonarr v4 or v5**, reachable from the machine that runs the container, and its **API key** (Sonarr web UI, **Settings > General > Security > API Key**)
+- a host that runs **Docker Compose**, or **TrueNAS SCALE** ("Install via YAML")
+- a domain name you control
+- an edge: a free Cloudflare account (Cloudflare Tunnel), or your own reverse proxy on a VPS or router
+- a device that holds a passkey (phone, laptop, or security key)
+- a claude.ai plan with custom connectors
+
+## Install in short
+
+Follow **[docs/install.md](docs/install.md)**. In short:
+
+1. Copy Sonarr's API key from its web UI, and decide how the container reaches Sonarr (its LAN address, the Docker host, or a shared Docker network).
+2. Start the container: **Docker Compose** with [`deploy/compose.yaml`](deploy/compose.yaml) on any host, or **Apps > Discover Apps > Custom App ⋮ > Install via YAML** on TrueNAS SCALE. Pin the image by tag **and** digest.
+3. Give it a public HTTPS name (Cloudflare Tunnel or your proxy), with the API paths limited to Anthropic's addresses.
+4. Enrol your passkey: type the one-time code from the log into the server's setup page (not into a password app), and let your device save the passkey.
+5. Add `https://sonarr-mcp.example.net/mcp` (your own name) as a custom connector in claude.ai and approve it.
+
+Images: `ghcr.io/corytron/sonarr-remote-mcp`, `linux/amd64` and `linux/arm64`, signed with cosign. Each release's notes give the tag and digest.
+
+## Updating
+
+Check the release notes, optionally verify the signature, then change the image tag **and** digest and recreate the container. Your passkey and connections are kept in the data volume. Details and rollback: [install guide, Updating](docs/install.md#10-updating).
+
+```
+cosign verify ghcr.io/corytron/sonarr-remote-mcp@sha256:<digest> \
+  --certificate-identity-regexp '^https://github.com/corytron/sonarr-remote-mcp/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## Use it
+
+Turn the connector on in a chat and ask, for example:
+
+- "How is my Sonarr doing? Any health issues, or a download client that is down?"
+- "Which series in my library are less than 90% complete, and what airs next?"
+- "Is there a series called *Example Show*? Add it with the default profile, and show me what you would do first."
+- "Search for the missing episodes of season 2 of *Example Show*."
+- **Stuck-import triage:** "Some downloads are stuck. List what Sonarr will not import, explain each reason in plain words, and for the ones that are fixable show me what a manual import would do. Don't import anything until I say so." Claude calls `list_stuck_imports`, then `get_import_candidates`, explains each rejection, proposes a correction and shows a preview. You say yes, and it confirms. See [install guide, the stuck-import triage](docs/install.md#the-stuck-import-triage).
+
+Manage connections and passkeys at `https://<your host>/sessions`.
+
+## Help and security
+
+- **Troubleshooting:** every log message and what to do: [install guide, Troubleshooting](docs/install.md#12-troubleshooting).
+- **Reporting a problem:** open an [issue](https://github.com/corytron/sonarr-remote-mcp/issues). Never paste your API key, setup code, real hostnames or addresses, or your own library paths.
+- **Security:** report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+The project is spec-driven: [docs/design.md](docs/design.md) is the contract, and every change cites its section. Work goes issue → branch → pull request. `tools/check.sh` runs the same checks as CI (private-data scan, gitleaks, gofmt, vet, staticcheck, govulncheck, tests). See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Build from source with Go (the version in `go.mod`) or `docker build .`.
+
+## License and trademarks
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Sonarr is a project of the Sonarr team. This project is independent and is not affiliated with, endorsed by or supported by Sonarr or Anthropic. It never uses Sonarr's logo. Claude and Anthropic are trademarks of Anthropic, PBC. Cloudflare is a trademark of Cloudflare, Inc.
