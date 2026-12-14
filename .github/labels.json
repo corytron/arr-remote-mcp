@@ -1,0 +1,17 @@
+[
+  {"name": "bug", "color": "d73a4a", "description": "Behaves differently from the contract"},
+  {"name": "enhancement", "color": "a2eeef", "description": "New behaviour or an improvement"},
+  {"name": "documentation", "color": "0075ca", "description": "Contract, docs, README"},
+  {"name": "security", "color": "b60205", "description": "Auth, tokens, passkeys, edge, hardening"},
+  {"name": "sonarr-api", "color": "fbca04", "description": "Sonarr API, versions and the fake Sonarr"},
+  {"name": "infra", "color": "5319e7", "description": "Owner-approved change on the NAS, proxy or Cloudflare"},
+  {"name": "testing", "color": "c5def5", "description": "Fake Sonarr, golden files, contract tests"},
+  {"name": "question", "color": "d876e3", "description": "A decision for the owner"},
+  {"name": "good first issue", "color": "7057ff", "description": "Small and self-contained"},
+  {"name": "release", "color": "0e8a16", "description": "A release, its notes or its pipeline"},
+  {"name": "ci", "color": "ededed", "description": "Workflows, checks and tooling"},
+  {"name": "dependencies", "color": "0366d6", "description": "Dependency updates"},
+  {"name": "github_actions", "color": "000000", "description": "Pinned actions and workflow updates"},
+  {"name": "beta-feedback", "color": "fef2c0", "description": "Feedback from testing a prerelease"},
+  {"name": "docs", "color": "0075ca", "description": "Documentation changes"}
+]
