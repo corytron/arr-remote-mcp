@@ -1,0 +1,389 @@
+# Design contract: sonarr-remote-mcp
+
+Status: **built on the owner's answers of 2026-12-14** (issue #1). This is the text every change builds against. A change that departs from it updates this file in the same PR. It records current decisions only: history lives in issues.
+
+Placeholders (the repository is public):
+- public hostname `sonarr-mcp.example.net`, zone `example.net`
+- NAS `192.0.2.8`, with Sonarr at `http://192.0.2.8:8989`
+- VPS public address `198.51.100.10`, VPS tunnel address `192.0.2.1`
+
+Real values never appear in tracked files (§9.4).
+
+The OAuth server, passkey sign-in, owner sessions, data-format stamps, tooling and release pipeline are lifted from the sister project [truenas-remote-mcp](https://github.com/corytron/truenas-remote-mcp), whose contract (its §3, §7.1, §9) is the detailed reference for them. This file states where we differ, and repeats only what a reader of this repository needs.
+
+## 1. Goal
+
+A **remote MCP server for Sonarr** that cloud MCP clients (claude.ai custom connectors, scheduled Claude routines, Claude Code) can reach over the internet, safely. That is the difference from the local, stdio-based Sonarr MCP servers: this one runs next to Sonarr, and the client reaches it over HTTPS with OAuth 2.1 and a passkey.
+
+- **Release 1 reads:**
+  - the library, with per-season stats
+  - Sonarr's health and system status, and the state of what it connects to
+  - quality profiles and definitions
+  - the download queue, and the downloads stuck on import with Sonarr's reasons
+- **Release 1 writes**, all with a preview first except commands:
+  - add a series
+  - run a scan or search command and wait for it
+  - correct and import a stuck download (manual import)
+  - delete a series, off by default
+- **Non-goals for release 1:**
+  - editing series, profiles, indexers, download clients or settings
+  - renaming or moving files
+  - Sonarr updates or backups
+  - multi-user or several Sonarr instances
+  - Radarr and the other *arr apps
+
+## 2. Request path and network
+
+```
+MCP client (Anthropic egress IPs) ──HTTPS──> Cloudflare edge: sonarr-mcp.example.net (proxied)
+   │   WAF: API paths only from Anthropic egress ranges; login paths open, rate-limited
+   ▼   Authenticated Origin Pull: Cloudflare presents a client cert
+VPS (198.51.100.10): Caddy, 443 accepts Cloudflare ranges only and requires the AOP cert
+   ▼   WireGuard
+NAS 192.0.2.8:8921 (reachable only from the tunnel) ──> container :8080 (non-root)
+   ▼   private bridge network; egress to Sonarr and the client metadata hosts
+Sonarr  http://192.0.2.8:8989/api/v3  (X-Api-Key)
+```
+
+Path classes, the same as the sister project:
+
+| Class | Paths | Who calls | Edge rule |
+|---|---|---|---|
+| API | `/mcp`, `/token`, `/revoke`, `/.well-known/oauth-protected-resource*`, `/.well-known/oauth-authorization-server` | the client's backend (Anthropic egress) | allow only Anthropic egress ranges, block the rest |
+| Owner | `/authorize`, `/login/*`, `/consent`, `/sessions*`, `/assets/*`, icons | the owner's browser | open, rate-limited (Cloudflare + Caddy + app), passkey required |
+| Health | `/healthz` | the container healthcheck (loopback) | not routed publicly |
+
+**Deployment (D4):** the server runs as its own container (a TrueNAS custom app, or any Docker host), with its own host port (8921 by default) and its own data volume. It has its own OAuth server, passkeys and sessions, so revoking it never touches another connector. It reuses an existing edge (Caddy, Cloudflare WAF and AOP) through a new site block and hostname. Anyone else can put it behind any HTTPS reverse proxy.
+
+## 3. Front door: OAuth 2.1 and passkey
+
+The code in `internal/oauth`, `internal/passkey` and `internal/session` is lifted from truenas-remote-mcp, and the sister contract's §3 applies with these substitutions:
+- names: `truenas:*` → `sonarr:*`, `TRUENAS_MCP_*` → `SONARR_MCP_*`
+- the CLI: `truenas-remote-mcp` → `sonarr-remote-mcp`
+- the footer: "not affiliated with iXsystems" → "not affiliated with Sonarr"
+
+Summary:
+- Discovery per RFC 9728 and RFC 8414. A 401 on `/mcp` names `scope="sonarr:read"`.
+- Clients register by CIMD only (allowlisted `client_id` URLs; claude.ai clients matched by host with the pinned callback `https://claude.ai/api/mcp/auth_callback`). There is no DCR.
+- `/authorize` requires PKCE S256, the owner signs in with a passkey, and a consent page follows. Codes are single-use and last 60 s.
+- Tokens:
+  - opaque, 256-bit, stored hashed
+  - access tokens last 15 min, with the audience the MCP URL
+  - refresh tokens rotate, with reuse detection, a 10 s grace and no absolute cap
+  - `/revoke`, the `/sessions` page and `revoke --all` revoke them
+- Passkey:
+  - The first passkey is enrolled with a one-time setup code (15 min). It is written to stderr with a link and a QR.
+  - Further passkeys need a fresh assertion.
+  - Owner sessions are a server-side set.
+  - `passkey reset` works offline.
+- **Consent-phishing risk** (the claude.ai `client_id` is shared by every claude.ai user) is accepted as in the sister project (D11). It is mitigated by the consent notice, the `/sessions` list and Revoke.
+
+### 3.1 Scopes (D7, D8)
+
+| Scope | Gives | Offered | Consent page |
+|---|---|---|---|
+| `sonarr:read` | every read tool | always | a plain line: "Read your Sonarr library, queue and health" |
+| `sonarr:write` | `add_series`, `run_command`, `manual_import` | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add series, run searches and scans, and import stuck downloads" |
+| `sonarr:delete` | `delete_series` | only when deleting is on (default **off**) | its own checkbox, **unticked by default**: "Delete series (and, when asked, their files)" |
+| `offline_access` | refresh tokens | always | "Stay connected" |
+
+The sister project's rules on optional scopes apply:
+- A checkbox is offered whenever its feature is on, whether or not the client requested the scope (claude.ai requests only `sonarr:read`).
+- A scope is granted only when its box is ticked and its feature is on.
+- `Verify` drops a scope whose feature is now off.
+- A refresh never widens a grant.
+
+The one difference is `sonarr:write`, which is **ticked by default** (owner, D7): the owner chose safe writes on by default. Unticking it gives a read-only connection. Each tool checks its own scope and returns `insufficient_scope`, with a message telling the owner to reconnect, when the grant lacks it.
+
+### 3.2 Owner pages (D12)
+
+The same templates and routes as the sister project:
+- setup
+- sign-in
+- add passkey
+- consent ("Authorize access")
+- error
+- Connected apps (`/sessions`)
+
+They are re-themed to feel at home next to Sonarr:
+- **Look:** a dark navy frame (a sidebar-style left band on wide screens, a top bar on narrow ones), Sonarr's light-blue accent for primary buttons and links, and the system UI font stack Sonarr uses ("Roboto", "open sans", "Helvetica Neue", Helvetica, Arial, sans-serif). It is dark by default and follows `prefers-color-scheme`, with a light variant.
+- **Brand:** our own mark, a TV screen with a link spark. It never uses Sonarr's logo, name-as-brand or artwork. The footer reads "Unofficial · not affiliated with Sonarr" with the version. The product name is "Sonarr Remote MCP", which describes what it works with.
+- **Connected apps** shows a status strip with:
+  - the version
+  - Sonarr's link state ("Reachable", with Sonarr's version, or "Not connected")
+  - whether writes and deleting are on
+  - the public host
+- The CSP, asset handling, icons and no-inline-script rules are those of the sister contract §3.4.
+
+## 4. Sonarr client (`internal/sonarr`)
+
+- **HTTP:**
+  - It speaks `/api/v3` only (D5; research `docs/research/sonarr-api.md` §1), at the configured base URL, which may include a URL base path.
+  - The key is sent as `X-Api-Key` on every request. It never appears in a log, error or tool output.
+  - Every request has a 30 s timeout (60 s for `GET /manualimport`, which scans a folder). Responses are capped at 16 MiB, and a larger one is an error.
+  - Redirects are not followed.
+  - TLS: `https` Sonarr URLs are verified normally. `http` is accepted because Sonarr is normally plain HTTP on the LAN; the start log warns when the host is not a private or loopback address.
+- **Link state:** a background check calls `GET /api/v3/system/status` at start and every 60 s. It records:
+  - `reachable`
+  - `last_ok`
+  - the Sonarr version
+  - the last error class: `unreachable`, `unauthorized` (401/403, a wrong key) or `bad_response`
+  
+  It drives the `/sessions` strip and the `sonarr` fields of `get_health`. Tools do not wait on it: each tool call makes its own requests, and a failure is a tool error (§5.4).
+- **Allowlist:** the client exposes typed methods only, one per endpoint in research §2–§7. There is no generic pass-through. The only `POST` and `DELETE` calls are:
+  - `POST /series`
+  - `DELETE /series/{id}`
+  - `POST /command`, with names from the allowlist in §5.3
+  - `POST /manualimport`, the side-effect-free reprocess
+- **Errors** from Sonarr:
+  - 400 with a validation body: the messages are kept (sanitized) for the tool to show
+  - 401/403: `unauthorized`
+  - 404: `not_found`
+  - other statuses and transport failures: `sonarr_error`
+  
+  The detail goes to the log, never to the client.
+
+## 5. MCP tools and output contract
+
+Official MCP Go SDK (`modelcontextprotocol/go-sdk`, pinned v1.9.x), stateless streamable HTTP with JSON responses, behind `auth.RequireBearerToken` (scope `sonarr:read`). The request body is capped at 64 KiB, and the HTTP write timeout is 90 s. Server info is `{name: "sonarr-remote-mcp", title: "Sonarr", version, websiteUrl, icons}`.
+
+Kept from the sister project as they are:
+- the client log (`mcp client` lines)
+- tool timing (`tool call` lines with the tool, duration, result and `client_id`)
+- `Sanitize`
+- the golden files in `internal/mcp/testdata/golden/`
+- the error format `{"error":{"code","message"}}` in an `isError` result
+
+### 5.1 Output rules
+- Structured content with an output schema, plus the same JSON as text. Field names are snake_case. Lists are always arrays, never null.
+- Sizes are integer bytes. Times are RFC 3339 UTC. Percentages are numbers with one decimal.
+- **Untrusted text (D9):** titles, overviews, release titles, paths, file names, status and health messages, and provider names come from other software. Each is sanitized: HTML stripped, control characters removed, capped at 1 KiB (overviews at 600 characters). Each is returned only in a labelled field, and every description says so.
+- Every tool input that names a series takes a numeric `series_id`, never a title. The only fuzzy input is `lookup_series(term)` and `list_series(query)`. This avoids acting on the wrong show.
+
+### 5.2 Read tools (`sonarr:read`, annotated `readOnlyHint`, `idempotentHint`)
+
+| Tool | Returns |
+|---|---|
+| `list_series(query?)` | The library: `{count, series[]}`, sorted by sort title. Each is `{id, title, year, tvdb_id, status, monitored, series_type, network?, quality_profile, path, season_count, episode_file_count, episode_count, total_episode_count, percent_complete, size_bytes, next_airing?, previous_airing?}`. `query` filters by a case-insensitive substring of the title (also matching alternate titles). No seasons, to keep a large library small. |
+| `get_series(series_id)` | One series with the list fields plus `overview`, `root_folder`, `season_folder`, `monitor_new_items`, `genres[]`, `release_groups[]`, `added`, and `seasons[{season_number, monitored, episode_file_count, episode_count, total_episode_count, percent_complete, size_bytes, next_airing?, previous_airing?}]`, ascending (season 0 = specials). |
+| `lookup_series(term)` | Search the metadata provider for a series to add: `{count, results[]}` (at most 20), each `{tvdb_id, title, year, status, network?, season_count, overview, in_library, series_id?}`. `term` may be `tvdb:<id>`. |
+| `get_health` | `{sonarr{reachable, version?, branch?, os?, docker?, start_time?, error?}, issues[{source, type, message, wiki_url?}], download_clients[], indexers[], import_lists[], notifications[], root_folders[{path, accessible, free_bytes, total_bytes?, unmapped_folder_count}], disks[{path, label?, free_bytes, total_bytes, used_percent}], counts{error, warning, notice}}`. Each provider is `{id, name, implementation, enabled, protocol?, issues[]}`, where `issues` are the health messages whose source belongs to that kind (research §5) and that name it. Indexers report `rss`, `automatic_search` and `interactive_search` instead of one `enabled`. Provider settings (`fields`) are never read into the output. Issues sort error first. |
+| `get_quality_profiles` | `{profiles[{id, name, upgrade_allowed, cutoff, allowed_qualities[], min_format_score, cutoff_format_score}], definitions[{quality, title, source, resolution, min_size, max_size?, preferred_size?}]}`. `allowed_qualities` is the profile tree flattened to names in Sonarr's order (highest last), with a group shown as `"Group: A, B"`. Sizes are MB per minute, as Sonarr defines them. |
+| `list_queue(stuck_only?)` | The download queue: `{count, total, items[]}`, at most 200, newest first. Each item is `{download_id, title, series_id?, series_title?, season_number?, episode_numbers[], status, state?, tracked_status?, stuck, messages[], quality, languages[], size_bytes, left_bytes, eta?, download_client, indexer?, protocol, output_path?, error?}`. `messages` flattens `statusMessages` to `"<title>: <message>"` lines. `stuck_only` keeps the stuck items (research §7.1). |
+| `list_stuck_imports` | Same as `list_queue(stuck_only: true)`, under its own name so a client finds it. The description explains the triage path: `get_import_candidates` next, then `manual_import`. |
+| `get_import_candidates(download_id? , folder?)` | What Sonarr would import from one download (or one folder): `{download_id?, folder?, count, files[]}`, each `{path, relative_path, size_bytes, series_id?, series_title?, season_number?, episodes[{episode_id, season_number, episode_number, title, has_file}], quality, languages[], release_group?, release_type, custom_format_score, rejections[{reason, type}], importable}`. `importable` is true when there are no permanent rejections and series and episodes are known. Exactly one of `download_id` or `folder` is required. |
+| `get_command(command_id?)` | With an id: that command's `{command_id, name, status, result, queued, started?, ended?, duration?, message?}`. Without: the queued and started commands. |
+
+### 5.3 Write tools
+
+All are annotated `readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: false`. Every confirmed write is logged at WARN at start and finish, with the tool, the series id or download id, the outcome and the OAuth `client_id`.
+
+**Locks:** a per-key lock registry (the sister's `batch.go`) holds the key `series:<id>` for `add_series` (after it exists), `delete_series` and series-scoped commands, and the key `download:<id>` for `manual_import`. A second write on a busy key is `busy` for that key only. Previews do not lock.
+
+**Waiting:** a command is posted, then polled every 2 s. A call returns at most 80 s after it began, under the 90 s write timeout and Cloudflare's 100 s. `state` is then:
+- `completed`, `failed`, `aborted` or `cancelled`, from Sonarr
+- `running`, when it has not finished: it continues in Sonarr, and `get_command` reads it later
+
+The lock is held until the command ends or 30 min pass.
+
+- `add_series(tvdb_id, quality_profile?, root_folder?, monitor?, series_type?, season_folder?, search?, monitor_new_items?, confirm?)` (`sonarr:write`, D7)
+  - Inputs:
+    - `quality_profile` is a profile name or id.
+    - `root_folder` is a path from `get_health.root_folders`.
+    - Either may be omitted when exactly one exists. Otherwise the preview fails with `choose_profile` or `choose_root_folder`, listing the choices.
+    - `monitor` is one of `all` (default), `future`, `missing`, `existing`, `first_season`, `last_season`, `pilot`, `recent`, `monitor_specials`, `unmonitor_specials`, `none`.
+    - `series_type`: `standard` (default from the lookup), `daily` or `anime`.
+    - `season_folder`: default true.
+    - `search`: search for missing episodes after adding, default true.
+    - `monitor_new_items`: `all` (default) or `none`.
+  - Preview, `confirm` false or absent (nothing changes). It returns:
+    - the lookup result
+    - the resolved profile and root folder
+    - the root folder's free space
+    - the folder Sonarr will create (the root folder plus the lookup's `folder`)
+    - the monitoring summary
+    - `already_in_library` with `series_id` when present, which a confirm refuses with `already_added`
+  - Confirm: `POST /series`. The result is the new series as in `get_series` (without seasons) plus `search_started`.
+  - The description says to add only a series the user asked for, after showing the preview.
+- `run_command(name, series_id?, season_number?, episode_ids?, path?)` (`sonarr:write`)
+  - No preview: commands are allowlisted and non-destructive. Sonarr de-duplicates identical queued commands. Names:
+    - `RefreshSeries` (optional `series_id`; none = all)
+    - `RescanSeries` (optional `series_id`)
+    - `RssSync`
+    - `DownloadedEpisodesScan` (optional `path`)
+    - `MissingEpisodeSearch` (optional `series_id`)
+    - `CutoffUnmetEpisodeSearch` (optional `series_id`)
+    - `SeriesSearch` (`series_id`)
+    - `SeasonSearch` (`series_id`, `season_number`)
+    - `EpisodeSearch` (`episode_ids`, 1–100)
+    - `RefreshMonitoredDownloads`
+    - `CheckHealth`
+  - Errors: another name is `invalid_command`, a missing or extra argument is `invalid_input`, and an unknown `series_id` is `unknown_series`.
+  - Returns `{command_id, name, state, result?, message?, started?, ended?, duration?}`.
+  - The description says to run searches the user asked for, and that a library-wide search (no `series_id`) hits every indexer and should not be run on the client's own initiative.
+- `manual_import(download_id?, folder?, files[], import_mode?, allow_rejected?, confirm?)` (`sonarr:write`, D10), the triage write:
+  - Input:
+    - Exactly one of `download_id` (preferred) or `folder`.
+    - `files` has 1–50 entries, each `{path, series_id?, season_number?, episode_numbers?, episode_ids?, quality?, languages?, release_group?, release_type?}`. `path` must be one of the candidates `get_import_candidates` returns for that download or folder (else `unknown_file`). An omitted field keeps Sonarr's parsed value.
+    - `episode_numbers` are numbers within `season_number`, resolved through `GET /episode` (else `unknown_episode`). `episode_ids` may be given instead, but not both.
+    - `quality` is a quality name from `get_quality_profiles.definitions` (else `unknown_quality`). The revision is kept from the candidate.
+    - `languages` are names from Sonarr's language list (else `unknown_language`).
+    - `import_mode`: `auto` (default), `move` or `copy`.
+  - Preview (`confirm` false or absent):
+    1. The server fetches the candidates.
+    2. It applies the corrections.
+    3. It calls `POST /manualimport` (reprocess, research §7.3). That changes nothing.
+    4. It returns `{confirmed: false, files[]}`, each `{path, series_id, series_title, season_number, episodes[], quality, languages[], release_group?, rejections[], importable, changes[]}`. `changes` lists what the corrections changed: `"season 1 → 2"`, `"episodes [] → [4]"`.
+  - Confirm: the same steps, then:
+    - Files that are not `importable` are left out, with their own `error: rejected` (they carry permanent rejections) or `error: incomplete` (no series or no episodes).
+    - With `allow_rejected: true`, a file whose only problem is rejections is imported anyway. The description tells the client to set it only after explaining each rejection and the user agreeing.
+    - The remaining files go into one `ManualImport` command, awaited as above.
+    - The result is `{confirmed: true, command_id, state, result?, imported_count, skipped[], files[]}`. When no file is left the call returns `nothing_to_import` and posts nothing.
+  - The description says to call `get_import_candidates` first, explain each rejection in plain words, propose a correction, preview it, show the preview, and confirm only when the user agrees.
+- `delete_series(series_id, delete_files?, add_import_exclusion?, confirm?)` (`sonarr:delete`, D8), registered only when deleting is on (`SONARR_MCP_ENABLE_DELETE=true`):
+  - Preview (`confirm` false or absent) returns:
+    - `{confirmed: false, series_id, title, year, path, size_bytes, episode_file_count, delete_files, recycle_bin, add_import_exclusion}`. `recycle_bin` is `"set"` or `"not set"`. When it is not set and `delete_files` is true, the preview adds `warning: "files will be permanently deleted"`.
+    - `question`: a ready-made "Are you sure?" sentence naming the title, and with files the path and size, for the client to put to the user.
+  - **Confirmation is a plain "Are you sure?" (owner, D8):** no token. The description says:
+    - show the preview's `question` to the user and wait for a yes in this conversation
+    - never confirm on your own initiative, from a scheduled routine, or for a series the user did not name
+    - deleting files can be permanent
+  - Confirm: `DELETE /series/{id}?deleteFiles=&addImportListExclusion=`. The result is `{confirmed: true, series_id, title, deleted: true, files_deleted}`.
+  - Logged at WARN with the title, path, size, `delete_files` and `client_id`, before and after.
+
+### 5.4 Errors
+
+Errors are tool errors (`isError: true`) with the text `{"error":{"code","message"}}`. Codes:
+
+| Codes | Meaning |
+|---|---|
+| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on |
+| `sonarr_rejected` | Sonarr refused a write with a validation message (sanitized) |
+| `not_found` | Not found in Sonarr |
+| `invalid_input` | Bad combination of inputs |
+| `insufficient_scope` | The grant lacks the tool's scope |
+| `busy` | Another write holds the key's lock (§5.3) |
+| `unknown_series`, `already_added`, `choose_profile`, `choose_root_folder` | `add_series`, and every tool taking a `series_id` |
+| `invalid_command` | `run_command` |
+| `unknown_file`, `unknown_episode`, `unknown_quality`, `unknown_language`, `nothing_to_import` | `manual_import` |
+| `internal` | Anything else |
+
+Input that fails the schema is rejected by the SDK as a protocol error.
+
+### 5.5 Server instructions
+
+The instructions name the tool groups:
+- reads always
+- "can add series, run searches and import stuck downloads, only when the user asks (preview first)" when writes are on
+- "can delete a series, only after the user says yes to the preview's question" when deleting is on
+
+They also carry the untrusted-text note.
+
+## 6. Change tracking
+
+None in release 1. Sonarr has its own history and notifications. A change feed (as in the sister project) is a later decision (§11).
+
+## 7. Container and deployment
+
+The image, runtime hardening and data handling follow the sister contract §7 and §7.1:
+- distroless static, non-root, read-only root, `cap_drop: ALL`
+- limits: pids 100, memory 128 MiB, CPU 0.5
+- one `/data` volume, a tmpfs `/tmp`
+- a binary `healthcheck` subcommand, a 15 s stop grace
+
+The image is `ghcr.io/corytron/sonarr-remote-mcp`, pinned to version and digest, cosign-verified (D15 of the sister project).
+
+**Variables** (`internal/config`, all prefixed `SONARR_MCP_`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PUBLIC_URL` | required | https origin, the OAuth issuer; the MCP URL is this plus `/mcp` |
+| `SONARR_URL` | required | `http(s)://host:port[/urlbase]` |
+| `SONARR_API_KEY` or `SONARR_API_KEY_FILE` | one required | The file wins. The env value is cleared from the process environment after reading and never logged |
+| `ENABLE_WRITES` | `true` | `false` turns off `add_series`, `run_command`, `manual_import` and the `sonarr:write` scope |
+| `ENABLE_DELETE` | `false` | `true` turns on `delete_series` and the `sonarr:delete` scope |
+| `DATA_DIR` | `/data` | |
+| `SESSION_KEY_FILE` | generated `<data>/session_key` | |
+| `CLIENT_IDS` | | Extra CIMD `client_id` URLs |
+| `TRUSTED_PROXY_HEADER`, `TRUSTED_PROXY_CIDRS` | | |
+| `LOG_LEVEL` | `info` | |
+| `LISTEN` | `:8080` | |
+
+Flags: `--listen`, `--dev-insecure-owner`. Subcommands: `healthcheck`, `revoke --all`, `passkey reset`.
+
+- **Start log:** the start log names what is enabled, at WARN for deleting.
+- **Stored data:** `oauth.db` (bbolt: OAuth codes, families and tokens, passkeys, owner sessions) with a `datafmt` stamp, format 1, plus `session_key`. A change to what is stored follows the sister rule: raise the format, add a migration and a test, and add a CHANGELOG line.
+- **Templates:** in `deploy/` (`compose.yaml`, `.env.example`). The compose file binds host 8921 to `<bind-addr>`, never `0.0.0.0`. `docs/install.md` is the TrueNAS UI guide.
+
+## 8. Testing
+
+| Layer | What | Where |
+|---|---|---|
+| Unit | Tools, output shaping, sanitizer, config, Sonarr client (`httptest`) | `go test`, CI |
+| Golden | `tools/list` and every tool's output on the fake, pinned in `internal/mcp/testdata/golden/` | `go test`, CI |
+| Fake Sonarr | `test/fake`: an in-memory Sonarr v3 API. It covers the endpoints of research §2–§7, with seeded series (made-up titles), a stuck queue item with each kind of status message, manual-import candidates with rejections that the reprocess clears or keeps, commands that move from queued to started to completed (or failed) over a few polls, a wrong-key mode, slow and garbage responses | `go test`, CI |
+| OAuth end-to-end | The lifted flow with a virtual authenticator | `go test`, CI |
+| Fuzz | CIMD and `/authorize` and `/token` parameters (lifted), Sonarr response decoding, manual-import input resolution | Go native fuzzing |
+| Upgrade | `tools/upgrade-test.sh` once a release exists: the latest image writes data, this build reads it | CI |
+| Contract | Against a real Sonarr (`test/contract`, build tag `contract`, env `SONARR_CONTRACT_{URL,KEY}`, skips when unset): read endpoints and field shapes only, never a write | local |
+| Pages | `tools/pageshots` renders every owner page with fake data | local |
+| Container | Trivy (fail on HIGH/CRITICAL fixable), non-root, read-only root | CI |
+
+## 9. Repository and release
+
+### 9.1 Flow
+Issue first → branch `<kind>/<N>-<slug>` from `main` → PR with "Closes #N" → `gh pr merge --auto --merge --delete-branch`. Never push to `main`. `tools/check.sh` before every commit. Security-sensitive code (`internal/oauth`, `internal/passkey`, `internal/session`, the edge config) and diffs over ~200 lines get one reviewer per PR; blockers and majors are fixed, the rest filed.
+
+### 9.2 CI
+As in the sister project. The named jobs are:
+- "Go checks"
+- "Secrets and private data"
+- "Workflow lint"
+- "Image"
+- "Upgrade test", once a release exists
+- "Checks", the aggregate that branch protection requires
+
+Actions are pinned by SHA, with least `permissions:`. Also kept: Dependabot, label sync, CodeQL default setup, Scorecard, and code-scanning triage.
+
+### 9.3 Release
+Kept from the sister project:
+- `vX.Y` and `vX.Y-beta.N` tags, never moved
+- the scan, then the multi-arch GHCR push with SBOM and cosign keyless signature
+- the MCP Registry publish via GitHub OIDC (`io.github.corytron/sonarr-remote-mcp`, `server.json` with a concrete `https` URL example)
+- the GitHub release with notes generated from `CHANGELOG.md` by `tools/changelog`
+
+Codenames per X.Y come from `.github/codenames.json`. The release notes open with the name's note from `.github/codename-notes.json`, and every beta of X.Y carries X.Y's name. The GHCR package is made public once by the owner.
+
+### 9.4 Private data
+- No real hostnames, addresses, keys or tokens in any tracked file, issue, PR or commit. The same goes for the owner's series, library paths or app names. Placeholders are at the top of this file. Test data uses made-up titles.
+- Real values live only in the gitignored `local/` (including the Sonarr key and `local/ops-log.md`).
+- `tools/check.sh` scans for RFC 1918 addresses outside the placeholder set, and for every pattern in `local/private-patterns.txt`.
+
+### 9.5 Infrastructure changes
+Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands and undo, and runs only after the owner approves it. Each is logged in `local/ops-log.md`.
+
+## 10. Decision index
+
+| # | Decision | Date |
+|---|---|---|
+| D1 | Public repo `corytron/sonarr-remote-mcp`, Apache-2.0, public image on GHCR, MCP Registry listing. Aimed at anyone running Sonarr who uses a cloud MCP client | 2026-12-14 |
+| D2 | Go, one static binary on distroless; code, tooling and release pipeline lifted from truenas-remote-mcp | 2026-12-14 |
+| D3 | OAuth 2.1 with the AS built into the container (CIMD only, no DCR); the owner signs in with a passkey; rotating refresh tokens with reuse detection; `/sessions` and `revoke --all` (as the sister's D3, D9–D13, D23) | 2026-12-14 |
+| D4 | Deployed as its own container and host port (8921) next to Sonarr, calling Sonarr on the LAN with its API key; its own OAuth, passkeys and sessions; reuses an existing Caddy and Cloudflare edge through a new site block and hostname (owner, #1) | 2026-12-14 |
+| D5 | Sonarr API `/api/v3` only: it covers Sonarr 4 and 5; Sonarr 3 untested (research §1) | 2026-12-14 |
+| D6 | Release 1 tool surface as §5: series by numeric id only; triage as list_stuck_imports → get_import_candidates → manual_import, keyed by `download_id` | 2026-12-14 |
+| D7 | **Safe writes on by default** (owner, #1): `add_series`, `run_command` and `manual_import` under `sonarr:write`, enabled unless `ENABLE_WRITES=false`; the consent checkbox is ticked by default | 2026-12-14 |
+| D8 | **Deleting is off by default** (owner, #1): `delete_series` under its own `sonarr:delete` scope and `ENABLE_DELETE`, unticked at consent; confirmed by a plain "Are you sure?" (preview with path, size and recycle-bin state, then `confirm: true`), no token; logged at WARN | 2026-12-14 |
+| D9 | Text from Sonarr, indexers, download clients and the file system is untrusted data: sanitized, capped, labelled | 2026-12-14 |
+| D10 | Manual import previews with Sonarr's side-effect-free reprocess; a file still permanently rejected is imported only with `allow_rejected`, after the user agrees | 2026-12-14 |
+| D11 | Consent-phishing risk via the shared claude.ai `client_id` accepted (as the sister's D21) | 2026-12-14 |
+| D12 | Owner pages themed after Sonarr's UI (dark navy, light-blue accent, its font stack) with our own mark; "Unofficial · not affiliated with Sonarr"; never Sonarr's logo or marks | 2026-12-14 |
+| D13 | Commands are an allowlist (§5.3); no generic API pass-through; provider settings (`fields`) never read into output | 2026-12-14 |
+| D14 | The owner's environment specifics live only in gitignored `local/`; spec-driven, this contract and issues are the memory | 2026-12-14 |
+| D15 | Cloudflare edge as the sister's D16 and D18: API paths limited to Anthropic egress ranges, AOP, origin accepts Cloudflare ranges only | 2026-12-14 |
+
+## 11. Open items
+- **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.
+- **O2:** editing a series (monitoring, profile) and episode monitoring: each needs its own decision.
+- **O3:** whether to add `/api/v5` once Sonarr 5 is released and v3 is marked deprecated.
+- **O4:** Radarr support, as a sibling project or a shared core.
