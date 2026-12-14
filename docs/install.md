@@ -606,7 +606,7 @@ An update keeps everything (your passkey and connected Claude clients) as long a
 
 ### Optional: verify the signature
 
-Every release image is signed by the project's release workflow (`release.yml`, on tags `v*`) with **cosign** (a tool that checks who built an image). On a computer with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) installed:
+Every release image is signed by the project's release workflow (`release.yml`, on tags `v*`) with **cosign** (a tool that checks who built an image). On a computer with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) **3 or later** installed (cosign 2 looks for signatures in the old place and reports "no signatures found" even for a genuine image):
 
 ```
 cosign verify ghcr.io/corytron/sonarr-remote-mcp@sha256:<digest> \
