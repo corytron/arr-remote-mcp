@@ -20,6 +20,8 @@ Report what you tried and what you saw with the [bug report form](https://github
 
 ### Verify the image
 
+With cosign 3 or later (cosign 2 reports "no signatures found" even for a genuine image):
+
 ```sh
 cosign verify {image}@{digest} \
   --certificate-identity-regexp '^https://github.com/{repo}/\.github/workflows/release\.yml@refs/tags/v' \

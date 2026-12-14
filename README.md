@@ -67,7 +67,7 @@ Images: `ghcr.io/corytron/sonarr-remote-mcp`, `linux/amd64` and `linux/arm64`, s
 
 ## Updating
 
-Check the release notes, optionally verify the signature, then change the image tag **and** digest and recreate the container. Your passkey and connections are kept in the data volume. Details and rollback: [install guide, Updating](docs/install.md#10-updating).
+Check the release notes, optionally verify the signature (cosign 3 or later), then change the image tag **and** digest and recreate the container. Your passkey and connections are kept in the data volume. Details and rollback: [install guide, Updating](docs/install.md#10-updating).
 
 ```
 cosign verify ghcr.io/corytron/sonarr-remote-mcp@sha256:<digest> \

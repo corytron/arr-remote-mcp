@@ -9,6 +9,9 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Changed
+- The install guide, README and release notes say that verifying an image needs cosign 3 or later; cosign 2 reports "no signatures found" for a genuine image (#23).
+
 ## 1.0 beta 1 (2026-12-14)
 
 The first prerelease. Claude can read your Sonarr library, queue and health, walk a stuck download through a previewed manual import, add a series and run searches, all behind your passkey and a consent page. Deleting a series stays off unless you turn it on.

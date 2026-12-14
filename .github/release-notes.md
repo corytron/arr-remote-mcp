@@ -16,6 +16,8 @@ Point the app back at the previous tag or digest on the [Releases page](https://
 
 ### Verify the image
 
+With cosign 3 or later (cosign 2 reports "no signatures found" even for a genuine image):
+
 ```sh
 cosign verify {image}@{digest} \
   --certificate-identity-regexp '^https://github.com/{repo}/\.github/workflows/release\.yml@refs/tags/v' \
