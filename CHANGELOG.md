@@ -11,3 +11,4 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ### Added
 - The design contract and the Sonarr API research note (#1).
+- The server itself: OAuth 2.1 sign-in with a passkey, the consent page with "Add series, run searches and scans, and import stuck downloads" ticked by default and "Delete series" unticked (offered only with `SONARR_MCP_ENABLE_DELETE=true`), Connected apps with Sonarr's link state, and the settings `SONARR_MCP_PUBLIC_URL`, `SONARR_MCP_SONARR_URL` and `SONARR_MCP_SONARR_API_KEY` (#3).
