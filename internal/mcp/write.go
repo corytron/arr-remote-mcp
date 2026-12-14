@@ -1,0 +1,1092 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
+	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// The write tools of design §5.3. Previews change nothing and take no lock;
+// a confirmed write takes its key's lock, logs at WARN at start and finish
+// with the OAuth client_id, and awaits a Sonarr command up to ResponseWait.
+
+// Error codes of the write tools (design §5.4).
+const (
+	CodeUnknownSeries    = "unknown_series"
+	CodeAlreadyAdded     = "already_added"
+	CodeChooseProfile    = "choose_profile"
+	CodeChooseRootFolder = "choose_root_folder"
+	CodeInvalidCommand   = "invalid_command"
+	CodeUnknownFile      = "unknown_file"
+	CodeUnknownEpisode   = "unknown_episode"
+	CodeUnknownQuality   = "unknown_quality"
+	CodeUnknownLanguage  = "unknown_language"
+	CodeNothingToImport  = "nothing_to_import"
+)
+
+// MaxImportFiles is the most files one manual_import takes; MaxEpisodeIDs
+// the most episodes one EpisodeSearch takes.
+const (
+	MaxImportFiles = 50
+	MaxEpisodeIDs  = 100
+)
+
+// LockHold bounds how long a write's lock outlives a command still running
+// when the call returns (design §5.3).
+const LockHold = 30 * time.Minute
+
+type writes struct {
+	c            *sonarr.Client
+	log          *slog.Logger
+	locks        *keyLocks
+	responseWait time.Duration
+	poll         time.Duration
+	// bg is the context of commands awaited after their call returned.
+	bg context.Context
+}
+
+func hasScope(req *sdk.CallToolRequest, scope string) bool {
+	if req == nil || req.Extra == nil || req.Extra.TokenInfo == nil {
+		return false
+	}
+	return slices.Contains(req.Extra.TokenInfo.Scopes, scope)
+}
+
+func clientOf(req *sdk.CallToolRequest) string {
+	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
+		if c, ok := req.Extra.TokenInfo.Extra["client_id"].(string); ok {
+			return c
+		}
+	}
+	return ""
+}
+
+func needScope(req *sdk.CallToolRequest, scope string) error {
+	if hasScope(req, scope) {
+		return nil
+	}
+	return &toolError{CodeInsufficientScope, "This connection was not granted " + scope + ". Reconnect and tick it on the consent page."}
+}
+
+func busy(what string) error {
+	return &toolError{CodeBusy, "Another write on " + what + " is still running. Try again when it has finished (get_command shows it)."}
+}
+
+// ---- awaiting commands ----
+
+// terminal reports whether a command status is final.
+func terminal(status string) bool {
+	switch status {
+	case "completed", "failed", "aborted", "cancelled", "orphaned":
+		return true
+	}
+	return false
+}
+
+// await polls cmd until it ends or the call's budget (started +
+// responseWait) runs out. It returns the last state seen and whether it
+// ended.
+func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
+	deadline := started.Add(w.responseWait)
+	for !terminal(cmd.Status) {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return cmd, false
+		}
+		t := time.NewTimer(min(w.poll, left))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return cmd, false
+		case <-t.C:
+		}
+		next, err := w.c.CommandByID(ctx, cmd.ID)
+		if err != nil {
+			if sonarr.KindOf(err) == sonarr.KindNotFound {
+				return cmd, false
+			}
+			continue // a blip: keep polling until the budget runs out
+		}
+		cmd = next
+	}
+	return cmd, true
+}
+
+// release unlocks key once cmd ends (or LockHold passes), polling in the
+// background, and logs the finish of a command that outlived its call.
+func (w *writes) release(key string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	if ended {
+		w.locks.unlock(key)
+		return
+	}
+	go func() {
+		defer w.locks.unlock(key)
+		ctx, cancel := context.WithTimeout(w.bg, LockHold)
+		defer cancel()
+		for !terminal(cmd.Status) {
+			select {
+			case <-ctx.Done():
+				log(cmd, false)
+				return
+			case <-time.After(w.poll):
+			}
+			next, err := w.c.CommandByID(ctx, cmd.ID)
+			if err != nil {
+				if sonarr.KindOf(err) == sonarr.KindNotFound {
+					log(cmd, false)
+					return
+				}
+				continue
+			}
+			cmd = next
+		}
+		log(cmd, true)
+	}()
+}
+
+// CommandState is how a command stood when the call returned.
+type CommandState struct {
+	CommandID       int      `json:"command_id"`
+	Name            string   `json:"name"`
+	State           string   `json:"state" jsonschema:"completed, failed, aborted, cancelled or orphaned from Sonarr; running when it had not finished when the call returned (get_command reads it later)"`
+	Result          string   `json:"result,omitempty" jsonschema:"successful or unsuccessful, once finished"`
+	Message         string   `json:"message,omitempty" jsonschema:"untrusted text"`
+	Started         string   `json:"started,omitempty"`
+	Ended           string   `json:"ended,omitempty"`
+	DurationSeconds *float64 `json:"duration_seconds,omitempty"`
+}
+
+func commandState(c sonarr.Command, ended bool) CommandState {
+	o := commandOut(c)
+	st := CommandState{CommandID: o.CommandID, Name: o.Name, State: "running", Message: o.Message, Started: o.Started}
+	if ended {
+		st.State, st.Ended, st.DurationSeconds = o.Status, o.Ended, o.DurationSeconds
+		if o.Result != "unknown" {
+			st.Result = o.Result
+		}
+	}
+	return st
+}
+
+// ---- add_series ----
+
+// monitorTypes maps the tool's monitor values to Sonarr's MonitorTypes
+// (research §3).
+var monitorTypes = map[string]string{
+	"all": "all", "future": "future", "missing": "missing", "existing": "existing", "first_season": "firstSeason",
+	"last_season": "lastSeason", "pilot": "pilot", "recent": "recent", "monitor_specials": "monitorSpecials",
+	"unmonitor_specials": "unmonitorSpecials", "none": "none",
+}
+
+// AddSeriesIn is the add_series input.
+type AddSeriesIn struct {
+	TvdbID          int    `json:"tvdb_id" jsonschema:"the tvdb_id from lookup_series"`
+	QualityProfile  string `json:"quality_profile,omitempty" jsonschema:"a profile name or id from get_quality_profiles; may be omitted when there is only one"`
+	RootFolder      string `json:"root_folder,omitempty" jsonschema:"a root folder path from get_health; may be omitted when there is only one"`
+	Monitor         string `json:"monitor,omitempty" jsonschema:"which episodes to monitor: all (default), future, missing, existing, first_season, last_season, pilot, recent, monitor_specials, unmonitor_specials or none"`
+	SeriesType      string `json:"series_type,omitempty" jsonschema:"standard, daily or anime; default from the lookup"`
+	SeasonFolder    *bool  `json:"season_folder,omitempty" jsonschema:"one folder per season; default true"`
+	Search          *bool  `json:"search,omitempty" jsonschema:"search for missing monitored episodes once added; default true"`
+	MonitorNewItems string `json:"monitor_new_items,omitempty" jsonschema:"all (default) or none: whether seasons added later are monitored"`
+	Confirm         bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: add the series"`
+}
+
+// ProfileRef names a quality profile.
+type ProfileRef struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// RootRef is a root folder and its free space.
+type RootRef struct {
+	Path      string `json:"path" jsonschema:"untrusted text"`
+	FreeBytes int64  `json:"free_bytes"`
+}
+
+// AddSeriesOut is the add_series output: the preview, or the added series.
+type AddSeriesOut struct {
+	Confirmed        bool           `json:"confirmed"`
+	Series           LookupResult   `json:"series"`
+	QualityProfile   ProfileRef     `json:"quality_profile"`
+	RootFolder       RootRef        `json:"root_folder"`
+	Folder           string         `json:"folder" jsonschema:"the folder Sonarr creates for the series; untrusted text"`
+	Monitor          string         `json:"monitor"`
+	MonitorNewItems  string         `json:"monitor_new_items"`
+	SeriesType       string         `json:"series_type"`
+	SeasonFolder     bool           `json:"season_folder"`
+	Search           bool           `json:"search"`
+	AlreadyInLibrary bool           `json:"already_in_library"`
+	SeriesID         int            `json:"series_id,omitempty" jsonschema:"the library id, when already_in_library or once added"`
+	Added            *SeriesSummary `json:"added,omitempty" jsonschema:"the new series, after confirm"`
+	SearchStarted    bool           `json:"search_started,omitempty"`
+}
+
+func (w *writes) addSeries(ctx context.Context, req *sdk.CallToolRequest, in AddSeriesIn) (*sdk.CallToolResult, AddSeriesOut, error) {
+	fail := func(err error) (*sdk.CallToolResult, AddSeriesOut, error) { return nil, AddSeriesOut{}, err }
+	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	if in.TvdbID <= 0 {
+		return fail(&toolError{CodeInvalidInput, "tvdb_id must be a positive TVDB id from lookup_series."})
+	}
+	if in.Monitor == "" {
+		in.Monitor = "all"
+	}
+	monitor, ok := monitorTypes[in.Monitor]
+	if !ok {
+		return fail(&toolError{CodeInvalidInput, "monitor must be one of all, future, missing, existing, first_season, last_season, pilot, recent, monitor_specials, unmonitor_specials or none."})
+	}
+	if in.MonitorNewItems == "" {
+		in.MonitorNewItems = "all"
+	}
+	if in.MonitorNewItems != "all" && in.MonitorNewItems != "none" {
+		return fail(&toolError{CodeInvalidInput, "monitor_new_items must be all or none."})
+	}
+	if in.SeriesType != "" && in.SeriesType != "standard" && in.SeriesType != "daily" && in.SeriesType != "anime" {
+		return fail(&toolError{CodeInvalidInput, "series_type must be standard, daily or anime."})
+	}
+	res, err := w.c.LookupSeries(ctx, "tvdb:"+strconv.Itoa(in.TvdbID))
+	if err != nil {
+		return fail(sonarrErr(w.log, "add_series", "", err))
+	}
+	i := slices.IndexFunc(res, func(s sonarr.Series) bool { return s.TvdbID == in.TvdbID })
+	if i < 0 {
+		return fail(&toolError{CodeUnknownSeries, "No series with tvdb_id " + strconv.Itoa(in.TvdbID) + " was found. Use lookup_series to find it."})
+	}
+	s := res[i]
+	profiles, err := w.c.QualityProfiles(ctx)
+	if err != nil {
+		return fail(sonarrErr(w.log, "add_series", "", err))
+	}
+	profile, err := pickProfile(profiles, in.QualityProfile)
+	if err != nil {
+		return fail(err)
+	}
+	roots, err := w.c.RootFolders(ctx)
+	if err != nil {
+		return fail(sonarrErr(w.log, "add_series", "", err))
+	}
+	root, err := pickRoot(roots, in.RootFolder)
+	if err != nil {
+		return fail(err)
+	}
+	seriesType := in.SeriesType
+	if seriesType == "" {
+		seriesType = s.SeriesType
+	}
+	if seriesType == "" {
+		seriesType = "standard"
+	}
+	out := AddSeriesOut{Series: lookupResult(s), QualityProfile: ProfileRef{profile.ID, Sanitize(profile.Name)},
+		RootFolder: RootRef{Sanitize(root.Path), root.FreeSpace}, Folder: Sanitize(joinPath(root.Path, s.Folder)),
+		Monitor: in.Monitor, MonitorNewItems: in.MonitorNewItems, SeriesType: seriesType,
+		SeasonFolder: in.SeasonFolder == nil || *in.SeasonFolder, Search: in.Search == nil || *in.Search,
+		AlreadyInLibrary: s.ID > 0, SeriesID: s.ID}
+	if !in.Confirm {
+		return nil, out, nil
+	}
+	if out.AlreadyInLibrary {
+		return fail(&toolError{CodeAlreadyAdded, "This series is already in the library as series_id " + strconv.Itoa(s.ID) + "."})
+	}
+	key := "tvdb:" + strconv.Itoa(in.TvdbID)
+	if !w.locks.tryLock(key) {
+		return fail(busy("this series"))
+	}
+	defer w.locks.unlock(key)
+	client := clientOf(req)
+	w.log.Warn("add_series start", "tvdb_id", in.TvdbID, "title", out.Series.Title, "profile", out.QualityProfile.Name,
+		"root_folder", out.RootFolder.Path, "monitor", in.Monitor, "search", out.Search, "client_id", client)
+	ns := sonarr.NewSeries{Series: s, AddOptions: sonarr.AddOptions{Monitor: monitor, SearchForMissingEpisodes: out.Search}}
+	ns.ID, ns.QualityProfileID, ns.RootFolderPath, ns.SeriesType = 0, profile.ID, root.Path, seriesType
+	ns.SeasonFolder, ns.Monitored, ns.MonitorNewItems, ns.Path = out.SeasonFolder, monitor != "none", in.MonitorNewItems, ""
+	added, err := w.c.AddSeries(ctx, ns)
+	if err != nil {
+		w.log.Warn("add_series finish", "tvdb_id", in.TvdbID, "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
+		return fail(sonarrErr(w.log, "add_series", "", err))
+	}
+	w.log.Warn("add_series finish", "tvdb_id", in.TvdbID, "series_id", added.ID, "outcome", "added", "client_id", client)
+	sum := summary(added, profileNames(profiles))
+	out.Confirmed, out.Added, out.SeriesID, out.SearchStarted = true, &sum, added.ID, out.Search
+	return nil, out, nil
+}
+
+func lookupResult(s sonarr.Series) LookupResult {
+	seasons := 0
+	for _, se := range s.Seasons {
+		if se.SeasonNumber > 0 {
+			seasons++
+		}
+	}
+	return LookupResult{TvdbID: s.TvdbID, Title: Sanitize(s.Title), Year: s.Year, Status: Sanitize(s.Status), Network: Sanitize(s.Network),
+		SeasonCount: seasons, Overview: overview(s.Overview), InLibrary: s.ID > 0, SeriesID: s.ID}
+}
+
+func joinPath(root, folder string) string {
+	if folder == "" {
+		return ""
+	}
+	sep := "/"
+	if strings.Contains(root, `\`) && !strings.Contains(root, "/") {
+		sep = `\`
+	}
+	return strings.TrimRight(root, `/\`) + sep + folder
+}
+
+func pickProfile(ps []sonarr.QualityProfile, want string) (sonarr.QualityProfile, error) {
+	want = strings.TrimSpace(want)
+	if want == "" {
+		if len(ps) == 1 {
+			return ps[0], nil
+		}
+		return sonarr.QualityProfile{}, &toolError{CodeChooseProfile, "Choose a quality_profile: " + strings.Join(names(ps, func(p sonarr.QualityProfile) string { return p.Name }), ", ") + "."}
+	}
+	for _, p := range ps {
+		if strings.EqualFold(p.Name, want) || strconv.Itoa(p.ID) == want {
+			return p, nil
+		}
+	}
+	return sonarr.QualityProfile{}, &toolError{CodeChooseProfile, "No quality profile is called that. Choose one of: " + strings.Join(names(ps, func(p sonarr.QualityProfile) string { return p.Name }), ", ") + "."}
+}
+
+func pickRoot(rs []sonarr.RootFolder, want string) (sonarr.RootFolder, error) {
+	want = strings.TrimSpace(want)
+	list := strings.Join(names(rs, func(r sonarr.RootFolder) string { return r.Path }), ", ")
+	if want == "" {
+		if len(rs) == 1 {
+			return rs[0], nil
+		}
+		return sonarr.RootFolder{}, &toolError{CodeChooseRootFolder, "Choose a root_folder: " + list + "."}
+	}
+	for _, r := range rs {
+		if strings.TrimRight(r.Path, `/\`) == strings.TrimRight(want, `/\`) {
+			return r, nil
+		}
+	}
+	return sonarr.RootFolder{}, &toolError{CodeChooseRootFolder, "That is not a root folder. Choose one of: " + list + "."}
+}
+
+// ---- run_command ----
+
+// RunCommandIn is the run_command input.
+type RunCommandIn struct {
+	Name         string `json:"name" jsonschema:"RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth"`
+	SeriesID     int    `json:"series_id,omitempty" jsonschema:"for RefreshSeries, RescanSeries, MissingEpisodeSearch, CutoffUnmetEpisodeSearch (optional) and SeriesSearch, SeasonSearch (required)"`
+	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"for SeasonSearch"`
+	EpisodeIDs   []int  `json:"episode_ids,omitempty" jsonschema:"for EpisodeSearch: 1 to 100 episode ids"`
+	Path         string `json:"path,omitempty" jsonschema:"for DownloadedEpisodesScan: an absolute folder as Sonarr sees it; omit to scan the download clients' completed folders"`
+}
+
+// commandArgs is which arguments each allowlisted command takes:
+// "s" series_id optional, "S" required, "n" season_number required,
+// "e" episode_ids required, "p" path optional.
+var commandArgs = map[string]string{
+	"RefreshSeries": "s", "RescanSeries": "s", "RssSync": "", "DownloadedEpisodesScan": "p",
+	"MissingEpisodeSearch": "s", "CutoffUnmetEpisodeSearch": "s", "SeriesSearch": "S", "SeasonSearch": "Sn",
+	"EpisodeSearch": "e", "RefreshMonitoredDownloads": "", "CheckHealth": "",
+}
+
+func commandBody(in RunCommandIn) (map[string]any, error) {
+	spec, ok := commandArgs[in.Name]
+	if !ok {
+		names := make([]string, 0, len(commandArgs))
+		for n := range commandArgs {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		return nil, &toolError{CodeInvalidCommand, "Not an allowed command. Allowed: " + strings.Join(names, ", ") + "."}
+	}
+	has := func(c string) bool { return strings.Contains(strings.ToLower(spec), c) }
+	need := func(c string) bool {
+		return strings.Contains(spec, strings.ToUpper(c)) || (c == "n" && strings.Contains(spec, "n")) || (c == "e" && strings.Contains(spec, "e"))
+	}
+	bad := func(msg string) error { return &toolError{CodeInvalidInput, in.Name + ": " + msg} }
+	switch {
+	case in.SeriesID != 0 && !has("s"):
+		return nil, bad("takes no series_id.")
+	case in.SeriesID < 0:
+		return nil, bad("series_id must be positive.")
+	case in.SeriesID == 0 && need("s"):
+		return nil, bad("needs a series_id.")
+	case in.SeasonNumber != nil && !has("n"):
+		return nil, bad("takes no season_number.")
+	case in.SeasonNumber == nil && need("n"):
+		return nil, bad("needs a season_number.")
+	case in.SeasonNumber != nil && *in.SeasonNumber < 0:
+		return nil, bad("season_number must be 0 or more.")
+	case len(in.EpisodeIDs) > 0 && !has("e"):
+		return nil, bad("takes no episode_ids.")
+	case has("e") && (len(in.EpisodeIDs) == 0 || len(in.EpisodeIDs) > MaxEpisodeIDs):
+		return nil, bad("needs 1 to 100 episode_ids.")
+	case in.Path != "" && !has("p"):
+		return nil, bad("takes no path.")
+	case in.Path != "" && !strings.HasPrefix(in.Path, "/") && !isWindowsPath(in.Path):
+		return nil, bad("path must be absolute, as Sonarr sees it.")
+	}
+	body := map[string]any{"name": in.Name}
+	switch in.Name {
+	case "RefreshSeries":
+		if in.SeriesID > 0 {
+			body["seriesIds"] = []int{in.SeriesID}
+		}
+	case "RescanSeries", "SeriesSearch":
+		if in.SeriesID > 0 {
+			body["seriesId"] = in.SeriesID
+		}
+	case "MissingEpisodeSearch", "CutoffUnmetEpisodeSearch":
+		body["monitored"] = true
+		if in.SeriesID > 0 {
+			body["seriesId"] = in.SeriesID
+		}
+	case "SeasonSearch":
+		body["seriesId"], body["seasonNumber"] = in.SeriesID, *in.SeasonNumber
+	case "EpisodeSearch":
+		for _, id := range in.EpisodeIDs {
+			if id <= 0 {
+				return nil, bad("episode_ids must be positive.")
+			}
+		}
+		body["episodeIds"] = in.EpisodeIDs
+	case "DownloadedEpisodesScan":
+		if in.Path != "" {
+			body["path"] = in.Path
+		}
+	}
+	return body, nil
+}
+
+func (w *writes) runCommand(ctx context.Context, req *sdk.CallToolRequest, in RunCommandIn) (*sdk.CallToolResult, CommandState, error) {
+	started := time.Now()
+	fail := func(err error) (*sdk.CallToolResult, CommandState, error) { return nil, CommandState{}, err }
+	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	body, err := commandBody(in)
+	if err != nil {
+		return fail(err)
+	}
+	if in.SeriesID > 0 {
+		if _, err := w.c.SeriesByID(ctx, in.SeriesID); err != nil {
+			if sonarr.KindOf(err) == sonarr.KindNotFound {
+				return fail(&toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(in.SeriesID) + "."})
+			}
+			return fail(sonarrErr(w.log, "run_command", "", err))
+		}
+	}
+	key := "command:" + in.Name
+	if in.SeriesID > 0 {
+		key = "series:" + strconv.Itoa(in.SeriesID)
+	}
+	if !w.locks.tryLock(key) {
+		return fail(busy(strings.SplitN(key, ":", 2)[0] + " " + strings.SplitN(key, ":", 2)[1]))
+	}
+	client := clientOf(req)
+	w.log.Warn("run_command start", "name", in.Name, "series_id", in.SeriesID, "client_id", client)
+	cmd, err := w.c.PostCommand(ctx, body)
+	if err != nil {
+		w.locks.unlock(key)
+		w.log.Warn("run_command finish", "name", in.Name, "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
+		return fail(sonarrErr(w.log, "run_command", "", err))
+	}
+	cmd, ended := w.await(ctx, started, cmd)
+	logEnd := func(c sonarr.Command, done bool) {
+		w.log.Warn("run_command finish", "name", in.Name, "command_id", c.ID, "status", c.Status, "ended", done, "client_id", client)
+	}
+	if ended {
+		logEnd(cmd, true)
+	} else {
+		w.log.Warn("run_command running", "name", in.Name, "command_id", cmd.ID, "client_id", client)
+	}
+	w.release(key, cmd, ended, logEnd)
+	return nil, commandState(cmd, ended), nil
+}
+
+// ---- manual_import ----
+
+// ImportFileIn is one file to import, with optional corrections.
+type ImportFileIn struct {
+	Path           string   `json:"path" jsonschema:"a path from get_import_candidates for this download or folder"`
+	SeriesID       int      `json:"series_id,omitempty" jsonschema:"correct the series (episodes are then cleared unless given)"`
+	SeasonNumber   *int     `json:"season_number,omitempty" jsonschema:"correct the season (episodes are then cleared unless given)"`
+	EpisodeNumbers []int    `json:"episode_numbers,omitempty" jsonschema:"episode numbers within season_number"`
+	EpisodeIDs     []int    `json:"episode_ids,omitempty" jsonschema:"episode ids instead of episode_numbers"`
+	Quality        string   `json:"quality,omitempty" jsonschema:"a quality name from get_quality_profiles definitions, e.g. WEBDL-1080p"`
+	Languages      []string `json:"languages,omitempty" jsonschema:"language names, e.g. English"`
+	ReleaseGroup   string   `json:"release_group,omitempty"`
+	ReleaseType    string   `json:"release_type,omitempty" jsonschema:"unknown, singleEpisode, multiEpisode or seasonPack"`
+}
+
+// ManualImportIn is the manual_import input.
+type ManualImportIn struct {
+	DownloadID    string         `json:"download_id,omitempty" jsonschema:"the download_id from list_stuck_imports (preferred)"`
+	Folder        string         `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead of download_id"`
+	Files         []ImportFileIn `json:"files" jsonschema:"1 to 50 files"`
+	ImportMode    string         `json:"import_mode,omitempty" jsonschema:"auto (default: Sonarr chooses), move or copy"`
+	AllowRejected bool           `json:"allow_rejected,omitempty" jsonschema:"import files Sonarr still rejects; only after explaining each rejection and the user agreeing"`
+	Confirm       bool           `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: import"`
+}
+
+// ImportFileOut is one file of the manual_import preview or result.
+type ImportFileOut struct {
+	Path         string             `json:"path" jsonschema:"untrusted text"`
+	SeriesID     int                `json:"series_id,omitempty"`
+	SeriesTitle  string             `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	SeasonNumber *int               `json:"season_number,omitempty"`
+	Episodes     []CandidateEpisode `json:"episodes"`
+	Quality      string             `json:"quality"`
+	Languages    []string           `json:"languages"`
+	ReleaseGroup string             `json:"release_group,omitempty" jsonschema:"untrusted text"`
+	Rejections   []RejectionOut     `json:"rejections"`
+	Importable   bool               `json:"importable" jsonschema:"no permanent rejection, and series and episodes are known"`
+	Changes      []string           `json:"changes" jsonschema:"what the corrections changed"`
+}
+
+// SkippedFile is a file a confirmed import left out.
+type SkippedFile struct {
+	Path    string   `json:"path" jsonschema:"untrusted text"`
+	Error   string   `json:"error" jsonschema:"rejected (permanent rejections; allow_rejected imports it anyway) or incomplete (no series or no episodes)"`
+	Reasons []string `json:"reasons" jsonschema:"untrusted text"`
+}
+
+// ManualImportOut is the manual_import output.
+type ManualImportOut struct {
+	Confirmed     bool            `json:"confirmed"`
+	DownloadID    string          `json:"download_id,omitempty"`
+	Folder        string          `json:"folder,omitempty"`
+	Files         []ImportFileOut `json:"files"`
+	Command       *CommandState   `json:"command,omitempty" jsonschema:"the ManualImport command, after confirm"`
+	ImportedCount int             `json:"imported_count" jsonschema:"files handed to Sonarr's import, after confirm"`
+	Skipped       []SkippedFile   `json:"skipped"`
+}
+
+var releaseTypes = map[string]bool{"unknown": true, "singleEpisode": true, "multiEpisode": true, "seasonPack": true}
+
+// importPlan is the corrected reprocess items with their change notes.
+type importPlan struct {
+	items   []sonarr.ReprocessItem
+	changes [][]string
+}
+
+func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in ManualImportIn) (*sdk.CallToolResult, ManualImportOut, error) {
+	started := time.Now()
+	fail := func(err error) (*sdk.CallToolResult, ManualImportOut, error) { return nil, ManualImportOut{}, err }
+	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	in.DownloadID, in.Folder = strings.TrimSpace(in.DownloadID), strings.TrimSpace(in.Folder)
+	if (in.DownloadID == "") == (in.Folder == "") {
+		return fail(&toolError{CodeInvalidInput, "Give exactly one of download_id or folder."})
+	}
+	if in.Folder != "" && !strings.HasPrefix(in.Folder, "/") && !isWindowsPath(in.Folder) {
+		return fail(&toolError{CodeInvalidInput, "folder must be an absolute path as Sonarr sees it."})
+	}
+	if len(in.Files) == 0 || len(in.Files) > MaxImportFiles {
+		return fail(&toolError{CodeInvalidInput, "files must hold 1 to 50 files."})
+	}
+	if in.ImportMode == "" {
+		in.ImportMode = "auto"
+	}
+	if in.ImportMode != "auto" && in.ImportMode != "move" && in.ImportMode != "copy" {
+		return fail(&toolError{CodeInvalidInput, "import_mode must be auto, move or copy."})
+	}
+	cands, err := w.c.ImportCandidates(ctx, in.DownloadID, in.Folder)
+	if err != nil {
+		return fail(sonarrErr(w.log, "manual_import", "such download or folder", err))
+	}
+	plan, err := w.plan(ctx, cands, in.Files)
+	if err != nil {
+		return fail(err)
+	}
+	re, err := w.c.Reprocess(ctx, plan.items)
+	if err != nil {
+		return fail(sonarrErr(w.log, "manual_import", "", err))
+	}
+	byPath := map[string]sonarr.ImportCandidate{}
+	for _, c := range re {
+		byPath[c.Path] = c
+	}
+	out := ManualImportOut{DownloadID: Sanitize(in.DownloadID), Folder: Sanitize(in.Folder), Files: []ImportFileOut{}, Skipped: []SkippedFile{}}
+	var ready []sonarr.ReprocessItem
+	for i, it := range plan.items {
+		c, ok := byPath[it.Path]
+		if !ok { // Sonarr dropped it: show what was asked, with no decision
+			c = sonarr.ImportCandidate{Path: it.Path, SeasonNumber: it.SeasonNumber, Quality: it.Quality, Languages: it.Languages,
+				ReleaseGroup: it.ReleaseGroup, Rejections: []sonarr.Rejection{{Reason: "Sonarr returned no decision for this file", Type: "permanent"}}}
+		}
+		co := candidate(c)
+		out.Files = append(out.Files, ImportFileOut{Path: co.Path, SeriesID: co.SeriesID, SeriesTitle: co.SeriesTitle, SeasonNumber: co.SeasonNumber,
+			Episodes: co.Episodes, Quality: co.Quality, Languages: co.Languages, ReleaseGroup: co.ReleaseGroup, Rejections: co.Rejections,
+			Importable: co.Importable, Changes: plan.changes[i]})
+		if !in.Confirm {
+			continue
+		}
+		reasons := []string{}
+		for _, r := range co.Rejections {
+			reasons = append(reasons, r.Reason)
+		}
+		switch {
+		case co.SeriesID == 0 || len(co.Episodes) == 0 || !ok:
+			out.Skipped = append(out.Skipped, SkippedFile{Path: co.Path, Error: "incomplete", Reasons: reasons})
+		case !co.Importable && !in.AllowRejected:
+			out.Skipped = append(out.Skipped, SkippedFile{Path: co.Path, Error: "rejected", Reasons: reasons})
+		default:
+			f := it
+			f.SeriesID = co.SeriesID
+			f.EpisodeIDs = nil
+			for _, e := range c.Episodes {
+				f.EpisodeIDs = append(f.EpisodeIDs, e.ID)
+			}
+			if c.Quality != nil {
+				f.Quality = c.Quality
+			}
+			if len(c.Languages) > 0 {
+				f.Languages = c.Languages
+			}
+			ready = append(ready, f)
+		}
+	}
+	if !in.Confirm {
+		return nil, out, nil
+	}
+	out.Confirmed = true
+	if len(ready) == 0 {
+		return fail(&toolError{CodeNothingToImport, "No file is left to import: " + skippedSummary(out.Skipped) + " Correct them, or set allow_rejected after the user agrees."})
+	}
+	key := "download:" + in.DownloadID
+	if in.DownloadID == "" {
+		key = "folder:" + in.Folder
+	}
+	if !w.locks.tryLock(key) {
+		return fail(busy("this download"))
+	}
+	client := clientOf(req)
+	paths := make([]string, len(ready))
+	files := make([]map[string]any, len(ready))
+	for i, f := range ready {
+		paths[i] = Sanitize(f.Path)
+		files[i] = map[string]any{"path": f.Path, "seriesId": f.SeriesID, "episodeIds": f.EpisodeIDs, "quality": f.Quality,
+			"languages": f.Languages, "releaseGroup": f.ReleaseGroup, "indexerFlags": f.IndexerFlags, "releaseType": f.ReleaseType}
+		if f.DownloadID != "" {
+			files[i]["downloadId"] = f.DownloadID
+		}
+	}
+	w.log.Warn("manual_import start", "download_id", short(in.DownloadID), "folder", Sanitize(in.Folder), "files", paths,
+		"import_mode", in.ImportMode, "allow_rejected", in.AllowRejected, "client_id", client)
+	cmd, err := w.c.PostCommand(ctx, map[string]any{"name": "ManualImport", "importMode": in.ImportMode, "files": files})
+	if err != nil {
+		w.locks.unlock(key)
+		w.log.Warn("manual_import finish", "download_id", short(in.DownloadID), "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
+		return fail(sonarrErr(w.log, "manual_import", "", err))
+	}
+	cmd, ended := w.await(ctx, started, cmd)
+	logEnd := func(c sonarr.Command, done bool) {
+		w.log.Warn("manual_import finish", "download_id", short(in.DownloadID), "command_id", c.ID, "status", c.Status, "ended", done, "client_id", client)
+	}
+	if ended {
+		logEnd(cmd, true)
+	} else {
+		w.log.Warn("manual_import running", "download_id", short(in.DownloadID), "command_id", cmd.ID, "client_id", client)
+	}
+	w.release(key, cmd, ended, logEnd)
+	st := commandState(cmd, ended)
+	out.Command, out.ImportedCount = &st, len(ready)
+	return nil, out, nil
+}
+
+func skippedSummary(s []SkippedFile) string {
+	n := map[string]int{}
+	for _, f := range s {
+		n[f.Error]++
+	}
+	return fmt.Sprintf("%d rejected, %d incomplete.", n["rejected"], n["incomplete"])
+}
+
+// plan resolves each file against the candidates and applies its
+// corrections, noting what changed.
+func (w *writes) plan(ctx context.Context, cands []sonarr.ImportCandidate, files []ImportFileIn) (importPlan, error) {
+	// A path is matched as Sonarr gives it, or as get_import_candidates
+	// showed it (sanitized); a sanitized form two files share matches neither.
+	byPath := map[string]sonarr.ImportCandidate{}
+	shown := map[string][]sonarr.ImportCandidate{}
+	for _, c := range cands {
+		byPath[c.Path] = c
+		shown[Sanitize(c.Path)] = append(shown[Sanitize(c.Path)], c)
+	}
+	var p importPlan
+	seen := map[string]bool{}
+	var defs []sonarr.QualityDefinition
+	var langs []sonarr.Language
+	titles := map[int]string{}
+	episodes := map[[2]int][]sonarr.Episode{} // (series, season or -1) → episodes
+	seriesTitle := func(id int) (string, error) {
+		if t, ok := titles[id]; ok {
+			return t, nil
+		}
+		s, err := w.c.SeriesByID(ctx, id)
+		if err != nil {
+			if sonarr.KindOf(err) == sonarr.KindNotFound {
+				return "", &toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(id) + "."}
+			}
+			return "", sonarrErr(w.log, "manual_import", "", err)
+		}
+		titles[id] = Sanitize(s.Title)
+		return titles[id], nil
+	}
+	episodesOf := func(series, season int) ([]sonarr.Episode, error) {
+		k := [2]int{series, season}
+		if es, ok := episodes[k]; ok {
+			return es, nil
+		}
+		es, err := w.c.Episodes(ctx, series, season)
+		if err != nil {
+			return nil, sonarrErr(w.log, "manual_import", "", err)
+		}
+		episodes[k] = es
+		return es, nil
+	}
+	for _, f := range files {
+		c, ok := byPath[f.Path]
+		if !ok && len(shown[f.Path]) == 1 {
+			c, ok = shown[f.Path][0], true
+		}
+		if !ok {
+			return p, &toolError{CodeUnknownFile, "Not a candidate of this download or folder (see get_import_candidates): " + Sanitize(f.Path)}
+		}
+		if seen[c.Path] {
+			return p, &toolError{CodeInvalidInput, "Each path may appear once: " + Sanitize(f.Path)}
+		}
+		seen[c.Path] = true
+		it := sonarr.ReprocessItem{Path: c.Path, SeasonNumber: c.SeasonNumber, EpisodeIDs: []int{}, Quality: c.Quality, Languages: c.Languages,
+			ReleaseGroup: c.ReleaseGroup, DownloadID: c.DownloadID, IndexerFlags: c.IndexerFlags, ReleaseType: c.ReleaseType}
+		if it.Languages == nil {
+			it.Languages = []sonarr.Language{}
+		}
+		oldTitle := ""
+		if c.Series != nil {
+			it.SeriesID, oldTitle = c.Series.ID, Sanitize(c.Series.Title)
+		}
+		for _, e := range c.Episodes {
+			it.EpisodeIDs = append(it.EpisodeIDs, e.ID)
+		}
+		oldEps := episodeLabel(c.Episodes)
+		changes := []string{}
+		clearEps := false
+		if f.SeriesID < 0 {
+			return p, &toolError{CodeInvalidInput, "series_id must be positive."}
+		}
+		if f.SeriesID > 0 && f.SeriesID != it.SeriesID {
+			t, err := seriesTitle(f.SeriesID)
+			if err != nil {
+				return p, err
+			}
+			changes = append(changes, "series "+orNone(oldTitle)+" → "+t)
+			it.SeriesID, clearEps = f.SeriesID, true
+		}
+		if f.SeasonNumber != nil {
+			if *f.SeasonNumber < 0 {
+				return p, &toolError{CodeInvalidInput, "season_number must be 0 or more."}
+			}
+			if it.SeasonNumber == nil || *it.SeasonNumber != *f.SeasonNumber {
+				changes = append(changes, "season "+intOrNone(it.SeasonNumber)+" → "+strconv.Itoa(*f.SeasonNumber))
+				it.SeasonNumber, clearEps = f.SeasonNumber, true
+			}
+		}
+		if len(f.EpisodeNumbers) > 0 && len(f.EpisodeIDs) > 0 {
+			return p, &toolError{CodeInvalidInput, "Give episode_numbers or episode_ids, not both."}
+		}
+		var newEps []sonarr.Episode
+		switch {
+		case len(f.EpisodeNumbers) > 0:
+			if it.SeriesID == 0 || it.SeasonNumber == nil {
+				return p, &toolError{CodeInvalidInput, "episode_numbers need a series and a season: give series_id and season_number."}
+			}
+			es, err := episodesOf(it.SeriesID, *it.SeasonNumber)
+			if err != nil {
+				return p, err
+			}
+			for _, n := range f.EpisodeNumbers {
+				i := slices.IndexFunc(es, func(e sonarr.Episode) bool { return e.EpisodeNumber == n })
+				if i < 0 {
+					return p, &toolError{CodeUnknownEpisode, fmt.Sprintf("Season %d has no episode %d.", *it.SeasonNumber, n)}
+				}
+				newEps = append(newEps, es[i])
+			}
+		case len(f.EpisodeIDs) > 0:
+			if it.SeriesID == 0 {
+				return p, &toolError{CodeInvalidInput, "episode_ids need a series: give series_id."}
+			}
+			es, err := episodesOf(it.SeriesID, -1)
+			if err != nil {
+				return p, err
+			}
+			for _, id := range f.EpisodeIDs {
+				i := slices.IndexFunc(es, func(e sonarr.Episode) bool { return e.ID == id })
+				if i < 0 {
+					return p, &toolError{CodeUnknownEpisode, fmt.Sprintf("Episode id %d is not an episode of this series.", id)}
+				}
+				newEps = append(newEps, es[i])
+			}
+		}
+		if newEps != nil {
+			it.EpisodeIDs = []int{}
+			for _, e := range newEps {
+				it.EpisodeIDs = append(it.EpisodeIDs, e.ID)
+			}
+			if label := episodeLabel(newEps); label != oldEps {
+				changes = append(changes, "episodes "+oldEps+" → "+label)
+			}
+			if it.SeasonNumber == nil {
+				s := newEps[0].SeasonNumber
+				it.SeasonNumber = &s
+			}
+		} else if clearEps && len(it.EpisodeIDs) > 0 {
+			it.EpisodeIDs = []int{}
+			changes = append(changes, "episodes "+oldEps+" → [] (choose them)")
+		}
+		if f.Quality != "" {
+			if defs == nil {
+				d, err := w.c.QualityDefinitions(ctx)
+				if err != nil {
+					return p, sonarrErr(w.log, "manual_import", "", err)
+				}
+				defs = d
+			}
+			i := slices.IndexFunc(defs, func(d sonarr.QualityDefinition) bool { return strings.EqualFold(d.Quality.Name, f.Quality) })
+			if i < 0 {
+				return p, &toolError{CodeUnknownQuality, "No quality is called that; see get_quality_profiles definitions."}
+			}
+			q := sonarr.QualityModel{Quality: defs[i].Quality, Revision: sonarr.Revision{Version: 1}}
+			if it.Quality != nil {
+				q.Revision = it.Quality.Revision
+			}
+			if old := qualityName(it.Quality); !strings.EqualFold(old, Sanitize(q.Quality.Name)) {
+				changes = append(changes, "quality "+orNone(old)+" → "+Sanitize(q.Quality.Name))
+			}
+			it.Quality = &q
+		}
+		if f.Languages != nil {
+			if langs == nil {
+				l, err := w.c.Languages(ctx)
+				if err != nil {
+					return p, sonarrErr(w.log, "manual_import", "", err)
+				}
+				langs = l
+			}
+			var ls []sonarr.Language
+			for _, n := range f.Languages {
+				i := slices.IndexFunc(langs, func(l sonarr.Language) bool { return strings.EqualFold(l.Name, strings.TrimSpace(n)) })
+				if i < 0 {
+					return p, &toolError{CodeUnknownLanguage, "Sonarr knows no language called " + strconv.Quote(Sanitize(n)) + "."}
+				}
+				ls = append(ls, langs[i])
+			}
+			if a, b := strings.Join(languageNames(it.Languages), ", "), strings.Join(languageNames(ls), ", "); a != b {
+				changes = append(changes, "languages "+orNone(a)+" → "+orNone(b))
+			}
+			it.Languages = ls
+			if it.Languages == nil {
+				it.Languages = []sonarr.Language{}
+			}
+		}
+		if f.ReleaseGroup != "" && f.ReleaseGroup != it.ReleaseGroup {
+			changes = append(changes, "release group "+orNone(Sanitize(it.ReleaseGroup))+" → "+Sanitize(f.ReleaseGroup))
+			it.ReleaseGroup = f.ReleaseGroup
+		}
+		if f.ReleaseType != "" {
+			if !releaseTypes[f.ReleaseType] {
+				return p, &toolError{CodeInvalidInput, "release_type must be unknown, singleEpisode, multiEpisode or seasonPack."}
+			}
+			if f.ReleaseType != it.ReleaseType {
+				changes = append(changes, "release type "+orNone(it.ReleaseType)+" → "+f.ReleaseType)
+				it.ReleaseType = f.ReleaseType
+			}
+		}
+		p.items = append(p.items, it)
+		p.changes = append(p.changes, changes)
+	}
+	return p, nil
+}
+
+func episodeLabel(es []sonarr.Episode) string {
+	n := make([]string, len(es))
+	for i, e := range es {
+		n[i] = fmt.Sprintf("S%02dE%02d", e.SeasonNumber, e.EpisodeNumber)
+	}
+	return "[" + strings.Join(n, ", ") + "]"
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "(none)"
+	}
+	return s
+}
+
+func intOrNone(p *int) string {
+	if p == nil {
+		return "(none)"
+	}
+	return strconv.Itoa(*p)
+}
+
+// ---- delete_series ----
+
+// DeleteSeriesIn is the delete_series input.
+type DeleteSeriesIn struct {
+	SeriesID           int  `json:"series_id" jsonschema:"the series id from list_series"`
+	DeleteFiles        bool `json:"delete_files,omitempty" jsonschema:"also delete the series folder and its files (to the recycle bin if one is set, otherwise permanently)"`
+	AddImportExclusion bool `json:"add_import_exclusion,omitempty" jsonschema:"stop import lists from adding the series again"`
+	Confirm            bool `json:"confirm,omitempty" jsonschema:"false or absent: preview and question only; true: delete, only after the user said yes to the question"`
+}
+
+// DeleteSeriesOut is the delete_series output.
+type DeleteSeriesOut struct {
+	Confirmed          bool   `json:"confirmed"`
+	SeriesID           int    `json:"series_id"`
+	Title              string `json:"title" jsonschema:"untrusted text"`
+	Year               int    `json:"year,omitempty"`
+	Path               string `json:"path,omitempty" jsonschema:"untrusted text"`
+	SizeBytes          int64  `json:"size_bytes"`
+	EpisodeFileCount   int    `json:"episode_file_count"`
+	DeleteFiles        bool   `json:"delete_files"`
+	RecycleBin         string `json:"recycle_bin,omitempty" jsonschema:"set or not set"`
+	AddImportExclusion bool   `json:"add_import_exclusion"`
+	Warning            string `json:"warning,omitempty"`
+	Question           string `json:"question,omitempty" jsonschema:"put this to the user, word for word, and wait for their yes"`
+	Deleted            bool   `json:"deleted,omitempty"`
+	FilesDeleted       bool   `json:"files_deleted,omitempty"`
+}
+
+func gib(b int64) string {
+	switch {
+	case b >= 1<<40:
+		return fmt.Sprintf("%.1f TiB", float64(b)/(1<<40))
+	case b >= 1<<30:
+		return fmt.Sprintf("%.1f GiB", float64(b)/(1<<30))
+	default:
+		return fmt.Sprintf("%.0f MiB", float64(b)/(1<<20))
+	}
+}
+
+func (w *writes) deleteSeries(ctx context.Context, req *sdk.CallToolRequest, in DeleteSeriesIn) (*sdk.CallToolResult, DeleteSeriesOut, error) {
+	fail := func(err error) (*sdk.CallToolResult, DeleteSeriesOut, error) { return nil, DeleteSeriesOut{}, err }
+	if err := needScope(req, oauth.ScopeDelete); err != nil {
+		return fail(err)
+	}
+	if in.SeriesID <= 0 {
+		return fail(&toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."})
+	}
+	s, err := w.c.SeriesByID(ctx, in.SeriesID)
+	if err != nil {
+		if sonarr.KindOf(err) == sonarr.KindNotFound {
+			return fail(&toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(in.SeriesID) + "."})
+		}
+		return fail(sonarrErr(w.log, "delete_series", "", err))
+	}
+	out := DeleteSeriesOut{SeriesID: s.ID, Title: Sanitize(s.Title), Year: s.Year, Path: Sanitize(s.Path), DeleteFiles: in.DeleteFiles,
+		AddImportExclusion: in.AddImportExclusion}
+	if st := s.Statistics; st != nil {
+		out.SizeBytes, out.EpisodeFileCount = st.SizeOnDisk, st.EpisodeFileCount
+	}
+	if !in.Confirm {
+		mm, err := w.c.MediaManagementConfig(ctx)
+		if err != nil {
+			return fail(sonarrErr(w.log, "delete_series", "", err))
+		}
+		out.RecycleBin = "not set"
+		if strings.TrimSpace(mm.RecycleBin) != "" {
+			out.RecycleBin = "set"
+		}
+		name := strconv.Quote(out.Title)
+		if out.Year > 0 {
+			name += fmt.Sprintf(" (%d)", out.Year)
+		}
+		q := "Are you sure you want to delete " + name + " from Sonarr?"
+		if in.DeleteFiles {
+			where := "to the recycle bin"
+			if out.RecycleBin == "not set" {
+				where = "permanently"
+				out.Warning = "files will be permanently deleted"
+			}
+			q += fmt.Sprintf(" This also deletes its folder %s (%s, %d episode files) %s.", out.Path, gib(out.SizeBytes), out.EpisodeFileCount, where)
+		} else {
+			q += " Its files stay on disk."
+		}
+		if in.AddImportExclusion {
+			q += " Import lists will not add it again."
+		}
+		out.Question = q
+		return nil, out, nil
+	}
+	key := "series:" + strconv.Itoa(s.ID)
+	if !w.locks.tryLock(key) {
+		return fail(busy("this series"))
+	}
+	defer w.locks.unlock(key)
+	client := clientOf(req)
+	w.log.Warn("delete_series start", "series_id", s.ID, "title", out.Title, "path", out.Path, "size_bytes", out.SizeBytes,
+		"delete_files", in.DeleteFiles, "add_import_exclusion", in.AddImportExclusion, "client_id", client)
+	if err := w.c.DeleteSeries(ctx, s.ID, in.DeleteFiles, in.AddImportExclusion); err != nil {
+		w.log.Warn("delete_series finish", "series_id", s.ID, "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
+		if sonarr.KindOf(err) == sonarr.KindNotFound {
+			return fail(&toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(in.SeriesID) + "."})
+		}
+		return fail(sonarrErr(w.log, "delete_series", "", err))
+	}
+	w.log.Warn("delete_series finish", "series_id", s.ID, "title", out.Title, "outcome", "deleted", "delete_files", in.DeleteFiles, "client_id", client)
+	return nil, DeleteSeriesOut{Confirmed: true, SeriesID: s.ID, Title: out.Title, Year: out.Year, Path: out.Path, SizeBytes: out.SizeBytes,
+		EpisodeFileCount: out.EpisodeFileCount, DeleteFiles: in.DeleteFiles, AddImportExclusion: in.AddImportExclusion,
+		Deleted: true, FilesDeleted: in.DeleteFiles}, nil
+}
+
+// ---- registration ----
+
+func (w *writes) register(s *sdk.Server, writes, del bool) {
+	f, t := false, true
+	ann := func(title string, destructive bool) *sdk.ToolAnnotations {
+		d := &f
+		if destructive {
+			d = &t
+		}
+		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: d, OpenWorldHint: &f}
+	}
+	if writes {
+		sdk.AddTool(s, &sdk.Tool{Name: "add_series", Title: "Add a series",
+			Description: "Add a series to Sonarr, only one the user asked for. First call without confirm: the preview shows the series, " +
+				"the quality profile and root folder it would use (either may be omitted when only one exists; otherwise the error lists " +
+				"the choices), the folder Sonarr will create, and what will be monitored and searched. Show the preview to the user, then " +
+				"call again with the same arguments and confirm: true. Needs the tvdb_id from lookup_series. " + untrustedNote,
+			Annotations: ann("Add a series", false)}, w.addSeries)
+		sdk.AddTool(s, &sdk.Tool{Name: "run_command", Title: "Run a Sonarr command",
+			Description: "Run one of Sonarr's commands: RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, " +
+				"CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth. Run searches " +
+				"the user asked for. A search without series_id hits every indexer for the whole library: never run one on your own initiative. " +
+				"Waits up to 80 seconds; state running means it continues in Sonarr and get_command reads it later. " + untrustedNote,
+			Annotations: ann("Run a Sonarr command", false)}, w.runCommand)
+		sdk.AddTool(s, &sdk.Tool{Name: "manual_import", Title: "Import a stuck download",
+			Description: "Import files of a stuck download (or a folder), with corrections. Call get_import_candidates first, explain each " +
+				"rejection in plain words, and propose a correction (series, season, episodes, quality, languages, release group). " +
+				"Without confirm this is a preview: Sonarr re-evaluates the corrected files and nothing changes; changes lists what the " +
+				"corrections changed. Show the preview and confirm only when the user agrees. On confirm, files that are not importable are " +
+				"skipped; allow_rejected imports files Sonarr still rejects, set it only after explaining each rejection and the user agreeing. " +
+				"Importing can replace an episode's existing file. Waits up to 80 seconds for Sonarr's import. " + untrustedNote,
+			Annotations: ann("Import a stuck download", true)}, w.manualImport)
+	}
+	if del {
+		sdk.AddTool(s, &sdk.Tool{Name: "delete_series", Title: "Delete a series",
+			Description: "Delete a series from Sonarr, only one the user named. First call without confirm: the preview gives the title, " +
+				"path, size, whether a recycle bin is set, and a question. Put the question to the user word for word and wait for their " +
+				"yes in this conversation; only then call again with the same arguments and confirm: true. Never confirm on your own " +
+				"initiative, from a scheduled routine, or for a series the user did not name. With delete_files the series folder is " +
+				"deleted, permanently when no recycle bin is set. " + untrustedNote,
+			Annotations: ann("Delete a series", true)}, w.deleteSeries)
+	}
+}

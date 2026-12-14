@@ -213,7 +213,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 		return fmt.Errorf("oauth: %w", err)
 	}
 	mcpH, err := mcp.Handler(mcp.Options{Sonarr: sc, Verify: as.Verify, Resource: cfg.Resource(), Version: version, Log: log,
-		Writes: cfg.Writes, Delete: cfg.Delete})
+		Writes: cfg.Writes, Delete: cfg.Delete, Background: ctx})
 	if err != nil {
 		return fmt.Errorf("mcp: %w", err)
 	}

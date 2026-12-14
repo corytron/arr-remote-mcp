@@ -1,0 +1,47 @@
+{
+  "added": {
+    "episode_count": 0,
+    "episode_file_count": 0,
+    "id": 1001,
+    "monitored": true,
+    "network": "Example Four",
+    "path": "/tv/Moonwake Station",
+    "percent_complete": 0,
+    "quality_profile": "HD-1080p",
+    "season_count": 2,
+    "series_type": "standard",
+    "size_bytes": 0,
+    "status": "continuing",
+    "title": "Moonwake Station",
+    "total_episode_count": 0,
+    "tvdb_id": 900010,
+    "year": 2024
+  },
+  "already_in_library": false,
+  "confirmed": true,
+  "folder": "/tv/Moonwake Station",
+  "monitor": "future",
+  "monitor_new_items": "all",
+  "quality_profile": {
+    "id": 1,
+    "name": "HD-1080p"
+  },
+  "root_folder": {
+    "free_bytes": 1099511627776,
+    "path": "/tv/"
+  },
+  "search": false,
+  "season_folder": true,
+  "series": {
+    "in_library": false,
+    "network": "Example Four",
+    "overview": "A night-shift crew keeps a lunar relay running.",
+    "season_count": 2,
+    "status": "continuing",
+    "title": "Moonwake Station",
+    "tvdb_id": 900010,
+    "year": 2024
+  },
+  "series_id": 1001,
+  "series_type": "standard"
+}

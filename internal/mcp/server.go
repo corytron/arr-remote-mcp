@@ -48,6 +48,9 @@ type Options struct {
 	ResponseWait, CommandPoll time.Duration
 	// Now is the clock (default time.Now).
 	Now func() time.Time
+	// Background bounds commands still awaited after their call returned
+	// (to release their lock); cancel it at shutdown. Default: never cancelled.
+	Background context.Context
 }
 
 // MetadataURLFor derives the protected-resource metadata URL for resource:
@@ -127,6 +130,14 @@ func NewServer(o Options) *sdk.Server {
 	})
 	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now))
 	(&reads{c: o.Sonarr, log: o.Log}).register(s)
+	if o.Writes || o.Delete {
+		bg := o.Background
+		if bg == nil {
+			bg = context.Background()
+		}
+		w := &writes{c: o.Sonarr, log: o.Log, locks: newKeyLocks(), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg}
+		w.register(s, o.Writes, o.Delete)
+	}
 	return s
 }
 

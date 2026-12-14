@@ -324,6 +324,18 @@ func (s *Server) HasSeries(id int) bool {
 	return s.findSeries(id) != nil
 }
 
+// FinishCommands lets every queued or running command finish on its next read.
+func (s *Server) FinishCommands() {
+	s.Set(func(s *Server) {
+		for _, c := range s.commands {
+			c.Steps = c.Reads + 1
+		}
+	})
+}
+
+// fakeEpoch stamps commands, so golden output does not drift.
+var fakeEpoch = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+
 // InQueue reports whether a download id is still queued.
 func (s *Server) InQueue(downloadID string) bool {
 	s.mu.Lock()
@@ -876,7 +888,7 @@ func (s *Server) postCommand(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.nextID++
-	c := &command{ID: s.nextID, Name: name, Body: body, Status: "queued", Result: "unknown", Queued: time.Now(), Steps: max(s.CommandSteps, 1)}
+	c := &command{ID: s.nextID, Name: name, Body: body, Status: "queued", Result: "unknown", Queued: fakeEpoch.Add(time.Duration(s.nextID) * time.Second), Steps: max(s.CommandSteps, 1)}
 	if p, _ := body["path"].(string); name == "DownloadedEpisodesScan" && p == "/fail" {
 		c.Fail = true
 	}
