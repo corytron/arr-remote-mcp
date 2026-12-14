@@ -87,7 +87,7 @@ func TestPagesRender(t *testing.T) {
 			t.Fatalf("%s: %v", c.page, err)
 		}
 		p := b.String()
-		for _, w := range append(c.want, "sonarr-remote-mcp 1.2.3", "Unofficial · not affiliated with Sonarr", `<svg class="vh" aria-hidden="true"`) {
+		for _, w := range append(c.want, "Sonarr Remote MCP 1.2.3", "Unofficial · not affiliated with Sonarr", `<svg class="vh" aria-hidden="true"`) {
 			if !strings.Contains(p, w) {
 				t.Errorf("%s lacks %q", c.page, w)
 			}
