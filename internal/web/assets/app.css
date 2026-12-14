@@ -3,7 +3,7 @@
   color-scheme:dark;
   --frame:#18233a;--frame-2:#1f2d49;--frame-text:#e8eef7;--frame-muted:#a7b6cc;--frame-line:#2c3c5c;
   --bg:#131b2b;--bg-2:#0f1624;--surface:#1b2538;--surface-2:#202c42;--surface-3:#283650;
-  --line:#2b3a56;--line-2:#3a4b6b;--text:#e8edf5;--muted:#a3b2c8;--faint:#8393ac;
+  --line:#2b3a56;--line-2:#3a4b6b;--text:#e8edf5;--muted:#a3b2c8;--faint:#8a9ab3;
   --primary:#35c5f4;--primary-2:#5dd2f8;--btn:#35c5f4;--btn-2:#27b3e2;--on-btn:#06202e;
   --success:#4cc987;--warning:#f0b43c;--danger:#f58680;
   --success-bg:rgba(76,201,135,.12);--warning-bg:rgba(240,180,60,.11);--danger-bg:rgba(245,134,128,.12);--primary-bg:rgba(53,197,244,.12);
@@ -21,9 +21,9 @@
 @media (prefers-color-scheme:light){:root:not(.theme-dark){
   color-scheme:light;
   --bg:#eef2f7;--bg-2:#e6ecf3;--surface:#fff;--surface-2:#f6f9fc;--surface-3:#e9eff6;
-  --line:#d5dde8;--line-2:#bcc8d8;--text:#14202f;--muted:#4b5a6f;--faint:#66758a;
+  --line:#d5dde8;--line-2:#bcc8d8;--text:#14202f;--muted:#4b5a6f;--faint:#5a697e;
   --primary:#0b6f9c;--primary-2:#085a80;--btn:#35c5f4;--btn-2:#27b3e2;--on-btn:#06202e;
-  --success:#17804a;--warning:#8a5208;--danger:#b32f29;
+  --success:#136e3f;--warning:#8a5208;--danger:#b32f29;
   --success-bg:#e5f5ec;--warning-bg:#fdf3e1;--danger-bg:#fde9e8;--primary-bg:#e3f4fb;
   --glow-a:rgba(53,197,244,.08);--glow-b:rgba(23,128,74,.0);--grid:rgba(18,24,33,0);
   --hi:rgba(255,255,255,.9);
@@ -34,9 +34,9 @@
 :root.theme-light{
   color-scheme:light;
   --bg:#eef2f7;--bg-2:#e6ecf3;--surface:#fff;--surface-2:#f6f9fc;--surface-3:#e9eff6;
-  --line:#d5dde8;--line-2:#bcc8d8;--text:#14202f;--muted:#4b5a6f;--faint:#66758a;
+  --line:#d5dde8;--line-2:#bcc8d8;--text:#14202f;--muted:#4b5a6f;--faint:#5a697e;
   --primary:#0b6f9c;--primary-2:#085a80;--btn:#35c5f4;--btn-2:#27b3e2;--on-btn:#06202e;
-  --success:#17804a;--warning:#8a5208;--danger:#b32f29;
+  --success:#136e3f;--warning:#8a5208;--danger:#b32f29;
   --success-bg:#e5f5ec;--warning-bg:#fdf3e1;--danger-bg:#fde9e8;--primary-bg:#e3f4fb;
   --glow-a:rgba(53,197,244,.08);--glow-b:rgba(23,128,74,.0);--grid:rgba(18,24,33,0);
   --hi:rgba(255,255,255,.9);
