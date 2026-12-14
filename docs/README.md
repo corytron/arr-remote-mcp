@@ -6,7 +6,9 @@ What each file here is for, and whether it describes the server as it is now or 
 
 ## Start here
 - [status.md](status.md) (current): what is true now, what is released, what is open.
-- [install.md](install.md) (current): installing the server and connecting it to claude.ai.
+- [install.md](install.md) (current): installing the server (Docker Compose or TrueNAS SCALE), the edge, the passkey, connecting it to claude.ai, the stuck-import triage and troubleshooting. The templates it uses are in [`deploy/`](../deploy/README.md).
+
+Outside this folder: the [README](../README.md) (what it does and why it is safe), [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) and [NOTICE](../NOTICE).
 
 ## Contracts
 - [design.md](design.md) (contract): the contract every change builds against, with a numbered decision index (§10) and open items (§11).
