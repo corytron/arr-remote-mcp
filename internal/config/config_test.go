@@ -108,6 +108,8 @@ func TestLoadErrors(t *testing.T) {
 		"creds in url":       func(m map[string]string) { m[EnvSonarrURL] = "http://u:p@192.0.2.8:8989" },
 		"query in url":       func(m map[string]string) { m[EnvSonarrURL] = "http://192.0.2.8:8989/?apikey=x" },
 		"no api key":         func(m map[string]string) { delete(m, EnvSonarrKeyFile) },
+		"blank key file":     func(m map[string]string) { m[EnvSonarrKeyFile] = "/k/blank" },
+		"control in key":     func(m map[string]string) { m[EnvSonarrKeyFile] = "/k/ctl" },
 		"missing key file":   func(m map[string]string) { m[EnvSonarrKeyFile] = "/nope" },
 		"short session key":  func(m map[string]string) { m[EnvSessionKeyFile] = "/k/short" },
 		"header w/o cidrs":   func(m map[string]string) { m[EnvProxyHeader] = "X-Forwarded-For" },
@@ -117,7 +119,7 @@ func TestLoadErrors(t *testing.T) {
 	for name, mod := range cases {
 		m := base()
 		mod(m)
-		f := map[string]string{"/k/short": "abc"}
+		f := map[string]string{"/k/short": "abc", "/k/blank": "   ", "/k/ctl": "ab\x01cd"}
 		for k, v := range secrets {
 			f[k] = v
 		}
@@ -279,5 +281,18 @@ func TestSonarrKeyPrecedenceAndEnvCleared(t *testing.T) {
 	c, err = Load(nil, env(m), files(secrets), stat600)
 	if err != nil || c.SonarrAPIKey != "1-key" || len(c.Warnings) != 1 || strings.Contains(c.Warnings[0], "env-key") {
 		t.Fatalf("both: %q %v %v", c.SonarrAPIKey, c.Warnings, err)
+	}
+}
+
+func TestBlankEnvKeyRefusedAndCleared(t *testing.T) {
+	m := base()
+	delete(m, EnvSonarrKeyFile)
+	m[EnvSonarrKey] = "   "
+	t.Setenv(EnvSonarrKey, "   ")
+	if _, err := Load(nil, env(m), files(secrets), stat600); err == nil {
+		t.Fatal("blank env key accepted")
+	}
+	if _, ok := os.LookupEnv(EnvSonarrKey); ok {
+		t.Error("blank key still in the process environment")
 	}
 }

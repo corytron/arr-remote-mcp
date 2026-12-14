@@ -1,0 +1,36 @@
+{
+  "count": 1,
+  "files": [
+    {
+      "custom_format_score": 0,
+      "episodes": [
+        {
+          "episode_id": 121,
+          "episode_number": 3,
+          "has_file": true,
+          "season_number": 1,
+          "title": "Episode 3"
+        }
+      ],
+      "importable": false,
+      "languages": [
+        "English"
+      ],
+      "path": "/downloads/manual/Lanterns.of.Vell.S01E03.mkv",
+      "quality": "WEBDL-1080p",
+      "rejections": [
+        {
+          "reason": "Not an upgrade for existing episode file(s)",
+          "type": "permanent"
+        }
+      ],
+      "relative_path": "Lanterns.of.Vell.S01E03.mkv",
+      "release_type": "singleEpisode",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "size_bytes": 1073741824
+    }
+  ],
+  "folder": "/downloads/manual"
+}

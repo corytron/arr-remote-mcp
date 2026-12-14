@@ -103,10 +103,14 @@ func New(cfg Config) (*Client, error) {
 	if cfg.APIKey == "" {
 		return nil, errors.New("sonarr: API key is required")
 	}
-	hc := cfg.HTTP
-	if hc == nil {
-		hc = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// Never follow a redirect, also with a caller's client: the key would go
+	// with it (design §4).
+	hc := &http.Client{}
+	if cfg.HTTP != nil {
+		cp := *cfg.HTTP
+		hc = &cp
 	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}

@@ -114,6 +114,8 @@ Paths below are relative to `src/` on `main` unless a branch is named.
   - Typical `statusMessages`: "Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible", "No files found are eligible for import", "Episode … was not found in the grabbed release", "Not an upgrade for existing episode file(s)", "Sample".
   - Measured on a real instance: queue items in `importBlocked` with exactly this shape, which is the release 1 motivating case.
 - Queue items with `status: delay` (held by a delay profile) have no `trackedDownloadState`. They are not stuck.
+- **One record per episode.** The v3 queue maps a tracked download to one record per episode it covers (`QueueService`), so a season pack is several records sharing a `downloadId` and the download's full `size`. With `includeSeries=true&includeEpisode=true` each record carries its `series` and `episode`, which gives the episode numbers without more calls.
+- Records held by a delay profile (pending releases, `status: delay`) have **no `downloadId`** and no tracked state: Sonarr has not sent them to a client yet. Measured on a real instance.
 - The `id` in `/queue` changes over time. It is not stable across Sonarr restarts. **`downloadId` is the stable key**, and every triage tool uses it.
 
 ### 7.2 Candidates and rejections

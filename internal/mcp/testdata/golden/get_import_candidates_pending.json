@@ -1,0 +1,48 @@
+{
+  "count": 2,
+  "download_id": "qbit-hash-pending-0003",
+  "files": [
+    {
+      "custom_format_score": 0,
+      "episodes": [],
+      "importable": false,
+      "languages": [
+        "English"
+      ],
+      "path": "/downloads/complete/QH.s2e5.mystery.release/mystery.mkv",
+      "quality": "WEBDL-1080p",
+      "rejections": [
+        {
+          "reason": "Unknown Series",
+          "type": "permanent"
+        }
+      ],
+      "relative_path": "mystery.mkv",
+      "release_type": "unknown",
+      "size_bytes": 1572864000
+    },
+    {
+      "custom_format_score": 0,
+      "episodes": [],
+      "importable": false,
+      "languages": [
+        "English"
+      ],
+      "path": "/downloads/complete/QH.s2e5.mystery.release/sample.mkv",
+      "quality": "WEBDL-1080p",
+      "rejections": [
+        {
+          "reason": "Sample",
+          "type": "permanent"
+        },
+        {
+          "reason": "Unknown Series",
+          "type": "permanent"
+        }
+      ],
+      "relative_path": "sample.mkv",
+      "release_type": "unknown",
+      "size_bytes": 31457280
+    }
+  ]
+}
