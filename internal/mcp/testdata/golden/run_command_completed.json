@@ -1,0 +1,10 @@
+{
+  "command_id": 1001,
+  "duration_seconds": 2,
+  "ended": "2026-12-14T12:16:44Z",
+  "message": "Completed",
+  "name": "SeasonSearch",
+  "result": "successful",
+  "started": "2026-12-14T12:16:42Z",
+  "state": "completed"
+}

@@ -1,0 +1,31 @@
+{
+  "confirmed": false,
+  "download_id": "SABnzbd_nzo_blocked0002",
+  "files": [
+    {
+      "changes": [],
+      "episodes": [
+        {
+          "episode_id": 114,
+          "episode_number": 4,
+          "has_file": false,
+          "season_number": 2,
+          "title": "Episode 4"
+        }
+      ],
+      "importable": true,
+      "languages": [
+        "English"
+      ],
+      "path": "/downloads/complete/The.Quiet.Harbor.S02E04.2160p.WEB-DL/qh.s02e04.mkv",
+      "quality": "WEBDL-2160p",
+      "rejections": [],
+      "release_group": "EXAMPLE",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor"
+    }
+  ],
+  "imported_count": 0,
+  "skipped": []
+}

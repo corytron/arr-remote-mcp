@@ -52,6 +52,12 @@ func sonarrErr(log *slog.Logger, tool, what string, err error) error {
 			return &toolError{CodeNotFound, "Sonarr has no " + what + "."}
 		}
 		return &toolError{CodeNotFound, "Sonarr has no such item."}
+	case sonarr.KindRejected:
+		var se *sonarr.Error
+		if errors.As(err, &se) && len(se.Messages) > 0 {
+			return &toolError{CodeSonarrRejected, "Sonarr refused: " + Sanitize(strings.Join(se.Messages, "; "))}
+		}
+		return &toolError{CodeSonarrRejected, "Sonarr refused the request."}
 	case "":
 		return &toolError{CodeInternal, "Internal error."}
 	}
@@ -469,7 +475,7 @@ func (r *reads) getHealth(ctx context.Context, _ *sdk.CallToolRequest, _ struct{
 				po.Enabled = p.Enable
 			}
 			for _, h := range out.Issues {
-				if p.Name != "" && strings.HasPrefix(h.Source, providerSources[kind]) && strings.Contains(h.Message, Sanitize(p.Name)) {
+				if po.Name != "" && strings.HasPrefix(h.Source, providerSources[kind]) && strings.Contains(h.Message, po.Name) {
 					po.Issues = append(po.Issues, h.Message)
 				}
 			}
