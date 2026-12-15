@@ -18,6 +18,8 @@ const (
 	CodeInsufficientScope  = "insufficient_scope"
 	CodeBusy               = "busy"
 	CodeInternal           = "internal"
+	CodeTimeout            = "timeout"            // the call ran out of ToolDeadline (design §5, D19)
+	CodeLookupUnavailable  = "lookup_unavailable" // Sonarr's metadata search is slow or down (design §4)
 )
 
 // toolError is returned from a handler; the SDK packs its text into an
