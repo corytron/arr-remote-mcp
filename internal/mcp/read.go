@@ -811,6 +811,8 @@ func candidate(c sonarr.ImportCandidate) CandidateOut {
 		Rejections: []RejectionOut{}}
 	if c.Series != nil {
 		o.SeriesID, o.SeriesTitle = c.Series.ID, Sanitize(c.Series.Title)
+	} else if c.SeriesID > 0 {
+		o.SeriesID = c.SeriesID
 	}
 	for _, e := range c.Episodes {
 		o.Episodes = append(o.Episodes, CandidateEpisode{EpisodeID: e.ID, SeasonNumber: e.SeasonNumber, EpisodeNumber: e.EpisodeNumber,

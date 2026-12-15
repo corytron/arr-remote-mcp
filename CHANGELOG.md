@@ -9,6 +9,9 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Fixed
+- `manual_import` no longer refuses every file as "incomplete" on a real Sonarr: it now reads the series from Sonarr's re-check reply, which gives only its id (#25).
+
 ### Changed
 - The install guide, README and release notes say that verifying an image needs cosign 3 or later; cosign 2 reports "no signatures found" for a genuine image (#23).
 

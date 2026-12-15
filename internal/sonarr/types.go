@@ -259,6 +259,7 @@ type ImportCandidate struct {
 	Name              string         `json:"name"`
 	Size              int64          `json:"size"`
 	Series            *Series        `json:"series"`
+	SeriesID          int            `json:"seriesId"` // the reprocess reply names the series by id only (research §7.3)
 	SeasonNumber      *int           `json:"seasonNumber"`
 	Episodes          []Episode      `json:"episodes"`
 	ReleaseGroup      string         `json:"releaseGroup"`
