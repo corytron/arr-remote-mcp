@@ -130,6 +130,34 @@ func parseWhen(s string, endOfDay bool) (time.Time, error) {
 	return t.UTC(), nil
 }
 
+// calendarEpisodes shapes /calendar's episodes (the unmonitored ones only
+// when asked for), soonest first.
+func calendarEpisodes(eps []sonarr.FullEpisode, includeUnmonitored bool) []CalendarEpisode {
+	out := []CalendarEpisode{}
+	for _, e := range eps {
+		if !e.Monitored && !includeUnmonitored {
+			continue
+		}
+		ce := CalendarEpisode{EpisodeID: e.ID, SeriesID: e.SeriesID, SeriesTitle: seriesTitleOf(e.Series), SeasonNumber: e.SeasonNumber,
+			EpisodeNumber: e.EpisodeNumber, Title: Sanitize(e.Title), AirDateUTC: sonarrTime(e.AirDateUtc), Monitored: e.Monitored, HasFile: e.HasFile}
+		if e.HasFile && e.EpisodeFile != nil {
+			ce.Quality = qualityName(e.EpisodeFile.Quality)
+		}
+		out = append(out, ce)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.AirDateUTC != b.AirDateUTC {
+			return a.AirDateUTC < b.AirDateUTC
+		}
+		if a.SeriesTitle != b.SeriesTitle {
+			return a.SeriesTitle < b.SeriesTitle
+		}
+		return a.EpisodeID < b.EpisodeID
+	})
+	return out
+}
+
 func (r *reads) getCalendar(ctx context.Context, _ *sdk.CallToolRequest, in CalendarIn) (*sdk.CallToolResult, CalendarOut, error) {
 	bad := func(msg string) error { return &toolError{CodeInvalidInput, msg} }
 	now := time.Now().UTC()
@@ -156,28 +184,7 @@ func (r *reads) getCalendar(ctx context.Context, _ *sdk.CallToolRequest, in Cale
 	if err != nil {
 		return nil, CalendarOut{}, sonarrErr(r.log, "get_calendar", "", err)
 	}
-	out := CalendarOut{Start: ts(start), End: ts(end), Episodes: []CalendarEpisode{}}
-	for _, e := range eps {
-		if !e.Monitored && !in.IncludeUnmonitored {
-			continue
-		}
-		ce := CalendarEpisode{EpisodeID: e.ID, SeriesID: e.SeriesID, SeriesTitle: seriesTitleOf(e.Series), SeasonNumber: e.SeasonNumber,
-			EpisodeNumber: e.EpisodeNumber, Title: Sanitize(e.Title), AirDateUTC: sonarrTime(e.AirDateUtc), Monitored: e.Monitored, HasFile: e.HasFile}
-		if e.HasFile && e.EpisodeFile != nil {
-			ce.Quality = qualityName(e.EpisodeFile.Quality)
-		}
-		out.Episodes = append(out.Episodes, ce)
-	}
-	sort.SliceStable(out.Episodes, func(i, j int) bool {
-		a, b := out.Episodes[i], out.Episodes[j]
-		if a.AirDateUTC != b.AirDateUTC {
-			return a.AirDateUTC < b.AirDateUTC
-		}
-		if a.SeriesTitle != b.SeriesTitle {
-			return a.SeriesTitle < b.SeriesTitle
-		}
-		return a.EpisodeID < b.EpisodeID
-	})
+	out := CalendarOut{Start: ts(start), End: ts(end), Episodes: calendarEpisodes(eps, in.IncludeUnmonitored)}
 	if len(out.Episodes) > MaxCalendarEpisodes {
 		out.Episodes, out.Truncated = out.Episodes[:MaxCalendarEpisodes], true
 	}
@@ -470,21 +477,34 @@ func (r *reads) getEpisodes(ctx context.Context, _ *sdk.CallToolRequest, in Epis
 		}
 		season = *in.SeasonNumber
 	}
-	// /episode answers an unknown series with an empty list, so ask for the series first.
-	s, err := r.c.SeriesByID(ctx, in.SeriesID)
-	if err != nil {
+	// /episode answers an unknown series with an empty list, so the series is read too; the
+	// three reads are independent, so they go at the same time (D19).
+	var (
+		s     sonarr.Series
+		eps   []sonarr.Episode
+		files []sonarr.EpisodeFile
+		errs  [3]error
+	)
+	forEachLimit(3, 0, func(i int) {
+		switch i {
+		case 0:
+			s, errs[0] = r.c.SeriesByID(ctx, in.SeriesID)
+		case 1:
+			eps, errs[1] = r.c.Episodes(ctx, in.SeriesID, season)
+		default:
+			files, errs[2] = r.c.EpisodeFiles(ctx, in.SeriesID)
+		}
+	})
+	if err := errs[0]; err != nil {
 		if sonarr.KindOf(err) == sonarr.KindNotFound {
 			return nil, EpisodesOut{}, &toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(in.SeriesID) + "."}
 		}
 		return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
 	}
-	eps, err := r.c.Episodes(ctx, in.SeriesID, season)
-	if err != nil {
-		return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
-	}
-	files, err := r.c.EpisodeFiles(ctx, in.SeriesID)
-	if err != nil {
-		return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
+	for _, err := range errs[1:] {
+		if err != nil {
+			return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
+		}
 	}
 	byID := make(map[int]sonarr.EpisodeFile, len(files))
 	for _, f := range files {
