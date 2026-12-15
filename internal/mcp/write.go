@@ -1087,6 +1087,7 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 				"skipped; allow_rejected imports files Sonarr still rejects, set it only after explaining each rejection and the user agreeing. " +
 				"Importing can replace an episode's existing file. Waits up to 80 seconds for Sonarr's import. " + untrustedNote,
 			Annotations: ann("Import a stuck download", true)}, w.manualImport)
+		w.registerQueueWrites(s)
 	}
 	if del {
 		sdk.AddTool(s, &sdk.Tool{Name: "delete_series", Title: "Delete a series",

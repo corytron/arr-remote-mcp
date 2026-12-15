@@ -9,6 +9,9 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+- Write tools `remove_from_queue` (one download, all its records, with the effects spelled out), `mark_failed` (blocklist a grabbed release and let Sonarr search again) and `remove_blocklist`; each previews first and needs `confirm` (#36).
+
 ## 1.0 beta 2 (2026-12-15)
 
 Manual import works against a real Sonarr: in beta 1 it refused every file as "incomplete".

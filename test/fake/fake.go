@@ -49,6 +49,7 @@ type Server struct {
 	series     []*series
 	episodes   []*episode
 	queue      []queueItem
+	qw         queueWriteData         // history and blocklist rows (queue_write.go)
 	candidates map[string][]candidate // by download id or folder
 	commands   []*command
 	nextID     int
@@ -185,6 +186,7 @@ func New() *Server {
 	mux.HandleFunc("GET /api/v3/command", s.listCommands)
 	mux.HandleFunc("GET /api/v3/command/{id}", s.getCommand)
 	mux.HandleFunc("POST /api/v3/command", s.postCommand)
+	s.registerQueueWrites(mux)
 	s.Server = httptest.NewServer(s.wrap(mux))
 	return s
 }
