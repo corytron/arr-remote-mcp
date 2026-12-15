@@ -147,3 +147,19 @@ Paths below are relative to `src/` on `main` unless a branch is named.
 ## 8. Untrusted text
 
 Series titles and overviews come from metadata providers, while release titles, file names, status messages and health messages come from indexers, download clients or the file system. All of it is data from other people's software and is treated as untrusted (contract D9): stripped of markup and control characters, capped, and returned only in labelled fields.
+
+## 9. Release 2 endpoints (contract §5.2, §5.3, D16–D18)
+
+From the v5-develop OpenAPI spec (`src/Sonarr.Api.V3/openapi.json`) and read-only probing of a Sonarr 5. Each build PR confirms its shapes and adds what it learns here.
+
+- **Volume.** A long-running library has tens of thousands of history rows and thousands of blocklist rows. `history`, `blocklist` and `wanted/*` are paged (`page`, `pageSize`, `sortKey`, `sortDirection`) and return `{page, pageSize, totalRecords, records[]}`. Ask for one page; never page through everything.
+- **Secrets in history and the blocklist.** A history record's `data` map holds per-event keys. For `grabbed` these include `downloadUrl`, `nzbInfoUrl` and `guid`, which for many indexers carry the indexer's API key. Blocklist rows carry similar fields. Read named keys only (contract §5.2 `get_history.details`).
+- **Error bodies.** An unknown id returns 404 with a JSON body whose `description` is a .NET stack trace. Map it to `not_found` and pass none of it on.
+- **`/episodefile` needs `seriesId`** (or `episodeFileIds`); without one it fails.
+- **`PUT /series/{id}` replaces the whole resource.** A partial body can reset fields. Monitoring changes go through `PUT /series/editor` (`seriesIds`, `monitored`, `monitorNewItems`), `POST /seasonpass` (`series[{id, seasons[{seasonNumber, monitored}]}]`) and `PUT /episode/monitor` (`episodeIds`, `monitored`). (Taken from Sonarr's behaviour in general; not tried here, since writes were off limits.)
+- **Queue removal.** `DELETE /queue/bulk` takes `{ids}` plus `removeFromClient`, `blocklist`, `skipRedownload` and `changeCategory` query flags. The ids are queue record ids: one per episode, so a season pack has several (§7.1).
+- **Mark failed.** `POST /history/failed/{id}` takes a `grabbed` history id. Sonarr marks the download failed, blocklists the release and, if automatic redownload is on, searches again.
+- **Interactive search.** `GET /release?episodeId=` (or `seriesId&seasonNumber`) runs a live search on every enabled indexer and can take tens of seconds. The results are cached in Sonarr for 30 minutes, keyed by indexer id and guid. `POST /release` with `{guid, indexerId}` grabs from that cache and answers 404 once it has expired. Results carry `downloadUrl`, `magnetUrl`, `infoUrl`, `commentUrl` and `infoHash`; none of them may be passed on.
+- **Rename preview.** `GET /rename?seriesId&seasonNumber` lists `{episodeFileId, seasonNumber, episodeNumbers, existingPath, newPath}`. The `RenameFiles` command takes `{seriesId, files:[episodeFileId]}`.
+- **Parse.** `GET /parse?title=` is a pure read that returns `parsedEpisodeInfo`, the matched `series` and `episodes`, `languages` and custom formats.
+- `/api/v5` is not in the v5-develop OpenAPI file; v3 stays the API (D5).

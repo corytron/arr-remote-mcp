@@ -83,7 +83,7 @@ Summary:
 | Scope | Gives | Offered | Consent page |
 |---|---|---|---|
 | `sonarr:read` | every read tool | always | a plain line: "Read your Sonarr library, queue and health" |
-| `sonarr:write` | `add_series`, `run_command`, `manual_import` | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add series, run searches and scans, and import stuck downloads" |
+| `sonarr:write` | `add_series`, `run_command`, `manual_import`, and from release 2 `set_monitored`, `rename_files`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release` (§5.3) | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
 | `sonarr:delete` | `delete_series` | only when deleting is on (default **off**) | its own checkbox, **unticked by default**: "Delete series (and, when asked, their files)" |
 | `offline_access` | refresh tokens | always | "Stay connected" |
 
@@ -173,12 +173,18 @@ Kept from the sister project as they are:
 | `list_stuck_imports` | Same as `list_queue(stuck_only: true)`, under its own name so a client finds it. The description explains the triage path: `get_import_candidates` next, then `manual_import`. |
 | `get_import_candidates(download_id? , folder?)` | What Sonarr would import from one download (or one folder): `{download_id?, folder?, count, files[]}`, each `{path, relative_path, size_bytes, series_id?, series_title?, season_number?, episodes[{episode_id, season_number, episode_number, title, has_file}], quality, languages[], release_group?, release_type, custom_format_score, rejections[{reason, type}], importable}`. `importable` is true when there are no permanent rejections and series and episodes are known. Exactly one of `download_id` or `folder` is required. |
 | `get_command(command_id?)` | `{count, commands[]}`, each `{command_id, name, status, result, queued, started?, ended?, duration_seconds?, message?}`. With an id: that one command. Without: the queued and started commands. |
+| `get_calendar(start?, end?, include_unmonitored?)` | Release 2 (D16). Episodes airing in a window: `{start, end, count, episodes[]}`, sorted by air time, at most 200. `start` and `end` are RFC 3339 dates or times; the default is today 00:00 UTC to 7 days later, and the window is at most 31 days (else `invalid_input`). Each episode is `{episode_id, series_id, series_title, season_number, episode_number, title, air_date_utc, monitored, has_file, quality?}` (`quality` when it has a file). `include_unmonitored` defaults to false. `GET /calendar?includeSeries=true&includeEpisodeFile=true`. |
+| `list_wanted(kind, page?, limit?)` | Release 2. `kind` is `missing` or `cutoff_unmet`. `{kind, total, page, count, episodes[]}`, monitored episodes only, newest air date first. `limit` is 1–50 (default 25), `page` from 1. Each is `{episode_id, series_id, series_title, season_number, episode_number, title, air_date_utc?, last_search_time?, quality?}` (`quality` is the current file's, for `cutoff_unmet`). `GET /wanted/missing` and `/wanted/cutoff` with `includeSeries=true`. The description points to `run_command` `MissingEpisodeSearch` and `CutoffUnmetEpisodeSearch` for acting on it. |
+| `get_history(series_id?, episode_id?, download_id?, event_type?, limit?)` | Release 2. `{total, count, events[]}`, newest first. `limit` is 1–50 (default 25); at most one of `series_id`, `episode_id`, `download_id`. `event_type` is one of `grabbed`, `imported`, `failed`, `file_deleted`, `file_renamed`, `ignored` (Sonarr's `grabbed`, `downloadFolderImported`, `downloadFailed`, `episodeFileDeleted`, `episodeFileRenamed`, `downloadIgnored`). Each event is `{history_id, event_type, date, series_id, series_title?, episode_id, season_number?, episode_number?, source_title, quality, languages[], download_id?, details{}}`. **`details` is an allowlist** of Sonarr's `data` map: `indexer`, `release_group`, `size_bytes`, `protocol`, `download_client`, `message` (failed), `reason` (deleted), `custom_format_score`, `imported_path` (imported). Every other key, above all `downloadUrl`, `nzbInfoUrl` and `guid`, is dropped: they can carry indexer API keys (research §9). `GET /history` (with `seriesIds`, `episodeId`, `downloadId`, `eventType`, `includeSeries`, `includeEpisode`). |
+| `get_episodes(series_id, season_number?)` | Release 2. Every episode of a series (or one season) with its file: `{series_id, series_title, count, episodes[]}`, ascending. Each is `{episode_id, season_number, episode_number, title, air_date_utc?, monitored, has_file, file?{episode_file_id, relative_path, size_bytes, quality, languages[], release_group?, custom_format_score, cutoff_not_met}}`. `GET /episode?seriesId` joined with `GET /episodefile?seriesId`. |
+| `list_blocklist(series_id?, page?, limit?)` | Release 2. `{total, page, count, items[]}`, newest first, `limit` 1–50 (default 25). Each is `{blocklist_id, series_id, series_title?, episode_ids[], source_title, quality, languages[], date, protocol, indexer?, message?}`. No URLs or paths. `GET /blocklist?seriesIds=`. |
+| `parse_release(title)` | Release 2. How Sonarr reads a release name: `{title, series_id?, series_title?, season_number?, episode_numbers[], absolute_episode_numbers[], air_date?, full_season, special, quality, languages[], release_group?, episodes[{episode_id, season_number, episode_number, title, has_file}], custom_formats[], custom_format_score}`. `title` is 1–500 characters. `GET /parse?title=`. |
 
 ### 5.3 Write tools
 
 All are annotated `readOnlyHint: false`, `idempotentHint: false`, `openWorldHint: false`. Every confirmed write is logged at WARN at start and finish, with the tool, the series id or download id, the outcome and the OAuth `client_id`.
 
-**Locks:** a per-key lock registry (the sister's `batch.go`) holds the key `tvdb:<id>` for `add_series`, `series:<id>` for `delete_series` and series-scoped commands, `command:<name>` for a library-wide command, and `download:<id>` (or `folder:<path>`) for `manual_import`. A second write on a busy key is `busy` for that key only. Previews do not lock.
+**Locks:** a per-key lock registry (the sister's `batch.go`) holds the key `tvdb:<id>` for `add_series`, `series:<id>` for `delete_series` and series-scoped commands, `command:<name>` for a library-wide command, and `download:<id>` (or `folder:<path>`) for `manual_import` and `remove_from_queue`. Release 2 adds `series:<id>` for `set_monitored` and `rename_files`, `history:<id>` for `mark_failed`, `blocklist:<id>` for `remove_blocklist`, and `release:<key>` for `grab_release`. A second write on a busy key is `busy` for that key only. Previews do not lock.
 
 **Waiting:** a command is posted, then polled every 2 s. A call returns at most 80 s after it began, under the 90 s write timeout and Cloudflare's 100 s. `state` is then:
 - `completed`, `failed`, `aborted` or `cancelled`, from Sonarr
@@ -253,6 +259,37 @@ The lock is held until the command ends or 30 min pass: a command still running 
   - Confirm: `DELETE /series/{id}?deleteFiles=&addImportListExclusion=`. The result is `{confirmed: true, series_id, title, deleted: true, files_deleted}`.
   - Logged at WARN with the title, path, size, `delete_files` and `client_id`, before and after.
 
+**Release 2 writes (D16–D18).** All under `sonarr:write`, all preview-then-confirm (`confirm` false or absent changes nothing), except `search_releases`, which only searches. Every confirmed one is logged at WARN at start and finish like the others.
+
+- `set_monitored(series_id, monitored, season_numbers?, episode_ids?, monitor_new_items?, confirm?)`:
+  - Exactly one target: the series itself (neither list), `season_numbers` (1–100, each must exist, else `unknown_season`), or `episode_ids` (1–500, each must belong to the series, else `unknown_episode`). `monitor_new_items` (`all` or `none`) is allowed only with the series target.
+  - Preview: `{confirmed: false, series_id, title, target, changes[]}`, where `changes` lists only what differs, as `"season 2: unmonitored → monitored"` or `"S02E04 Title: monitored → unmonitored"`. When nothing differs, the confirm returns `nothing_to_change` and posts nothing.
+  - Confirm: series → `PUT /series/editor {seriesIds:[id], monitored, monitorNewItems?}`; seasons → `POST /seasonpass {series:[{id, seasons:[{seasonNumber, monitored}]}]}`; episodes → `PUT /episode/monitor {episodeIds, monitored}`. **Never `PUT /series/{id}`**, which replaces the whole resource (research §9). Then it re-reads and returns `{confirmed: true, ..., changes[]}` as now stored.
+  - Changing a season's flag does not change its episodes' flags; the description says so, and suggests `episode_ids` for that.
+- `rename_files(series_id, season_number?, confirm?)`:
+  - Preview: `GET /rename?seriesId&seasonNumber` → `{confirmed: false, series_id, title, count, files[{episode_file_id, season_number, episode_numbers[], existing_path, new_path}]}`, at most 500 (paths relative to the series folder, sanitized). An empty list is `nothing_to_rename` on confirm.
+  - Confirm: the `RenameFiles` command `{seriesId, files:[episode_file_id…]}` with exactly the previewed ids, awaited as above. `RenameFiles` is added to the client's command allowlist but **not** to `run_command`'s names.
+- `remove_from_queue(download_id, remove_from_client?, blocklist?, skip_redownload?, confirm?)` (annotated `destructiveHint`):
+  - One download, all its queue records (a season pack's per-episode records together, research §7.1). An unknown id is `not_found`. A record with no `download_id` (held by a delay profile) cannot be named, so it cannot be removed here.
+  - Defaults: `remove_from_client` true (deletes the download and its data in the client), `blocklist` false, `skip_redownload` false (with `blocklist`, Sonarr searches again unless this is true).
+  - Preview: `{confirmed: false, download_id, title, series_id?, series_title?, episode_numbers[], state, size_bytes, download_client, effects[]}`, where `effects` spells each consequence in plain words ("the download and its files are deleted from the download client", "this release is blocklisted", "Sonarr searches for another release").
+  - Confirm: `DELETE /queue/bulk?removeFromClient&blocklist&skipRedownload {ids}` with the previewed record ids. Returns `{confirmed: true, download_id, removed_records}`.
+  - The description says to remove only a download the user named, after showing the effects.
+- `mark_failed(history_id, confirm?)`:
+  - `history_id` must be a `grabbed` event (`get_history`), else `invalid_input`.
+  - Preview: the event as `get_history` shows it, plus `effects[]` ("this release is blocklisted", "Sonarr searches for another release if automatic redownload is on").
+  - Confirm: `POST /history/failed/{id}`. Returns `{confirmed: true, history_id}`.
+- `remove_blocklist(blocklist_id, confirm?)`: preview is the item as `list_blocklist` shows it; confirm is `DELETE /blocklist/{id}`, returning `{confirmed: true, blocklist_id}`. One id per call.
+- `search_releases(episode_id? | series_id + season_number?)` (annotated `openWorldHint: true`, not idempotent):
+  - Exactly one target: `episode_id`, or `series_id` with `season_number` (a season search). A whole-series search is refused (`invalid_input`): it is too slow for one call.
+  - `GET /release?episodeId` or `?seriesId&seasonNumber`. **This runs a live search on every indexer**: the description says to run it only when the user asks to pick a release by hand, and never in a loop.
+  - Returns `{count, releases[]}`, at most 50, in Sonarr's order (approved first). Each is `{release_key, title, indexer, protocol, size_bytes, age_hours, seeders?, leechers?, quality, languages[], custom_format_score, full_season, season_number?, episode_numbers[], approved, rejections[]}`. **No URLs, `guid`, info hash or magnet link** (D17).
+  - `release_key` is an opaque server-made key (an HMAC of indexer id and guid, 16 hex characters) kept in memory for 30 minutes with the guid and indexer id it stands for, the same lifetime as Sonarr's release cache.
+- `grab_release(release_key, confirm?)` (D17):
+  - An unknown or expired key is `release_expired`: search again.
+  - Preview: the release as `search_releases` showed it, plus `effects` ("Sonarr sends this release to <download client>"), and the rejections. A rejected release (`approved: false`) needs `allow_rejected: true` on confirm, after the user agrees, as in `manual_import`.
+  - Confirm: `POST /release {guid, indexerId}`. Sonarr's own cache may have expired (it answers 404); that is `release_expired` too. Returns `{confirmed: true, title, download_client?}`.
+
 ### 5.4 Errors
 
 Errors are tool errors (`isError: true`) with the text `{"error":{"code","message"}}`. Codes:
@@ -261,13 +298,14 @@ Errors are tool errors (`isError: true`) with the text `{"error":{"code","messag
 |---|---|
 | `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on |
 | `sonarr_rejected` | Sonarr refused a write with a validation message (sanitized) |
-| `not_found` | Not found in Sonarr |
+| `not_found` | Not found in Sonarr. Sonarr's error body for an unknown id (a .NET stack trace in `description`) is never passed on |
 | `invalid_input` | Bad combination of inputs |
 | `insufficient_scope` | The grant lacks the tool's scope |
 | `busy` | Another write holds the key's lock (§5.3) |
 | `unknown_series`, `already_added`, `choose_profile`, `choose_root_folder` | `add_series`, and every tool taking a `series_id` |
 | `invalid_command` | `run_command` |
 | `unknown_file`, `unknown_episode`, `unknown_quality`, `unknown_language`, `nothing_to_import` | `manual_import` |
+| `unknown_season`, `nothing_to_change`, `nothing_to_rename`, `release_expired` | release 2 writes (§5.3); `unknown_episode` also for `set_monitored` |
 | `internal` | Anything else |
 
 Input that fails the schema is rejected by the SDK as a protocol error.
@@ -276,7 +314,7 @@ Input that fails the schema is rejected by the SDK as a protocol error.
 
 The instructions name the tool groups:
 - reads always
-- "can add series, run searches and import stuck downloads, only when the user asks (preview first)" when writes are on
+- "can add series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or rename files, only when the user asks (preview first)" when writes are on
 - "can delete a series, only after the user says yes to the preview's question" when deleting is on
 
 They also carry the untrusted-text note.
@@ -383,9 +421,12 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 | D13 | Commands are an allowlist (§5.3); no generic API pass-through; provider settings (`fields`) never read into output | 2026-12-14 |
 | D14 | The owner's environment specifics live only in gitignored `local/`; spec-driven, this contract and issues are the memory | 2026-12-14 |
 | D15 | Cloudflare edge as the sister's D16 and D18: API paths limited to Anthropic egress ranges, AOP, origin accepts Cloudflare ranges only | 2026-12-14 |
+| D16 | Release 2 surface (owner, #31): the eight roadmap gaps as six reads and seven writes (§5.2, §5.3). Every list is paged or capped, never a dump; every write previews; all writes stay under `sonarr:write`, with `delete_series` still the only `sonarr:delete` tool | 2026-12-15 |
+| D17 | Interactive releases are named by a server-made `release_key`, never the indexer's guid or URLs, which can carry indexer API keys; keys live 30 min in memory, like Sonarr's cache. History details are an allowlist for the same reason | 2026-12-15 |
+| D18 | Monitoring changes use the editor, season-pass and episode-monitor endpoints, never `PUT /series/{id}` (a full replace) | 2026-12-15 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.
-- **O2:** editing a series (monitoring, profile) and episode monitoring: each needs its own decision.
+- **O2:** monitoring is settled by D16 and D18 (`set_monitored`); changing a series' quality profile, root folder or type is still open.
 - **O3:** whether to add `/api/v5` once Sonarr 5 is released and v3 is marked deprecated.
 - **O4:** Radarr support, as a sibling project or a shared core.
