@@ -3,7 +3,7 @@
   "items": [
     {
       "download_client": "Grabber",
-      "download_id": "SABnzbd_nzo_blocked0002",
+      "download_id": "DL_blocked0002",
       "episode_numbers": [
         4
       ],
@@ -54,7 +54,7 @@
     },
     {
       "download_client": "Grabber",
-      "download_id": "SABnzbd_nzo_failedpend04",
+      "download_id": "DL_failedpend04",
       "episode_numbers": [],
       "error": "Repair failed",
       "eta": "2026-12-14T11:00:00Z",
