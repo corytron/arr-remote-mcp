@@ -1,0 +1,114 @@
+{
+  "count": 3,
+  "groups": [
+    {
+      "count": 1,
+      "download_ids": [
+        "qbit-hash-pending-0003"
+      ],
+      "example_title": "QH.s2e5.mystery.release",
+      "reason": "Unknown Series",
+      "season_numbers": []
+    },
+    {
+      "count": 1,
+      "download_ids": [
+        "DL_failedpend04"
+      ],
+      "example_title": "Lanterns.of.Vell.S01E02.720p",
+      "reason": "Download failed: par2 repair failed",
+      "season_numbers": [
+        1
+      ],
+      "series_id": 2,
+      "series_title": "Lanterns of Vell"
+    },
+    {
+      "count": 1,
+      "download_ids": [
+        "DL_blocked0002"
+      ],
+      "example_title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL",
+      "reason": "Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details.",
+      "season_numbers": [
+        2
+      ],
+      "series_id": 1,
+      "series_title": "The Quiet Harbor"
+    }
+  ],
+  "items": [
+    {
+      "download_client": "Grabber",
+      "download_id": "DL_blocked0002",
+      "episode_numbers": [
+        4
+      ],
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details."
+      ],
+      "output_path": "/downloads/complete/The.Quiet.Harbor.S02E04.2160p.WEB-DL",
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "size_bytes": 4294967296,
+      "state": "importBlocked",
+      "status": "completed",
+      "stuck": true,
+      "title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL",
+      "tracked_status": "warning"
+    },
+    {
+      "download_client": "Torrents",
+      "download_id": "qbit-hash-pending-0003",
+      "episode_numbers": [],
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Unknown Series",
+        "sample.mkv: Sample"
+      ],
+      "output_path": "/downloads/complete/QH.s2e5.mystery.release",
+      "protocol": "torrent",
+      "quality": "WEBDL-1080p",
+      "size_bytes": 1610612736,
+      "state": "importPending",
+      "status": "completed",
+      "stuck": true,
+      "title": "QH.s2e5.mystery.release",
+      "tracked_status": "warning"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "DL_failedpend04",
+      "episode_numbers": [],
+      "error": "Repair failed",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Download failed: par2 repair failed"
+      ],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "size_bytes": 734003200,
+      "state": "failedPending",
+      "status": "failed",
+      "stuck": true,
+      "title": "Lanterns.of.Vell.S01E02.720p",
+      "tracked_status": "error"
+    }
+  ],
+  "total": 3
+}

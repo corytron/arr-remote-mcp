@@ -242,7 +242,7 @@ func (w *writes) searchReleases(ctx context.Context, req *sdk.CallToolRequest, i
 type GrabReleaseIn struct {
 	ReleaseKey    string `json:"release_key" jsonschema:"a release_key from search_releases (valid for 30 minutes)"`
 	AllowRejected bool   `json:"allow_rejected,omitempty" jsonschema:"grab a release Sonarr rejected; only after explaining each rejection and the user agreeing"`
-	Confirm       bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: grab"`
+	Confirm       bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // GrabReleaseOut is the grab_release preview or result.
@@ -307,15 +307,9 @@ func (w *writes) registerReleases(s *sdk.Server) {
 	f := false
 	t := true
 	sdk.AddTool(s, &sdk.Tool{Name: "search_releases", Title: "Search releases by hand",
-		Description: "Interactive search: ask every indexer for releases of one episode (episode_id) or one season (series_id with season_number) " +
-			"and list up to 50, approved first, with quality, size, age, seeders, languages, custom format score and why Sonarr rejected any. " +
-			"Each has a release_key for grab_release, valid for 30 minutes. This hits every indexer and can take over a minute: run it only " +
-			"when the user asks to pick a release by hand, never in a loop and never for the whole series. Nothing is downloaded. " + untrustedNote,
+		Description: "Ask every indexer for releases of one episode (episode_id) or one season (series_id with season_number) and list up to 50, approved first, with why Sonarr rejected any. Each has a release_key for grab_release, valid 30 minutes. It can take over a minute: run it only when the user asks to pick a release by hand, never in a loop or for a whole series. Nothing is downloaded. " + untrustedShort,
 		Annotations: &sdk.ToolAnnotations{Title: "Search releases by hand", ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &t}}, w.searchReleases)
 	sdk.AddTool(s, &sdk.Tool{Name: "grab_release", Title: "Grab a release",
-		Description: "Send a release found by search_releases to the download client, only one the user chose. Without confirm this is a " +
-			"preview: the release as listed, its rejections and what will happen; nothing changes. Show it to the user, then call again with " +
-			"confirm: true. A release Sonarr rejected needs allow_rejected: true, set only after explaining each rejection and the user agreeing. " +
-			"An unknown or expired key is release_expired: search again. " + untrustedNote,
+		Description: "Send a release from search_releases to the download client, only one the user chose. Without confirm it only previews the release, its rejections and what will happen; show it, then call again with confirm: true. A release Sonarr rejected needs allow_rejected: true, only after explaining each rejection and the user agreeing. release_expired: search again. " + untrustedShort,
 		Annotations: &sdk.ToolAnnotations{Title: "Grab a release", ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &f}}, w.grabRelease)
 }
