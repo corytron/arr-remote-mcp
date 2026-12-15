@@ -57,7 +57,7 @@ func run(out string) error {
 			"Origin": "claude.ai", "Issuer": "https://sonarr-mcp.example.net", "CSRF": "csrf",
 			"Scopes": []scope{{oauth.ScopeRead, "Read your Sonarr library, queue and health"}},
 			"Optional": []opt{
-				{oauth.ScopeWrite, "Add series, run searches and scans, and import stuck downloads", "allow_write", "i-refresh", "Lets Claude add a series, start a search or scan, and import a stuck download when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
+				{oauth.ScopeWrite, "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files", "allow_write", "i-refresh", "Lets Claude add series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
 				{oauth.ScopeDelete, "Delete series (and, when asked, their files)", "allow_delete", "i-trash", "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk. You can revoke this any time on Connected apps.", false},
 			},
 			"Fields": map[string]string{"client_id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "state": "s"},

@@ -177,7 +177,7 @@ type optionalScope struct {
 }
 
 var optionalScopes = []optionalScope{
-	{ScopeWrite, "allow_write", "i-refresh", "Lets Claude add a series, start a search or scan, and import a stuck download when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
+	{ScopeWrite, "allow_write", "i-refresh", "Lets Claude add series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
 	{ScopeDelete, "allow_delete", "i-trash", "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk. You can revoke this any time on Connected apps.", false},
 }
 

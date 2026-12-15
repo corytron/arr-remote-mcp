@@ -39,7 +39,7 @@ sonarr-remote-mcp is a small server that runs as a container next to your Sonarr
 - **Library:** the series list, one series in full with its seasons, and a title search of Sonarr's metadata source.
 - **Health and quality:** Sonarr's version and health issues, its download clients, indexers, import lists, notifications, root folders and disks, and the quality profiles.
 - **Queue and stuck imports:** the download queue, the downloads Sonarr will not import by itself with its reasons, and what a manual import would do.
-- **Writes (on by default):** add a series, run a scan or search command, and import a stuck download with corrections. Each has a preview first (commands excepted), and the consent page has a box for them, ticked by default.
+- **Writes (on by default):** add a series, change monitoring, run a scan or search command, search for releases and grab one, import a stuck download with corrections, rename files, and manage the queue and blocklist (remove a download, mark a grab failed, unblock a release). Each has a preview first (commands and release searches excepted), and the consent page has a box for them, ticked by default.
 - **Delete (off by default):** `delete_series`, only if you set `SONARR_MCP_ENABLE_DELETE=true`, and then only after a plain "Are you sure?".
 
 It speaks **MCP** (Model Context Protocol, the standard way an assistant such as Claude calls tools on another system). Unlike most Sonarr MCP servers, which run on your own computer, this one is a **remote** MCP server: claude.ai's servers reach it over the internet. That is why it has its own sign-in with a **passkey** (a login stored on your phone, laptop or security key, unlocked by your fingerprint, face or PIN; there is no password to steal).

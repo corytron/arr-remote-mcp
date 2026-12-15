@@ -114,9 +114,10 @@ func Sanitize(s string) string {
 	return r
 }
 
-// urlPattern finds URLs in free text: a scheme, "://" and everything up to
-// white space or a quote.
-var urlPattern = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]{1,15}://[^\s"'<>]+`)
+// urlPattern finds URLs in free text: a scheme (even glued to what comes
+// before it), "://" and everything up to white space or a quote, without a
+// closing parenthesis or punctuation at the end.
+var urlPattern = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]{1,15}://[^\s"'<>]*[^\s"'<>).,;:!?]`)
 
 // RedactURLs cuts every URL in free text from a download client to its scheme
 // and host: the path, query and user info can carry an indexer API key

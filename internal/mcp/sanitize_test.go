@@ -80,6 +80,8 @@ func TestRedactURLs(t *testing.T) {
 		"https://d.example/":                                         "https://d.example",
 		"no link here, just a://":                                    "no link here, just a://",
 		"weird https://%zz":                                          "weird [link]",
+		"(see https://e.example/x?k=1).":                             "(see https://e.example/…).",
+		"code 2https://f.example/p?apikey=k":                         "code 2https://f.example/…",
 	} {
 		if got := RedactURLs(in); got != want {
 			t.Errorf("RedactURLs(%q) = %q, want %q", in, got, want)

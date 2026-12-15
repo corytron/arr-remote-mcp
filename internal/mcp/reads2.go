@@ -30,9 +30,9 @@ const (
 // season_number. A variable so tests can lower it.
 var MaxEpisodes = 500
 
-// checkDownloadID bounds a download_id input (#42).
+// checkDownloadID bounds a download_id input, in characters (#42).
 func checkDownloadID(id string) error {
-	if len(id) > MaxDownloadID {
+	if utf8.RuneCountInString(id) > MaxDownloadID {
 		return &toolError{CodeInvalidInput, "download_id is at most 200 characters: take it from list_queue or list_stuck_imports."}
 	}
 	return nil
@@ -373,6 +373,7 @@ func (r *reads) getHistory(ctx context.Context, _ *sdk.CallToolRequest, in Histo
 	if in.SeriesID < 0 || in.EpisodeID < 0 {
 		return nil, HistoryOut{}, bad("series_id and episode_id are positive ids.")
 	}
+	in.DownloadID = strings.TrimSpace(in.DownloadID)
 	n := 0
 	for _, set := range []bool{in.SeriesID > 0, in.EpisodeID > 0, in.DownloadID != ""} {
 		if set {
@@ -454,7 +455,7 @@ type EpisodesOut struct {
 	SeriesTitle string       `json:"series_title" jsonschema:"untrusted text"`
 	Total       int          `json:"total" jsonschema:"all episodes of the series or season"`
 	Count       int          `json:"count"`
-	Truncated   bool         `json:"truncated" jsonschema:"true when there are more than 500: pass season_number"`
+	Truncated   bool         `json:"truncated" jsonschema:"true when there are more than 500: ask for one season at a time"`
 	Episodes    []EpisodeOut `json:"episodes"`
 }
 
@@ -685,7 +686,7 @@ func (r reads) registerRelease2(s *sdk.Server) {
 	sdk.AddTool(s, &sdk.Tool{Name: "get_episodes", Title: "Get a series' episodes",
 		Description: "Every episode of one series (or one season, with season_number), ascending, each with its monitored flag, air time and, when it " +
 			"has one, its file: id, relative path, size, quality, languages, release group, custom format score and whether the quality is below the " +
-			"cutoff. At most 500 (truncated and total say there are more: pass season_number). The episode and file ids here are what " +
+			"cutoff. At most 500 (truncated and total say there are more: ask for one season at a time). The episode and file ids here are what " +
 			"set_monitored and rename_files take. " + untrustedNote,
 		Annotations: ro("Get a series' episodes")}, r.getEpisodes)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_blocklist", Title: "List the blocklist",
