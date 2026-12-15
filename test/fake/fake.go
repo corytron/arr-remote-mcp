@@ -801,7 +801,14 @@ func (s *Server) reprocess(w http.ResponseWriter, r *http.Request) {
 		for _, l := range it.Languages {
 			c.Languages = append(c.Languages, l.ID)
 		}
-		out = append(out, s.candidateJSON(c, nil))
+		// Real Sonarr answers with ManualImportReprocessResource: the series
+		// as seriesId only, and no relativePath, name, size or folderName.
+		m := s.candidateJSON(c, nil)
+		for _, k := range []string{"series", "relativePath", "name", "size", "folderName", "qualityWeight"} {
+			delete(m, k)
+		}
+		m["seriesId"] = c.SeriesID
+		out = append(out, m)
 	}
 	s.writeJSON(w, out)
 }
