@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 1.0 beta 3 (2026-12-15)
+
+Release 2: thirteen new tools to see what airs and what is missing, read history and the blocklist, change monitoring, rename files, pick and grab releases by hand, and manage the queue and blocklist.
+
 ### Added
 - Write tools `remove_from_queue` (one download, all its records, with the effects spelled out), `mark_failed` (blocklist a grabbed release and let Sonarr search again) and `remove_blocklist`; each previews first and needs `confirm` (#36).
 - Six new read tools: `get_calendar` (what airs in the next days), `list_wanted` (missing or below-cutoff episodes), `get_history`, `get_episodes` (every episode of a series with its file), `list_blocklist` and `parse_release`. History shows only a fixed set of fields, never download URLs or indexer identifiers (#34).
