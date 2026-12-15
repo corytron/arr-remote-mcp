@@ -6,7 +6,7 @@
       "details": {
         "download_client": "Grabber",
         "indexer": "Indexer Two",
-        "message": "Download failed: par2 repair failed",
+        "message": "Download failed: par2 repair failed - https://help.example.org/…",
         "protocol": "usenet",
         "release_group": "BAD",
         "size_bytes": 1073741824

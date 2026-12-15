@@ -15,22 +15,25 @@ An independent personal project, offered as is. It is not affiliated with, endor
 
 ## What it does
 
-Most Sonarr MCP servers run on your own computer over stdio. This one is a **remote MCP** server: it sits on the internet (safely, see below), so a cloud assistant can reach it. It has 13 tools in five groups:
+Most Sonarr MCP servers run on your own computer over stdio. This one is a **remote MCP** server: it sits on the internet (safely, see below), so a cloud assistant can reach it. It has 26 tools in five groups:
 
-- **Library:** `list_series` (every series with status, quality profile, episode counts, percent complete, size and next airing), `get_series` (one series in full, with every season) and `lookup_series` (search Sonarr's metadata source by title or `tvdb:<id>`, and see what is already in the library).
+- **Library:** `list_series` (every series with status, quality profile, episode counts, percent complete, size and next airing), `get_series` (one series in full, with every season), `get_episodes` (every episode of a series or season, with its file), `lookup_series` (search Sonarr's metadata source by title or `tvdb:<id>`, and see what is already in the library), `get_calendar` (what airs in the next days) and `list_wanted` (missing or below-cutoff episodes).
 - **Health and quality:** `get_health` (Sonarr's version, every health issue, download clients, indexers, import lists, notifications, root folders and disk space) and `get_quality_profiles` (profiles and quality definitions).
-- **Queue and stuck downloads:** `list_queue` (the download queue, newest first) and `list_stuck_imports` (downloads Sonarr will not import by itself, with its reasons), then `get_import_candidates` (what Sonarr would import from one download, and why it refuses).
+- **Queue, history and stuck downloads:** `list_queue` (the download queue, newest first) and `list_stuck_imports` (downloads Sonarr will not import by itself, with its reasons), then `get_import_candidates` (what Sonarr would import from one download, and why it refuses). `get_history` (grabs, imports, failures, deletions and renames, without download links), `list_blocklist` (releases Sonarr will not grab again) and `parse_release` (how Sonarr reads a release name).
 - **Writes** (on by default, with a preview before each; ask your assistant to fix, not to guess):
   - `add_series` adds a series you asked for, after showing the profile, root folder and folder it would use.
+  - `set_monitored` turns monitoring on or off for a series, some seasons or some episodes. `rename_files` renames a series' (or a season's) files to Sonarr's naming scheme.
   - `run_command` runs one of an allowlist of Sonarr commands (refresh, rescan, RSS sync, missing or cutoff-unmet search, a series, season or episode search, and so on) and waits for it. `get_command` reads one later.
+  - `search_releases` asks every indexer for one episode or season and lists the releases; `grab_release` sends the one you pick to the download client, with an explicit agreement for a release Sonarr rejected.
   - `manual_import` imports the files of a stuck download with corrections (series, season, episodes, quality, language, release group): a preview first, then a confirm, and an explicit `allow_rejected` for a file Sonarr still rejects.
+  - `remove_from_queue` removes one download (and says whether it leaves the download client, gets blocklisted, and triggers a new search), `mark_failed` blocklists a grabbed release so Sonarr searches again, and `remove_blocklist` lets Sonarr grab a release again.
 - **Delete (off by default):** `delete_series` exists only if you set `SONARR_MCP_ENABLE_DELETE=true`, and then asks a plain "Are you sure?" before it does anything.
 
 ## What keeps it safe
 
 - **You sign in with a passkey;** no passwords. Claude gets short-lived tokens you can revoke on a `/sessions` page, and approves each permission on a consent page with its own checkbox.
 - **The API paths answer only Anthropic's published addresses** at the edge (Cloudflare Tunnel or your own proxy).
-- **Writes are narrow and previewed.** Commands are an allowlist, there is no generic API pass-through, and add, import and delete each show a preview first. Writes can be switched off (`SONARR_MCP_ENABLE_WRITES=false`) for a read-only connection.
+- **Writes are narrow and previewed.** Commands are an allowlist, there is no generic API pass-through, and every write shows a preview first. Writes can be switched off (`SONARR_MCP_ENABLE_WRITES=false`) for a read-only connection.
 - **Deleting is off unless you turn it on,** has its own scope and its own unticked checkbox, and needs a "yes" from you in the conversation.
 - **Text from Sonarr, indexers and download clients is treated as data:** sanitised, capped and labelled, never as instructions. Provider settings are never read into the output.
 - **A locked-down container:** distroless, non-root, read-only filesystem, no capabilities, a 128 MiB memory limit, signed images pinned by digest.

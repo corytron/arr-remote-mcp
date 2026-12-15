@@ -143,7 +143,7 @@ func (e *graceEntry) zero() {
 // Scopes (design §3.1).
 const (
 	ScopeRead    = "sonarr:read"
-	ScopeWrite   = "sonarr:write"  // add series, run commands, manual import; on unless writes are off (D7)
+	ScopeWrite   = "sonarr:write"  // every write but delete_series (§3.1); on unless writes are off (D7)
 	ScopeDelete  = "sonarr:delete" // delete_series; only when deleting is on (D8)
 	ScopeOffline = "offline_access"
 )
@@ -177,7 +177,7 @@ type optionalScope struct {
 }
 
 var optionalScopes = []optionalScope{
-	{ScopeWrite, "allow_write", "i-refresh", "Lets Claude add a series, start a search or scan, and import a stuck download when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
+	{ScopeWrite, "allow_write", "i-refresh", "Lets Claude add series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
 	{ScopeDelete, "allow_delete", "i-trash", "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk. You can revoke this any time on Connected apps.", false},
 }
 
@@ -188,7 +188,7 @@ func isOptionalScope(sc string) bool {
 // scopeText is the consent page's plain-language line for each scope.
 var scopeText = map[string]string{
 	ScopeRead:    "Read your Sonarr library, queue and health",
-	ScopeWrite:   "Add series, run searches and scans, and import stuck downloads",
+	ScopeWrite:   "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
 	ScopeDelete:  "Delete series (and, when asked, their files)",
 	ScopeOffline: "Stay connected (refresh tokens)",
 }

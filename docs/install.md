@@ -39,7 +39,7 @@ sonarr-remote-mcp is a small server that runs as a container next to your Sonarr
 - **Library:** the series list, one series in full with its seasons, and a title search of Sonarr's metadata source.
 - **Health and quality:** Sonarr's version and health issues, its download clients, indexers, import lists, notifications, root folders and disks, and the quality profiles.
 - **Queue and stuck imports:** the download queue, the downloads Sonarr will not import by itself with its reasons, and what a manual import would do.
-- **Writes (on by default):** add a series, run a scan or search command, and import a stuck download with corrections. Each has a preview first (commands excepted), and the consent page has a box for them, ticked by default.
+- **Writes (on by default):** add a series, change monitoring, run a scan or search command, search for releases and grab one, import a stuck download with corrections, rename files, and manage the queue and blocklist (remove a download, mark a grab failed, unblock a release). Each has a preview first (commands and release searches excepted), and the consent page has a box for them, ticked by default.
 - **Delete (off by default):** `delete_series`, only if you set `SONARR_MCP_ENABLE_DELETE=true`, and then only after a plain "Are you sure?".
 
 It speaks **MCP** (Model Context Protocol, the standard way an assistant such as Claude calls tools on another system). Unlike most Sonarr MCP servers, which run on your own computer, this one is a **remote** MCP server: claude.ai's servers reach it over the internet. That is why it has its own sign-in with a **passkey** (a login stored on your phone, laptop or security key, unlocked by your fingerprint, face or PIN; there is no password to steal).
@@ -486,7 +486,7 @@ Whenever the server needs you (approving Claude in Part 7, opening `/sessions`),
 5. You should now see **Authorize access**, with the warning **"Only approve if you just clicked Connect in your own claude.ai. Anyone can send you this link."**, the line "The application at **claude.ai** asks to:" and these lines (§3.1):
    - "Read your Sonarr library, queue and health" (`sonarr:read`), always.
    - "Stay connected" (`offline_access`).
-   - A checkbox, **ticked by default**: "Add series, run searches and scans, and import stuck downloads" (`sonarr:write`). It is there when writes are on. **Untick it for a read-only connection.**
+   - A checkbox, **ticked by default**: "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" (`sonarr:write`). It is there when writes are on. **Untick it for a read-only connection.**
    - A checkbox, **unticked by default**: "Delete series (and, when asked, their files)" (`sonarr:delete`). It is there only when you turned deleting on. Tick it only if you want Claude to be able to ask to delete.
 6. Click **Approve**. You are sent back to claude.ai, and the connector shows as connected.
 

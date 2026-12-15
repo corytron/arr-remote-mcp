@@ -79,7 +79,7 @@ func TestPagesRender(t *testing.T) {
 			[]string{"Authorize access", `<button class="btn btn-primary" name="decision" value="approve">`, `<input type="hidden" name="state" value="&lt;b onmouseover=&#34;x&#34;&gt;">`}},
 		{"sessions", map[string]any{"CSRF": "c", "Msg": "Revoked.", "Items": []sess{{ID: "f1", ClientOrigin: "https://claude.ai", Scope: "sonarr:read sonarr:write"}},
 			"Passkeys": []pk{{ID: "p1", ShortID: "p1", Backup: true}}}, false,
-			[]string{"Connected apps", "Revoke all", "Synced", "Sign out everywhere", "Add another passkey", "Not connected", "Disabled", `title="sonarr:write">Add, search, import`}},
+			[]string{"Connected apps", "Revoke all", "Synced", "Sign out everywhere", "Add another passkey", "Not connected", "Disabled", `title="sonarr:write">Add, search, grab, import`}},
 	}
 	for _, c := range cases {
 		var b bytes.Buffer

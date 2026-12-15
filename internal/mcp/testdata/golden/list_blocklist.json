@@ -62,6 +62,7 @@
       "languages": [
         "English"
       ],
+      "message": "Aborted, cannot be completed - https://indexer.example.net/…",
       "protocol": "usenet",
       "quality": "WEBDL-1080p",
       "series_id": 2,

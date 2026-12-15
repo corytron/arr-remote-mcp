@@ -664,7 +664,7 @@ func queueItems(page sonarr.QueuePage) []QueueOut {
 			Messages: []string{}, Quality: qualityName(q.Quality), Languages: languageNames(q.Languages),
 			SizeBytes: int64(q.Size), LeftBytes: int64(q.Sizeleft), ETA: sonarrTime(q.EstimatedCompletionTime),
 			DownloadClient: Sanitize(q.DownloadClient), Indexer: Sanitize(q.Indexer), Protocol: Sanitize(q.Protocol),
-			OutputPath: Sanitize(q.OutputPath), Error: Sanitize(q.ErrorMessage)}
+			OutputPath: Sanitize(q.OutputPath), Error: RedactURLs(Sanitize(q.ErrorMessage))}
 		if q.SeriesID != nil {
 			o.SeriesID = *q.SeriesID
 		}
@@ -677,9 +677,9 @@ func queueItems(page sonarr.QueuePage) []QueueOut {
 		for _, m := range q.StatusMessages {
 			for _, line := range m.Messages {
 				if t := Sanitize(m.Title); t != "" {
-					o.Messages = append(o.Messages, Sanitize(t+": "+line))
+					o.Messages = append(o.Messages, RedactURLs(Sanitize(t+": "+line)))
 				} else {
-					o.Messages = append(o.Messages, Sanitize(line))
+					o.Messages = append(o.Messages, RedactURLs(Sanitize(line)))
 				}
 			}
 		}
@@ -778,6 +778,9 @@ type CandidatesOut struct {
 
 func (r *reads) getImportCandidates(ctx context.Context, _ *sdk.CallToolRequest, in CandidatesIn) (*sdk.CallToolResult, CandidatesOut, error) {
 	in.DownloadID, in.Folder = strings.TrimSpace(in.DownloadID), strings.TrimSpace(in.Folder)
+	if err := checkDownloadID(in.DownloadID); err != nil {
+		return nil, CandidatesOut{}, err
+	}
 	if (in.DownloadID == "") == (in.Folder == "") {
 		return nil, CandidatesOut{}, &toolError{CodeInvalidInput, "Give exactly one of download_id or folder."}
 	}

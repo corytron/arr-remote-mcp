@@ -14,6 +14,12 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 - Six new read tools: `get_calendar` (what airs in the next days), `list_wanted` (missing or below-cutoff episodes), `get_history`, `get_episodes` (every episode of a series with its file), `list_blocklist` and `parse_release`. History shows only a fixed set of fields, never download URLs or indexer identifiers (#34).
 - `set_monitored` and `rename_files`: turn monitoring on or off for a series, some seasons or some episodes, and rename a series' (or a season's) episode files, each with a preview first and a confirm to apply (#35)
 - `search_releases` and `grab_release`: pick a release by hand. The search asks every indexer for one episode or season and lists up to 50 releases without their links; the grab previews, then sends the chosen one to the download client, and a release Sonarr rejected needs your explicit agreement (#37)
+- The consent page, the server's instructions and the README name all the new tools; the write checkbox now reads "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" (#42).
+
+### Changed
+- A link in a download client's message (queue status and errors, history failures, blocklist reasons) now shows only its scheme and host, since the rest can hold an indexer key (#42).
+- `get_history` and `list_blocklist` answer "unknown series" for a series id that does not exist, instead of an empty list; `get_history(event_type: imported)` also counts imports from the series folder (#42).
+- `get_episodes` stops at 500 episodes and says so (pass a season), and `get_calendar` says when it cut its list at 200 (#42).
 
 ## 1.0 beta 2 (2026-12-15)
 

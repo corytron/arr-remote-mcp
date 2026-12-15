@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -110,4 +112,26 @@ func Sanitize(s string) string {
 		r = r[:cut] + "…"
 	}
 	return r
+}
+
+// urlPattern finds URLs in free text: a scheme (even glued to what comes
+// before it), "://" and everything up to white space or a quote, without a
+// closing parenthesis or punctuation at the end.
+var urlPattern = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]{1,15}://[^\s"'<>]*[^\s"'<>).,;:!?]`)
+
+// RedactURLs cuts every URL in free text from a download client to its scheme
+// and host: the path, query and user info can carry an indexer API key
+// (#42). Use it on Sanitize's output.
+func RedactURLs(s string) string {
+	return urlPattern.ReplaceAllStringFunc(s, func(m string) string {
+		u, err := url.Parse(m)
+		if err != nil || u.Host == "" {
+			return "[link]"
+		}
+		out := u.Scheme + "://" + u.Host
+		if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+			out += "/…"
+		}
+		return out
+	})
 }

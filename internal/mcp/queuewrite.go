@@ -79,6 +79,9 @@ func (w *writes) removeFromQueue(ctx context.Context, req *sdk.CallToolRequest, 
 	if in.DownloadID == "" {
 		return fail(&toolError{CodeInvalidInput, "download_id is required: take it from list_queue."})
 	}
+	if err := checkDownloadID(in.DownloadID); err != nil {
+		return fail(err)
+	}
 	removeFromClient := in.RemoveFromClient == nil || *in.RemoveFromClient
 	lookup := func() ([]sonarr.QueueItem, error) {
 		recs, err := w.c.QueueByDownload(ctx, in.DownloadID)
