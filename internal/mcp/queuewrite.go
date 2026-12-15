@@ -22,11 +22,11 @@ import (
 // RemoveFromQueueIn is the remove_from_queue input.
 type RemoveFromQueueIn struct {
 	DownloadID       string   `json:"download_id,omitempty" jsonschema:"the download_id from list_queue"`
-	DownloadIDs      []string `json:"download_ids,omitempty" jsonschema:"1 to 20 distinct download_ids from list_queue, instead of download_id: one preview and one confirm for all"`
-	RemoveFromClient *bool    `json:"remove_from_client,omitempty" jsonschema:"also delete the download and its data in the download client; default true"`
-	Blocklist        bool     `json:"blocklist,omitempty" jsonschema:"also blocklist the release so Sonarr never grabs it again; default false"`
+	DownloadIDs      []string `json:"download_ids,omitempty" jsonschema:"1 to 20 distinct download_ids instead of download_id"`
+	RemoveFromClient *bool    `json:"remove_from_client,omitempty" jsonschema:"also delete the download and its files in the download client; default true"`
+	Blocklist        bool     `json:"blocklist,omitempty" jsonschema:"also blocklist the release; default false"`
 	SkipRedownload   bool     `json:"skip_redownload,omitempty" jsonschema:"with blocklist, do not search for another release; default false"`
-	Confirm          bool     `json:"confirm,omitempty" jsonschema:"false or absent: preview only; true: remove, only after the user agreed to the effects"`
+	Confirm          bool     `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // RemoveFromQueueOut is the remove_from_queue output.
@@ -284,7 +284,7 @@ func (w *writes) removeFromQueueBatch(ctx context.Context, req *sdk.CallToolRequ
 type MarkFailedIn struct {
 	HistoryID int  `json:"history_id" jsonschema:"the history_id of a grabbed event, from get_history"`
 	SeriesID  *int `json:"series_id,omitempty" jsonschema:"the event's series_id as get_history shows it: narrows the search, so an old event is found fast"`
-	Confirm   bool `json:"confirm,omitempty" jsonschema:"false or absent: preview only; true: mark it failed, only after the user agreed"`
+	Confirm   bool `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // MarkFailedOut is the mark_failed output.
@@ -364,7 +364,7 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 type RemoveBlocklistIn struct {
 	BlocklistID int  `json:"blocklist_id" jsonschema:"the blocklist_id from list_blocklist"`
 	SeriesID    *int `json:"series_id,omitempty" jsonschema:"the item's series_id as list_blocklist shows it: narrows the search, so an old item is found fast"`
-	Confirm     bool `json:"confirm,omitempty" jsonschema:"false or absent: preview only; true: remove it from the blocklist, only after the user agreed"`
+	Confirm     bool `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // RemoveBlocklistOut is the remove_blocklist output.
@@ -464,22 +464,12 @@ func (w *writes) registerQueueWrites(s *sdk.Server) {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: d, OpenWorldHint: &f}
 	}
 	sdk.AddTool(s, &sdk.Tool{Name: "remove_from_queue", Title: "Remove a download from the queue",
-		Description: "Remove one download from Sonarr's queue (all its records: a season pack has one per episode), only one the user named. " +
-			"download_ids (1 to 20) removes several in one preview and one confirm, with one queue read. " +
-			"Defaults: remove_from_client true (the download and its files are deleted in the download client), blocklist false, " +
-			"skip_redownload false (with blocklist, Sonarr searches for another release unless this is true). First call without confirm: " +
-			"the preview lists the effects in plain words; show them to the user, and call again with the same arguments and confirm: true " +
-			"only after they agree. Never run it on your own initiative. It holds the same lock as manual_import for that download. " + untrustedNote,
+		Description: "Remove a download from the queue (download_id), or several at once (download_ids, 1 to 20), only ones the user named. By default the download and its files are also deleted in the download client. Without confirm it only previews the effects in plain words; show them and confirm only after the user agrees. Never run it on your own initiative. " + untrustedShort,
 		Annotations: ann("Remove a download from the queue", true)}, w.removeFromQueue)
 	sdk.AddTool(s, &sdk.Tool{Name: "mark_failed", Title: "Mark a grab as failed",
-		Description: "Mark a grabbed release as failed: Sonarr blocklists it and, if automatic redownload is on, searches for another. " +
-			"history_id must be a grabbed event from get_history, one the user named or agreed to; pass the event's series_id from get_history too. First call without confirm: the " +
-			"preview shows the event and the effects; show them, and confirm only after the user agrees. It does not remove a download " +
-			"still in the queue (remove_from_queue does). " + untrustedNote,
+		Description: "Mark a grabbed release as failed: Sonarr blocklists it and, if automatic redownload is on, searches for another. history_id is a grabbed event from get_history that the user named or agreed to; pass that event's series_id too. Without confirm it only previews the event and the effects; confirm only after the user agrees. It does not remove a download still in the queue (remove_from_queue does). " + untrustedShort,
 		Annotations: ann("Mark a grab as failed", false)}, w.markFailed)
 	sdk.AddTool(s, &sdk.Tool{Name: "remove_blocklist", Title: "Remove a release from the blocklist",
-		Description: "Take one release off Sonarr's blocklist, so Sonarr may grab it again; only one the user named. blocklist_id comes from " +
-			"list_blocklist; pass the item's series_id from list_blocklist too. First call without confirm: the preview shows the item; show it, and confirm only after the user agrees. One id per call. " +
-			untrustedNote,
+		Description: "Take one release off the blocklist so Sonarr may grab it again, only one the user named. blocklist_id and series_id come from list_blocklist. Without confirm it only previews the item; confirm only after the user agrees. " + untrustedShort,
 		Annotations: ann("Remove a release from the blocklist", false)}, w.removeBlocklist)
 }

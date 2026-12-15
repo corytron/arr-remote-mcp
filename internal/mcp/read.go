@@ -174,9 +174,9 @@ const (
 
 // ListSeriesIn is the list_series input.
 type ListSeriesIn struct {
-	Query  string `json:"query,omitempty" jsonschema:"keep series whose title or an alternate title contains this text, case-insensitive; omit for the whole library"`
-	Detail bool   `json:"detail,omitempty" jsonschema:"full rows: tvdb_id, series_type, network, quality_profile, path, season and episode counts (default: compact rows)"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"most series to return, 1 to 500 (default 200)"`
+	Query  string `json:"query,omitempty" jsonschema:"title or alternate title contains this, case-insensitive"`
+	Detail bool   `json:"detail,omitempty" jsonschema:"full rows instead of compact ones"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"1 to 500 (default 200)"`
 }
 
 // SeriesRow is one series of list_series. The fields below the first group
@@ -961,7 +961,7 @@ func stuckGroups(items []QueueOut) (groups []StuckGroup, total int) {
 
 // StuckIn is the list_stuck_imports input.
 type StuckIn struct {
-	Detail bool `json:"detail,omitempty" jsonschema:"also return every stuck download as in list_queue (default: groups only)"`
+	Detail bool `json:"detail,omitempty" jsonschema:"also every stuck download, as in list_queue"`
 }
 
 // StuckOut is the list_stuck_imports output.
@@ -995,10 +995,10 @@ func (r *reads) listStuckImports(ctx context.Context, _ *sdk.CallToolRequest, in
 
 // CandidatesIn names one download or one folder.
 type CandidatesIn struct {
-	DownloadID string `json:"download_id,omitempty" jsonschema:"a download_id from list_queue or list_stuck_imports"`
-	Folder     string `json:"folder,omitempty" jsonschema:"an absolute folder path as Sonarr sees it, instead of a download_id"`
+	DownloadID string `json:"download_id,omitempty" jsonschema:"from list_queue or list_stuck_imports"`
+	Folder     string `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead"`
 
-	DownloadIDs []string `json:"download_ids,omitempty" jsonschema:"1 to 20 distinct download_ids (a group's download_ids from list_stuck_imports), instead of download_id or folder"`
+	DownloadIDs []string `json:"download_ids,omitempty" jsonschema:"1 to 20 distinct ids of a list_stuck_imports group, instead"`
 }
 
 // MaxBatchDownloads is the most downloads one batch call takes (D19).
@@ -1191,7 +1191,7 @@ func candidate(c sonarr.ImportCandidate) CandidateOut {
 
 // CommandIn is the get_command input.
 type CommandIn struct {
-	CommandID int `json:"command_id,omitempty" jsonschema:"a command_id from run_command or manual_import; omit to list queued and running commands"`
+	CommandID int `json:"command_id,omitempty" jsonschema:"from run_command or manual_import; omit to list queued and running commands"`
 }
 
 // CommandOut is one Sonarr command.
@@ -1294,50 +1294,32 @@ func (r *reads) register(s *sdk.Server) {
 	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: "Sonarr overview",
 		Description: overviewDescription, Annotations: ro("Sonarr overview")}, r.getOverview)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_series", Title: "List series",
-		Description: "The Sonarr TV library, sorted by title: id, title, year, status, monitored, percent complete, size and next airing. " +
-			"detail adds tvdb id, type, network, quality profile, path and episode counts. limit is 1 to 500 (default 200); when truncated, " +
-			"narrow with query (matches titles and alternate titles). Every tool that acts on a series takes its series_id from here. " + untrustedNote,
+		Description: "The TV library, sorted by title. Compact rows by default; detail adds tvdb id, type, network, quality profile, path and episode counts. limit 1 to 500 (default 200); when truncated, narrow with query (title or alternate title). Tools that act on a series take its id from here. " + untrustedShort,
 		Annotations: ro("List series")}, r.listSeries)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_series", Title: "Get one series",
-		Description: "One series in full: the list_series fields plus overview, root folder, genres, release groups and every season " +
-			"(season 0 is specials) with its monitored flag, episode and file counts, percent complete and size. " + untrustedNote,
+		Description: "One series in full: the list_series detail fields plus overview, root folder, genres and every season (0 is specials) with its monitored flag, counts and size. " + untrustedShort,
 		Annotations: ro("Get one series")}, r.getSeries)
 	sdk.AddTool(s, &sdk.Tool{Name: "lookup_series", Title: "Look up a series to add",
-		Description: "Search Sonarr's metadata source (TVDB) for a series by title, or by tvdb:<id>. At most 20 results, each with its tvdb_id " +
-			"(what add_series takes), year, status, network, season count and overview, and whether it is already in the library " +
-			"(then with its series_id). Searches the internet through Sonarr, so it can take a few seconds. " + untrustedNote,
+		Description: "Search Sonarr's metadata source (TVDB) by title, or by tvdb:<id> (fast). At most 20 results, with the tvdb_id add_series takes and whether each is already in the library. A title search can take 20 seconds; on lookup_unavailable try again in a minute or use tvdb:<id>. " + untrustedShort,
 		Annotations: &sdk.ToolAnnotations{Title: "Look up a series to add", ReadOnlyHint: true, IdempotentHint: true}}, r.lookupSeries)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_health", Title: "Get Sonarr health",
-		Description: "Whether Sonarr is reachable and its version; every health issue Sonarr reports (error first); the download clients, " +
-			"indexers, import lists and notifications with whether each is enabled and the health issues that name it; root folders with " +
-			"free space and unmapped folders; and disk space per mount. Sonarr has no per-provider status, so a failing indexer or client " +
-			"shows up as an issue. If sonarr.reachable is false the rest is empty. " + untrustedNote,
+		Description: "Sonarr's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If sonarr.reachable is false the rest is empty. " + untrustedShort,
 		Annotations: ro("Get Sonarr health")}, r.getHealth)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
 		Description: "Quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores) and " +
 			"quality definitions (size limits in MB per minute of runtime). add_series takes a profile by name or id.",
 		Annotations: ro("Get quality profiles")}, r.getQualityProfiles)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_queue", Title: "List the download queue",
-		Description: "Sonarr's download queue, newest first, at most 200: one item per download (a season pack lists its episode numbers), " +
-			"with its download_id, series, status, import state, size, bytes left and ETA (both left out when nothing is left), client, " +
-			"indexer and status messages. stuck is true (left out otherwise) when Sonarr will not import it by itself; stuck_only keeps those. " + untrustedNote,
+		Description: "The download queue, newest first, at most 200, one item per download (a season pack lists its episode numbers). stuck: true means Sonarr will not import it by itself; stuck_only keeps those. " + untrustedShort,
 		Annotations: ro("List the download queue")}, r.listQueue)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_stuck_imports", Title: "List stuck imports",
-		Description: "Downloads Sonarr will not import by itself, grouped by series and reason (for example \"Unknown Series\", \"Sample\", " +
-			"\"Not an upgrade\"): count, season numbers, download_ids (at most 50) and an example title. To fix a group: " +
-			"get_import_candidates with its download_ids shows each file, what Sonarr matched and why it rejects it; then manual_import " +
-			"with downloads (preview first). detail adds every stuck download as in list_queue. " + untrustedNote,
+		Description: "Downloads Sonarr will not import by itself, grouped by series and reason, each group with its download_ids (at most 50). To fix a group: get_import_candidates with its download_ids, then manual_import with downloads (preview first). detail adds every download as in list_queue. " + untrustedShort,
 		Annotations: ro("List stuck imports")}, r.listStuckImports)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_import_candidates", Title: "Get import candidates",
-		Description: "What Sonarr would import from a download (download_id) or a folder: each video file with the series, season and " +
-			"episodes Sonarr matched (has_file means importing replaces a file), quality, languages, release group and the rejections " +
-			"that stop it; importable is true when nothing permanent blocks it. download_ids (1 to 20, from a list_stuck_imports group) " +
-			"reads several downloads in one call, each with its own error if it failed. Files already imported are left out. " +
-			"Sonarr scans the folder, so this can take several seconds. " + untrustedNote,
+		Description: "What Sonarr would import from a download (download_id), several downloads (download_ids, 1 to 20, from a list_stuck_imports group) or a folder: each video file with what Sonarr matched and the rejections that stop it. importable means nothing permanent blocks it; has_file means importing replaces a file. " + untrustedShort,
 		Annotations: ro("Get import candidates")}, r.getImportCandidates)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_command", Title: "Get a Sonarr command",
-		Description: "One Sonarr command by command_id (as run_command or manual_import return it while it is still running): its status, " +
-			"result, times and message. Without command_id: every queued or running command. " + untrustedNote,
+		Description: "One Sonarr command by command_id (from run_command or manual_import while it still runs): status, result, times and message. Without command_id: every queued or running command. " + untrustedShort,
 		Annotations: &sdk.ToolAnnotations{Title: "Get a Sonarr command", ReadOnlyHint: true, OpenWorldHint: &f}}, r.getCommand)
 	r.registerRelease2(s)
 }

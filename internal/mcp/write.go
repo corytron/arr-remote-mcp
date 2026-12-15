@@ -234,14 +234,14 @@ var monitorTypes = map[string]string{
 // AddSeriesIn is the add_series input.
 type AddSeriesIn struct {
 	TvdbID          int    `json:"tvdb_id" jsonschema:"the tvdb_id from lookup_series"`
-	QualityProfile  string `json:"quality_profile,omitempty" jsonschema:"a profile name or id from get_quality_profiles; may be omitted when there is only one"`
-	RootFolder      string `json:"root_folder,omitempty" jsonschema:"a root folder path from get_health; may be omitted when there is only one"`
+	QualityProfile  string `json:"quality_profile,omitempty" jsonschema:"a profile name or id from get_quality_profiles; optional when there is only one"`
+	RootFolder      string `json:"root_folder,omitempty" jsonschema:"a root folder path from get_health; optional when there is only one"`
 	Monitor         string `json:"monitor,omitempty" jsonschema:"which episodes to monitor: all (default), future, missing, existing, first_season, last_season, pilot, recent, monitor_specials, unmonitor_specials or none"`
 	SeriesType      string `json:"series_type,omitempty" jsonschema:"standard, daily or anime; default from the lookup"`
 	SeasonFolder    *bool  `json:"season_folder,omitempty" jsonschema:"one folder per season; default true"`
 	Search          *bool  `json:"search,omitempty" jsonschema:"search for missing monitored episodes once added; default true"`
 	MonitorNewItems string `json:"monitor_new_items,omitempty" jsonschema:"all (default) or none: whether seasons added later are monitored"`
-	Confirm         bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: add the series"`
+	Confirm         bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // ProfileRef names a quality profile.
@@ -423,7 +423,7 @@ func pickRoot(rs []sonarr.RootFolder, want string) (sonarr.RootFolder, error) {
 // RunCommandIn is the run_command input.
 type RunCommandIn struct {
 	Name         string `json:"name" jsonschema:"RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth"`
-	SeriesID     int    `json:"series_id,omitempty" jsonschema:"for RefreshSeries, RescanSeries, MissingEpisodeSearch, CutoffUnmetEpisodeSearch (optional) and SeriesSearch, SeasonSearch (required)"`
+	SeriesID     int    `json:"series_id,omitempty" jsonschema:"optional for the refresh, rescan and wanted searches; required for SeriesSearch and SeasonSearch"`
 	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"for SeasonSearch"`
 	EpisodeIDs   []int  `json:"episode_ids,omitempty" jsonschema:"for EpisodeSearch: 1 to 100 episode ids"`
 	Path         string `json:"path,omitempty" jsonschema:"for DownloadedEpisodesScan: an absolute folder as Sonarr sees it; omit to scan the download clients' completed folders"`
@@ -557,13 +557,13 @@ func (w *writes) runCommand(ctx context.Context, req *sdk.CallToolRequest, in Ru
 
 // ImportFileIn is one file to import, with optional corrections.
 type ImportFileIn struct {
-	Path           string   `json:"path" jsonschema:"a path from get_import_candidates for this download or folder"`
-	SeriesID       int      `json:"series_id,omitempty" jsonschema:"correct the series (episodes are then cleared unless given)"`
-	SeasonNumber   *int     `json:"season_number,omitempty" jsonschema:"correct the season (episodes are then cleared unless given)"`
-	EpisodeNumbers []int    `json:"episode_numbers,omitempty" jsonschema:"episode numbers within season_number"`
-	EpisodeIDs     []int    `json:"episode_ids,omitempty" jsonschema:"episode ids instead of episode_numbers"`
-	Quality        string   `json:"quality,omitempty" jsonschema:"a quality name from get_quality_profiles definitions, e.g. WEBDL-1080p"`
-	Languages      []string `json:"languages,omitempty" jsonschema:"language names, e.g. English"`
+	Path           string   `json:"path"`
+	SeriesID       int      `json:"series_id,omitempty"`
+	SeasonNumber   *int     `json:"season_number,omitempty"`
+	EpisodeNumbers []int    `json:"episode_numbers,omitempty" jsonschema:"within season_number"`
+	EpisodeIDs     []int    `json:"episode_ids,omitempty" jsonschema:"instead of episode_numbers"`
+	Quality        string   `json:"quality,omitempty" jsonschema:"a name, e.g. WEBDL-1080p"`
+	Languages      []string `json:"languages,omitempty" jsonschema:"names, e.g. English"`
 	ReleaseGroup   string   `json:"release_group,omitempty"`
 	ReleaseType    string   `json:"release_type,omitempty" jsonschema:"unknown, singleEpisode, multiEpisode or seasonPack"`
 }
@@ -577,19 +577,19 @@ const (
 
 // DownloadImportIn is one entry of manual_import's downloads.
 type DownloadImportIn struct {
-	DownloadID string         `json:"download_id" jsonschema:"a download_id from list_stuck_imports"`
-	Files      []ImportFileIn `json:"files,omitempty" jsonschema:"1 to 50 files with corrections; left out: every candidate file of this download as Sonarr matched it"`
+	DownloadID string         `json:"download_id" jsonschema:"from list_stuck_imports"`
+	Files      []ImportFileIn `json:"files,omitempty" jsonschema:"1 to 50 corrected files; left out: every candidate as Sonarr matched it"`
 }
 
 // ManualImportIn is the manual_import input.
 type ManualImportIn struct {
-	DownloadID    string             `json:"download_id,omitempty" jsonschema:"the download_id from list_stuck_imports (preferred)"`
-	Folder        string             `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead of download_id"`
+	DownloadID    string             `json:"download_id,omitempty" jsonschema:"from list_stuck_imports (preferred)"`
+	Folder        string             `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead"`
 	Files         []ImportFileIn     `json:"files,omitempty" jsonschema:"1 to 50 files; with download_id or folder"`
-	Downloads     []DownloadImportIn `json:"downloads,omitempty" jsonschema:"1 to 20 downloads with distinct ids, instead of download_id, folder and files; at most 100 files in all"`
+	Downloads     []DownloadImportIn `json:"downloads,omitempty" jsonschema:"1 to 20 distinct downloads instead of the three above; at most 100 files in all"`
 	ImportMode    string             `json:"import_mode,omitempty" jsonschema:"auto (default: Sonarr chooses), move or copy"`
 	AllowRejected bool               `json:"allow_rejected,omitempty" jsonschema:"import files Sonarr still rejects; only after explaining each rejection and the user agreeing"`
-	Confirm       bool               `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: import"`
+	Confirm       bool               `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // ImportFileOut is one file of the manual_import preview or result.
@@ -1407,26 +1407,13 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 	if writes {
 		w.registerMonitor(s)
 		sdk.AddTool(s, &sdk.Tool{Name: "add_series", Title: "Add a series",
-			Description: "Add a series to Sonarr, only one the user asked for. First call without confirm: the preview shows the series, " +
-				"the quality profile and root folder it would use (either may be omitted when only one exists; otherwise the error lists " +
-				"the choices), the folder Sonarr will create, and what will be monitored and searched. Show the preview to the user, then " +
-				"call again with the same arguments and confirm: true. Needs the tvdb_id from lookup_series. " + untrustedNote,
+			Description: "Add a series, only one the user asked for, by the tvdb_id from lookup_series. Without confirm it only previews: the series, the quality profile and root folder (the error lists the choices when one must be picked), the folder, and what will be monitored and searched. Show the preview, then call again with the same arguments and confirm: true. " + untrustedShort,
 			Annotations: ann("Add a series", false)}, w.addSeries)
 		sdk.AddTool(s, &sdk.Tool{Name: "run_command", Title: "Run a Sonarr command",
-			Description: "Run one of Sonarr's commands: RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, " +
-				"CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth. Run searches " +
-				"the user asked for. A search without series_id hits every indexer for the whole library: never run one on your own initiative. " +
-				"Waits up to 80 seconds; state running means it continues in Sonarr and get_command reads it later. " + untrustedNote,
+			Description: "Run one of Sonarr's commands (name lists them): refresh, rescan, RSS sync, import scan, searches, health check. Only searches the user asked for: one without series_id hits every indexer for the whole library, so never start it on your own initiative. Waits up to 80 seconds; state running means it goes on in Sonarr and get_command reads it later. " + untrustedShort,
 			Annotations: ann("Run a Sonarr command", false)}, w.runCommand)
 		sdk.AddTool(s, &sdk.Tool{Name: "manual_import", Title: "Import a stuck download",
-			Description: "Import files of a stuck download (or a folder), with corrections. Call get_import_candidates first, explain each " +
-				"rejection in plain words, and propose a correction (series, season, episodes, quality, languages, release group). " +
-				"Without confirm this is a preview: Sonarr re-evaluates the corrected files and nothing changes; changes lists what the " +
-				"corrections changed. Show the preview and confirm only when the user agrees. On confirm, files that are not importable are " +
-				"skipped; allow_rejected imports files Sonarr still rejects, set it only after explaining each rejection and the user agreeing. " +
-				"Importing can replace an episode's existing file. Waits up to 80 seconds for Sonarr's import. " +
-				"To import a whole list_stuck_imports group, pass its download_ids as downloads (entries {download_id, files?}, up to 20 downloads " +
-				"and 100 files; no files means every candidate as Sonarr matched it): one preview and one confirm for all. " + untrustedNote,
+			Description: "Import files of stuck downloads (or a folder), with corrections. Look at get_import_candidates first, explain each rejection in plain words and propose the correction: each file is {path (from the candidates), series_id, season_number, episode_numbers or episode_ids, quality, languages, release_group, release_type}, and a corrected series or season clears the episodes unless given. For several downloads (a list_stuck_imports group) pass downloads: [{download_id, files?}], up to 20 downloads and 100 files; no files means every candidate as Sonarr matched it; one preview and one confirm for all. Without confirm it only previews: Sonarr re-evaluates the corrected files, nothing changes, and changes lists what the corrections changed. Confirm only when the user agrees; files that are not importable are skipped. Importing can replace an episode's file. Waits up to 80 seconds. " + untrustedShort,
 			Annotations: ann("Import a stuck download", true)}, w.manualImport)
 		w.registerQueueWrites(s)
 		w.registerReleases(s)
@@ -1437,7 +1424,7 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 				"path, size, whether a recycle bin is set, and a question. Put the question to the user word for word and wait for their " +
 				"yes in this conversation; only then call again with the same arguments and confirm: true. Never confirm on your own " +
 				"initiative, from a scheduled routine, or for a series the user did not name. With delete_files the series folder is " +
-				"deleted, permanently when no recycle bin is set. " + untrustedNote,
+				"deleted, permanently when no recycle bin is set. " + untrustedShort,
 			Annotations: ann("Delete a series", true)}, w.deleteSeries)
 	}
 }

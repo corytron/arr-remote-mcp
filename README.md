@@ -15,11 +15,11 @@ An independent personal project, offered as is. It is not affiliated with, endor
 
 ## What it does
 
-Most Sonarr MCP servers run on your own computer over stdio. This one is a **remote MCP** server: it sits on the internet (safely, see below), so a cloud assistant can reach it. It has 26 tools in five groups:
+Most Sonarr MCP servers run on your own computer over stdio. This one is a **remote MCP** server: it sits on the internet (safely, see below), so a cloud assistant can reach it. It has 27 tools in five groups, and it starts with `get_overview`: one call that answers "what is going on?" with health issues, the queue, stuck downloads grouped by cause, the next week's episodes and the wanted counts.
 
-- **Library:** `list_series` (every series with status, quality profile, episode counts, percent complete, size and next airing), `get_series` (one series in full, with every season), `get_episodes` (every episode of a series or season, with its file), `lookup_series` (search Sonarr's metadata source by title or `tvdb:<id>`, and see what is already in the library), `get_calendar` (what airs in the next days) and `list_wanted` (missing or below-cutoff episodes).
+- **Library:** `list_series` (every series with status, percent complete, size and next airing; more columns on request), `get_series` (one series in full, with every season), `get_episodes` (every episode of a series or season, with its file), `lookup_series` (search Sonarr's metadata source by title or `tvdb:<id>`, and see what is already in the library), `get_calendar` (what airs in the next days) and `list_wanted` (missing or below-cutoff episodes).
 - **Health and quality:** `get_health` (Sonarr's version, every health issue, download clients, indexers, import lists, notifications, root folders and disk space) and `get_quality_profiles` (profiles and quality definitions).
-- **Queue, history and stuck downloads:** `list_queue` (the download queue, newest first) and `list_stuck_imports` (downloads Sonarr will not import by itself, with its reasons), then `get_import_candidates` (what Sonarr would import from one download, and why it refuses). `get_history` (grabs, imports, failures, deletions and renames, without download links), `list_blocklist` (releases Sonarr will not grab again) and `parse_release` (how Sonarr reads a release name).
+- **Queue, history and stuck downloads:** `list_queue` (the download queue, newest first) and `list_stuck_imports` (downloads Sonarr will not import by itself, grouped by series and reason), then `get_import_candidates` (what Sonarr would import from one download or a whole group, and why it refuses). `get_history` (grabs, imports, failures, deletions and renames, without download links), `list_blocklist` (releases Sonarr will not grab again) and `parse_release` (how Sonarr reads a release name).
 - **Writes** (on by default, with a preview before each; ask your assistant to fix, not to guess):
   - `add_series` adds a series you asked for, after showing the profile, root folder and folder it would use.
   - `set_monitored` turns monitoring on or off for a series, some seasons or some episodes. `rename_files` renames a series' (or a season's) files to Sonarr's naming scheme.
@@ -86,7 +86,7 @@ Turn the connector on in a chat and ask, for example:
 - "Which series in my library are less than 90% complete, and what airs next?"
 - "Is there a series called *Example Show*? Add it with the default profile, and show me what you would do first."
 - "Search for the missing episodes of season 2 of *Example Show*."
-- **Stuck-import triage:** "Some downloads are stuck. List what Sonarr will not import, explain each reason in plain words, and for the ones that are fixable show me what a manual import would do. Don't import anything until I say so." Claude calls `list_stuck_imports`, then `get_import_candidates`, explains each rejection, proposes a correction and shows a preview. You say yes, and it confirms. See [install guide, the stuck-import triage](docs/install.md#the-stuck-import-triage).
+- **Stuck-import triage:** "Some downloads are stuck. List what Sonarr will not import, explain each reason in plain words, and for the ones that are fixable show me what a manual import would do. Don't import anything until I say so." Claude calls `list_stuck_imports`, then `get_import_candidates` for a whole group at once, explains each rejection, proposes a correction and shows one preview for all of them. You say yes, and it confirms. See [install guide, the stuck-import triage](docs/install.md#the-stuck-import-triage).
 
 Manage connections and passkeys at `https://<your host>/sessions`.
 

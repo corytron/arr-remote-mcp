@@ -118,7 +118,9 @@ func NewServer(o Options) *sdk.Server {
 		o.CommandPoll = 2 * time.Second
 	}
 	instr := "View of one Sonarr instance: the TV library and every episode, the calendar, missing and below-cutoff episodes, the download " +
-		"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how Sonarr reads a release name. "
+		"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how Sonarr reads a release name. " +
+		"For a general \"what is going on\" question start with get_overview: one call covers health, the queue, stuck imports, upcoming " +
+		"episodes and wanted counts. Where a tool takes several downloads (download_ids, downloads), pass them in one call instead of one call each. "
 	if o.Writes {
 		instr += "It can add series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
 			"rename files, only when the user asks (preview first). "

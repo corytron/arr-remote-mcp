@@ -9,6 +9,28 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+Speed: fewer calls for the same job, smaller answers, and no waiting where Sonarr has already answered.
+
+### Added
+- `get_overview`: one call for "what is going on?", with health issues, the queue by status, stuck downloads grouped by series and reason, the next 7 days, the wanted counts and running commands. A part that fails is named in `errors` instead of failing the call (#47).
+- Several downloads per call: `get_import_candidates` takes up to 20 `download_ids`, `manual_import` takes `downloads` (one preview and one confirm for a whole group), and `remove_from_queue` takes `download_ids` (#47).
+- The error codes `lookup_unavailable` (Sonarr's metadata search is slow or down; `tvdb:<id>` still works) and `timeout` (a call ran past 85 seconds and was answered instead of cut off) (#47).
+- `tool call` log lines carry `bytes`, the size of the answer, next to `ms` (#47).
+
+### Changed
+- `list_stuck_imports` now answers with groups (series, reason, count, `download_ids`); pass `detail: true` for every download as before (#47).
+- `list_series` returns compact rows and at most 200 by default; `detail: true` gives the full rows and `limit` goes up to 500 (#47).
+- Queue items leave out `left_bytes`, `eta`, `tracked_status` and `stuck` when they say nothing, and a status message no longer repeats the item's own title (#47).
+- `get_health` reads its parts at the same time and still answers when one part fails, naming it in `errors` (#47).
+- A command that ends at once no longer costs a 2 second wait: the first checks come after 100 ms, 250 ms, 500 ms and 1 s (#47).
+- `mark_failed` and `remove_blocklist` take an optional `series_id` and look in the newest 50 rows first, so the usual case is one small read (#47).
+- Quality profiles, languages, download clients, indexers and the series list are kept in memory for a short time (5 minutes, 60 seconds and 30 seconds). A change made in Sonarr's own pages can show that much later; changes made through this server show at once. A title lookup is kept for 10 minutes (#47).
+- A read that fails in transit or with a 502, 503 or 504 is tried once more; writes are never retried (#47).
+- Tool descriptions are shorter (the tool list a client loads is about a fifth smaller), and the full untrusted-data warning now sits once in the server instructions with a short form on each tool (#47).
+
+### Fixed
+- A panic inside a tool is answered as the error `internal` and logged, instead of dropping the connection (#47).
+
 ## 1.0 beta 3 (2026-12-15)
 
 Release 2: thirteen new tools to see what airs and what is missing, read history and the blocklist, change monitoring, rename files, pick and grab releases by hand, and manage the queue and blocklist.
