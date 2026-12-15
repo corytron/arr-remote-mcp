@@ -60,7 +60,7 @@ func TestHistoryDetailsAreAnAllowlist(t *testing.T) {
 func TestHistoryFiltersAndSanitizing(t *testing.T) {
 	cs := newRig(t, nil).session(t)
 	m := structured(t, call(t, cs, "get_history", map[string]any{"limit": 2}))
-	if m["total"].(float64) != 6 || m["count"].(float64) != 2 {
+	if m["total"].(float64) != 10 || m["count"].(float64) != 2 {
 		t.Fatalf("paging: %v", m)
 	}
 	m = structured(t, call(t, cs, "get_history", map[string]any{"event_type": "failed"}))
@@ -164,7 +164,7 @@ func TestBlocklistNoURLs(t *testing.T) {
 	cs := newRig(t, nil).session(t)
 	res := call(t, cs, "list_blocklist", map[string]any{"series_id": 2})
 	m := structured(t, res)
-	if m["total"].(float64) != 2 {
+	if m["total"].(float64) != 3 {
 		t.Fatalf("%v", m)
 	}
 	if strings.Contains(text(res), "<i>") {

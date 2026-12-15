@@ -323,6 +323,19 @@ func historyDetails(eventType string, d map[string]any) HistoryDetails {
 	return out
 }
 
+// historyEvent is one history record in the get_history shape (design
+// §5.2); mark_failed's preview shows the same.
+func historyEvent(x sonarr.HistoryRecord) HistoryEvent {
+	ev := HistoryEvent{HistoryID: x.ID, EventType: ourEventType(x.EventType), Date: sonarrTime(x.Date), SeriesID: x.SeriesID,
+		SeriesTitle: seriesTitleOf(x.Series), EpisodeID: x.EpisodeID, SourceTitle: Sanitize(x.SourceTitle), Quality: qualityName(x.Quality),
+		Languages: languageNames(x.Languages), DownloadID: Sanitize(x.DownloadID), Details: historyDetails(x.EventType, x.Data)}
+	if x.Episode != nil {
+		sn, en := x.Episode.SeasonNumber, x.Episode.EpisodeNumber
+		ev.SeasonNumber, ev.EpisodeNumber = &sn, &en
+	}
+	return ev
+}
+
 func (r *reads) getHistory(ctx context.Context, _ *sdk.CallToolRequest, in HistoryIn) (*sdk.CallToolResult, HistoryOut, error) {
 	bad := func(msg string) error { return &toolError{CodeInvalidInput, msg} }
 	if in.SeriesID < 0 || in.EpisodeID < 0 {
@@ -359,14 +372,7 @@ func (r *reads) getHistory(ctx context.Context, _ *sdk.CallToolRequest, in Histo
 		if len(out.Events) == limit {
 			break
 		}
-		ev := HistoryEvent{HistoryID: x.ID, EventType: ourEventType(x.EventType), Date: sonarrTime(x.Date), SeriesID: x.SeriesID,
-			SeriesTitle: seriesTitleOf(x.Series), EpisodeID: x.EpisodeID, SourceTitle: Sanitize(x.SourceTitle), Quality: qualityName(x.Quality),
-			Languages: languageNames(x.Languages), DownloadID: Sanitize(x.DownloadID), Details: historyDetails(x.EventType, x.Data)}
-		if x.Episode != nil {
-			sn, en := x.Episode.SeasonNumber, x.Episode.EpisodeNumber
-			ev.SeasonNumber, ev.EpisodeNumber = &sn, &en
-		}
-		out.Events = append(out.Events, ev)
+		out.Events = append(out.Events, historyEvent(x))
 	}
 	out.Count = len(out.Events)
 	return nil, out, nil
@@ -514,16 +520,22 @@ func (r *reads) listBlocklist(ctx context.Context, _ *sdk.CallToolRequest, in Bl
 		if len(out.Items) == limit {
 			break
 		}
-		ids := x.EpisodeIDs
-		if ids == nil {
-			ids = []int{}
-		}
-		out.Items = append(out.Items, BlocklistItem{BlocklistID: x.ID, SeriesID: x.SeriesID, SeriesTitle: seriesTitleOf(x.Series), EpisodeIDs: ids,
-			SourceTitle: Sanitize(x.SourceTitle), Quality: qualityName(x.Quality), Languages: languageNames(x.Languages), Date: sonarrTime(x.Date),
-			Protocol: protocolName(x.Protocol), Indexer: Sanitize(x.Indexer), Message: Sanitize(x.Message)})
+		out.Items = append(out.Items, blocklistItem(x))
 	}
 	out.Count = len(out.Items)
 	return nil, out, nil
+}
+
+// blocklistItem is one blocklist record in the list_blocklist shape (design
+// §5.2); remove_blocklist's preview shows the same.
+func blocklistItem(x sonarr.BlocklistRecord) BlocklistItem {
+	ids := x.EpisodeIDs
+	if ids == nil {
+		ids = []int{}
+	}
+	return BlocklistItem{BlocklistID: x.ID, SeriesID: x.SeriesID, SeriesTitle: seriesTitleOf(x.Series), EpisodeIDs: ids,
+		SourceTitle: Sanitize(x.SourceTitle), Quality: qualityName(x.Quality), Languages: languageNames(x.Languages), Date: sonarrTime(x.Date),
+		Protocol: protocolName(x.Protocol), Indexer: Sanitize(x.Indexer), Message: Sanitize(x.Message)}
 }
 
 // ---- parse_release ----

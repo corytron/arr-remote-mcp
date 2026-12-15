@@ -1,6 +1,22 @@
 {
-  "count": 3,
+  "count": 6,
   "items": [
+    {
+      "blocklist_id": 15,
+      "date": "2026-12-13T08:00:00Z",
+      "episode_ids": [
+        121
+      ],
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01E03.1080p.WEB-DL"
+    },
     {
       "blocklist_id": 7002,
       "date": "2026-12-12T09:00:00Z",
@@ -51,8 +67,42 @@
       "series_id": 2,
       "series_title": "Lanterns of Vell",
       "source_title": "Lanterns.of.Vell.S01E01.720p"
+    },
+    {
+      "blocklist_id": 11,
+      "date": "2026-11-01T08:00:00Z",
+      "episode_ids": [
+        103
+      ],
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "message": "Download failed: password protected",
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S01E01.720p.HDTV"
+    },
+    {
+      "blocklist_id": 20,
+      "date": "2026-11-01T08:00:00Z",
+      "episode_ids": [
+        112
+      ],
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "message": "Release was marked failed",
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E02.2160p.WEB-DL"
     }
   ],
   "page": 1,
-  "total": 3
+  "total": 6
 }

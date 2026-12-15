@@ -1,0 +1,24 @@
+{
+  "blocklist_id": 20,
+  "confirmed": false,
+  "effects": [
+    "This release is taken off the blocklist, so Sonarr may grab it again."
+  ],
+  "item": {
+    "blocklist_id": 20,
+    "date": "2026-11-01T08:00:00Z",
+    "episode_ids": [
+      112
+    ],
+    "indexer": "Indexer Two",
+    "languages": [
+      "English"
+    ],
+    "message": "Release was marked failed",
+    "protocol": "usenet",
+    "quality": "WEBDL-1080p",
+    "series_id": 1,
+    "series_title": "The Quiet Harbor",
+    "source_title": "The.Quiet.Harbor.S02E02.2160p.WEB-DL"
+  }
+}

@@ -276,10 +276,10 @@ The lock is held until the command ends or 30 min pass: a command still running 
   - Confirm: `DELETE /queue/bulk?removeFromClient&blocklist&skipRedownload {ids}` with the previewed record ids. Returns `{confirmed: true, download_id, removed_records}`.
   - The description says to remove only a download the user named, after showing the effects.
 - `mark_failed(history_id, confirm?)`:
-  - `history_id` must be a `grabbed` event (`get_history`), else `invalid_input`.
+  - `history_id` must be a `grabbed` event (`get_history`), else `invalid_input`. Sonarr has no single-row read, so the event is found by scanning the newest grabbed events (`GET /history?eventType=1`, 250 a page, at most 20 pages = 5000 events or 20 s); an id past that is `not_found`, with a message saying only the most recent 5000 are searched. When the scan finds nothing, one unfiltered scan under the same cap tells a non-grabbed event (`invalid_input`) from an unknown id (`not_found`).
   - Preview: the event as `get_history` shows it, plus `effects[]` ("this release is blocklisted", "Sonarr searches for another release if automatic redownload is on").
   - Confirm: `POST /history/failed/{id}`. Returns `{confirmed: true, history_id}`.
-- `remove_blocklist(blocklist_id, confirm?)`: preview is the item as `list_blocklist` shows it; confirm is `DELETE /blocklist/{id}`, returning `{confirmed: true, blocklist_id}`. One id per call.
+- `remove_blocklist(blocklist_id, confirm?)`: preview is the item as `list_blocklist` shows it; confirm is `DELETE /blocklist/{id}`, returning `{confirmed: true, blocklist_id}`. One id per call. The item is found by scanning the newest blocklist items (`GET /blocklist`, 250 a page, at most 20 pages = 5000 items or 20 s); past that it is `not_found`, with a message saying so.
 - `search_releases(episode_id? | series_id + season_number?)` (annotated `openWorldHint: true`, not idempotent):
   - Exactly one target: `episode_id`, or `series_id` with `season_number` (a season search). A whole-series search is refused (`invalid_input`): it is too slow for one call.
   - `GET /release?episodeId` or `?seriesId&seasonNumber`. **This runs a live search on every indexer**: the description says to run it only when the user asks to pick a release by hand, and never in a loop.

@@ -46,9 +46,7 @@ func (s *Server) registerRelease2Read(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v3/calendar", s.calendar)
 	mux.HandleFunc("GET /api/v3/wanted/missing", func(w http.ResponseWriter, r *http.Request) { s.wanted(w, r, false) })
 	mux.HandleFunc("GET /api/v3/wanted/cutoff", func(w http.ResponseWriter, r *http.Request) { s.wanted(w, r, true) })
-	mux.HandleFunc("GET /api/v3/history", s.history)
 	mux.HandleFunc("GET /api/v3/episodefile", s.episodeFiles)
-	mux.HandleFunc("GET /api/v3/blocklist", s.blocklist)
 	mux.HandleFunc("GET /api/v3/parse", s.parse)
 	s.histEvents = []histEvent{
 		{ID: 9001, SeriesID: 1, EpisodeID: s.episodeOf(1, 2, 4), Type: "grabbed", Date: "2026-12-07T03:00:00Z", DownloadID: HistDL,
@@ -222,9 +220,9 @@ func (s *Server) wanted(w http.ResponseWriter, r *http.Request, cutoff bool) {
 		"totalRecords": len(list), "records": recs})
 }
 
-func (s *Server) history(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// histEventRecords is the release 2 read fixtures' history, filtered as the
+// query asks, unsorted and unpaged (history.go merges and pages).
+func (s *Server) histEventRecords(r *http.Request) []map[string]any {
 	q := r.URL.Query()
 	var list []histEvent
 	for _, h := range s.histEvents {
@@ -242,11 +240,8 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, h)
 	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].Date > list[j].Date })
-	page, size := atoiOr(q.Get("page"), 1), atoiOr(q.Get("pageSize"), 10)
 	recs := []map[string]any{}
-	for i := (page - 1) * size; i < len(list) && i < page*size; i++ {
-		h := list[i]
+	for _, h := range list {
 		data := map[string]any{}
 		for k, v := range h.Data {
 			data[k] = v
@@ -264,8 +259,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		}
 		recs = append(recs, m)
 	}
-	s.writeJSON(w, map[string]any{"page": page, "pageSize": size, "sortKey": "date", "sortDirection": "descending",
-		"totalRecords": len(list), "records": recs})
+	return recs
 }
 
 func (s *Server) episodeFiles(w http.ResponseWriter, r *http.Request) {
@@ -285,9 +279,9 @@ func (s *Server) episodeFiles(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, out)
 }
 
-func (s *Server) blocklist(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// blockItemRecords is the release 2 read fixtures' blocklist, filtered,
+// unsorted and unpaged.
+func (s *Server) blockItemRecords(r *http.Request) []map[string]any {
 	q := r.URL.Query()
 	var list []blockItem
 	for _, b := range s.blocked {
@@ -296,19 +290,15 @@ func (s *Server) blocklist(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, b)
 	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].Date > list[j].Date })
-	page, size := atoiOr(q.Get("page"), 1), atoiOr(q.Get("pageSize"), 10)
 	recs := []map[string]any{}
-	for i := (page - 1) * size; i < len(list) && i < page*size; i++ {
-		b := list[i]
+	for _, b := range list {
 		recs = append(recs, map[string]any{"id": b.ID, "seriesId": b.SeriesID, "episodeIds": b.EpisodeIDs, "sourceTitle": b.Source,
 			"languages":     []map[string]any{{"id": 1, "name": "English"}},
 			"quality":       map[string]any{"quality": qualityByID[b.QualityID], "revision": map[string]any{"version": 1, "real": 0, "isRepack": false}},
 			"customFormats": []any{}, "date": b.Date, "protocol": b.Protocol, "indexer": b.Indexer, "message": b.Message,
 			"series": s.seriesStub(b.SeriesID)})
 	}
-	s.writeJSON(w, map[string]any{"page": page, "pageSize": size, "sortKey": "date", "sortDirection": "descending",
-		"totalRecords": len(list), "records": recs})
+	return recs
 }
 
 var parseRE = regexp.MustCompile(`(?i)\bS(\d+)E(\d+)\b`)
