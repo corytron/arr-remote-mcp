@@ -1,0 +1,29 @@
+{
+  "absolute_episode_numbers": [],
+  "custom_format_score": 0,
+  "custom_formats": [],
+  "episode_numbers": [
+    4
+  ],
+  "episodes": [
+    {
+      "episode_id": 114,
+      "episode_number": 4,
+      "has_file": false,
+      "season_number": 2,
+      "title": "Episode 4"
+    }
+  ],
+  "full_season": false,
+  "languages": [
+    "English"
+  ],
+  "parsed": true,
+  "quality": "WEBDL-2160p",
+  "release_group": "EXAMPLE",
+  "season_number": 2,
+  "series_id": 1,
+  "series_title": "The Quiet Harbor",
+  "special": false,
+  "title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL-EXAMPLE"
+}

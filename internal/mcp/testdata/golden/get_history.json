@@ -1,0 +1,221 @@
+{
+  "count": 10,
+  "events": [
+    {
+      "date": "2026-12-14T09:00:00Z",
+      "details": {
+        "custom_format_score": 10,
+        "download_client": "Grabber",
+        "indexer": "Indexer Two",
+        "protocol": "usenet",
+        "release_group": "OTHER",
+        "size_bytes": 2147483648
+      },
+      "download_id": "DL_downloading01",
+      "episode_id": 124,
+      "episode_number": 6,
+      "event_type": "grabbed",
+      "history_id": 120,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01E06.1080p.WEB-DL"
+    },
+    {
+      "date": "2026-12-14T08:00:00Z",
+      "details": {
+        "custom_format_score": 10,
+        "download_client": "Grabber",
+        "indexer": "Indexer Two",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 4294967296
+      },
+      "download_id": "DL_blocked0002",
+      "episode_id": 114,
+      "episode_number": 4,
+      "event_type": "grabbed",
+      "history_id": 101,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-2160p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL"
+    },
+    {
+      "date": "2026-12-13T08:00:00Z",
+      "details": {
+        "download_client": "ClientImpl"
+      },
+      "download_id": "DL_history0003",
+      "episode_id": 121,
+      "episode_number": 3,
+      "event_type": "ignored",
+      "history_id": 9006,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01E03.1080p"
+    },
+    {
+      "date": "2026-12-12T07:00:00Z",
+      "details": {},
+      "episode_id": 120,
+      "episode_number": 2,
+      "event_type": "file_renamed",
+      "history_id": 9005,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01E02.720p"
+    },
+    {
+      "date": "2026-12-11T06:00:00Z",
+      "details": {
+        "reason": "Upgrade"
+      },
+      "episode_id": 103,
+      "episode_number": 1,
+      "event_type": "file_deleted",
+      "history_id": 9004,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S01E01.720p"
+    },
+    {
+      "date": "2026-12-10T08:00:00Z",
+      "details": {
+        "download_client": "Grabber",
+        "imported_path": "/tv/The Quiet Harbor/Season 02/qh.s02e03.mkv",
+        "indexer": "Indexer Two"
+      },
+      "download_id": "DL_old0001",
+      "episode_id": 113,
+      "episode_number": 3,
+      "event_type": "imported",
+      "history_id": 105,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-2160p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E03.2160p.WEB-DL"
+    },
+    {
+      "date": "2026-12-10T08:00:00Z",
+      "details": {
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "message": "Download failed: par2 repair failed badly",
+        "protocol": "usenet"
+      },
+      "download_id": "DL_failedpend04",
+      "episode_id": 120,
+      "episode_number": 2,
+      "event_type": "failed",
+      "history_id": 110,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01E02.720p"
+    },
+    {
+      "date": "2026-12-10T05:00:00Z",
+      "details": {
+        "download_client": "Grabber",
+        "indexer": "Indexer Two",
+        "message": "Download failed: par2 repair failed",
+        "protocol": "usenet",
+        "release_group": "BAD",
+        "size_bytes": 1073741824
+      },
+      "download_id": "DL_history0002",
+      "episode_id": 115,
+      "episode_number": 5,
+      "event_type": "failed",
+      "history_id": 9003,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E05.1080p.WEB-DL-BAD"
+    },
+    {
+      "date": "2026-12-07T04:00:00Z",
+      "details": {
+        "custom_format_score": 10,
+        "download_client": "Grabber",
+        "imported_path": "/tv/The Quiet Harbor/Season 02/The Quiet Harbor - S02E04.mkv",
+        "release_group": "EXAMPLE",
+        "size_bytes": 4294967296
+      },
+      "download_id": "DL_history0001",
+      "episode_id": 114,
+      "episode_number": 4,
+      "event_type": "imported",
+      "history_id": 9002,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-2160p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL-EXAMPLE"
+    },
+    {
+      "date": "2026-12-07T03:00:00Z",
+      "details": {
+        "custom_format_score": 10,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 4294967296
+      },
+      "download_id": "DL_history0001",
+      "episode_id": 114,
+      "episode_number": 4,
+      "event_type": "grabbed",
+      "history_id": 9001,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-2160p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL-EXAMPLE"
+    }
+  ],
+  "total": 10
+}

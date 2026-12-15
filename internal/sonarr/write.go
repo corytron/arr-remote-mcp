@@ -13,11 +13,13 @@ import (
 // side-effect-free reprocess POST /manualimport.
 
 // AllowedCommands are the command names POST /command accepts (design §5.3,
-// research §6). ManualImport is posted only by the manual_import tool.
+// research §6). ManualImport and RenameFiles are posted only by their own
+// tools (manual_import, rename_files), never by run_command.
 var AllowedCommands = map[string]bool{
 	"RefreshSeries": true, "RescanSeries": true, "RssSync": true, "DownloadedEpisodesScan": true,
 	"MissingEpisodeSearch": true, "CutoffUnmetEpisodeSearch": true, "SeriesSearch": true, "SeasonSearch": true,
 	"EpisodeSearch": true, "RefreshMonitoredDownloads": true, "CheckHealth": true, "ManualImport": true,
+	"RenameFiles": true,
 }
 
 // ErrCommandNotAllowed is returned for a command outside AllowedCommands.

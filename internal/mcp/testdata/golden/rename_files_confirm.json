@@ -1,0 +1,38 @@
+{
+  "command": {
+    "command_id": 1001,
+    "duration_seconds": 2,
+    "ended": "2026-12-14T12:16:44Z",
+    "message": "Completed",
+    "name": "RenameFiles",
+    "result": "successful",
+    "started": "2026-12-14T12:16:42Z",
+    "state": "completed"
+  },
+  "confirmed": true,
+  "count": 2,
+  "files": [
+    {
+      "episode_file_id": 7201,
+      "episode_numbers": [
+        1
+      ],
+      "existing_path": "Season 02/quiet.harbor.s02e01.mkv",
+      "new_path": "Season 02/The Quiet Harbor - S02E01 - Episode 1.mkv",
+      "season_number": 2
+    },
+    {
+      "episode_file_id": 7202,
+      "episode_numbers": [
+        2
+      ],
+      "existing_path": "Season 2/quiet.harbor.s02e02.mkv",
+      "new_path": "Season 02/The Quiet Harbor - S02E02 - Episode 2.mkv",
+      "season_number": 2
+    }
+  ],
+  "plan_id": "ea6116624e887b73",
+  "series_id": 1,
+  "title": "The Quiet Harbor",
+  "truncated": false
+}

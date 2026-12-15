@@ -1,0 +1,11 @@
+{
+  "changes": [
+    "S01E01 Episode 1: monitored → unmonitored",
+    "S02E04 Episode 4: monitored → unmonitored"
+  ],
+  "confirmed": true,
+  "not_applied": [],
+  "series_id": 1,
+  "target": "episodes",
+  "title": "The Quiet Harbor"
+}

@@ -52,6 +52,8 @@ type writes struct {
 	poll         time.Duration
 	// bg is the context of commands awaited after their call returned.
 	bg context.Context
+	// rel is the release_key cache of search_releases and grab_release.
+	rel *releaseCache
 }
 
 func hasScope(req *sdk.CallToolRequest, scope string) bool {
@@ -1067,6 +1069,7 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: d, OpenWorldHint: &f}
 	}
 	if writes {
+		w.registerMonitor(s)
 		sdk.AddTool(s, &sdk.Tool{Name: "add_series", Title: "Add a series",
 			Description: "Add a series to Sonarr, only one the user asked for. First call without confirm: the preview shows the series, " +
 				"the quality profile and root folder it would use (either may be omitted when only one exists; otherwise the error lists " +
@@ -1088,6 +1091,7 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 				"Importing can replace an episode's existing file. Waits up to 80 seconds for Sonarr's import. " + untrustedNote,
 			Annotations: ann("Import a stuck download", true)}, w.manualImport)
 		w.registerQueueWrites(s)
+		w.registerReleases(s)
 	}
 	if del {
 		sdk.AddTool(s, &sdk.Tool{Name: "delete_series", Title: "Delete a series",

@@ -48,36 +48,10 @@ func (c *Client) RemoveQueueRecords(ctx context.Context, ids []int, removeFromCl
 // HistoryRow is one history record. Data is Sonarr's per-event map: it can
 // hold download and info URLs and the guid (research §9), so callers read
 // named keys only.
-type HistoryRow struct {
-	ID                int            `json:"id"`
-	EpisodeID         int            `json:"episodeId"`
-	SeriesID          int            `json:"seriesId"`
-	SourceTitle       string         `json:"sourceTitle"`
-	Languages         []Language     `json:"languages"`
-	Quality           *QualityModel  `json:"quality"`
-	CustomFormatScore int            `json:"customFormatScore"`
-	Date              string         `json:"date"`
-	DownloadID        string         `json:"downloadId"`
-	EventType         string         `json:"eventType"`
-	Data              map[string]any `json:"data"`
-	Episode           *Episode       `json:"episode"`
-	Series            *QueueSeries   `json:"series"`
-}
+type HistoryRow = HistoryRecord
 
-// BlocklistRow is one blocklisted release.
-type BlocklistRow struct {
-	ID          int           `json:"id"`
-	SeriesID    int           `json:"seriesId"`
-	EpisodeIDs  []int         `json:"episodeIds"`
-	SourceTitle string        `json:"sourceTitle"`
-	Languages   []Language    `json:"languages"`
-	Quality     *QualityModel `json:"quality"`
-	Date        string        `json:"date"`
-	Protocol    string        `json:"protocol"`
-	Indexer     string        `json:"indexer"`
-	Message     string        `json:"message"`
-	Series      *QueueSeries  `json:"series"`
-}
+// BlocklistRow is one blocklisted release (BlocklistRecord, release2_read.go).
+type BlocklistRow = BlocklistRecord
 
 type idPage[T any] struct {
 	TotalRecords int `json:"totalRecords"`

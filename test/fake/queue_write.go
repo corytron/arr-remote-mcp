@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
 )
 
@@ -53,7 +52,7 @@ func (s *Server) seedQueueWrites() {
 	grab := func(group, size string) map[string]any {
 		return map[string]any{"indexer": "Indexer Two", "nzbInfoUrl": url, "releaseGroup": group, "age": "1", "ageHours": "20.5",
 			"ageMinutes": "1230", "publishedDate": "2026-12-13T08:00:00Z", "downloadClient": "Usenet client", "downloadClientName": "Grabber",
-			"size": size, "downloadUrl": url, "guid": url, "tvdbId": "900001", "tvRageId": "0", "imdbId": nil, "protocol": "usenet",
+			"size": size, "downloadUrl": url, "guid": url, "tvdbId": "900001", "tvRageId": "0", "imdbId": nil, "protocol": "1",
 			"customFormatScore": "10", "seriesMatchType": "Id", "releaseSource": "Rss", "indexerFlags": "0", "releaseType": "SingleEpisode"}
 	}
 	s.qw.history = []historyRow{
@@ -66,7 +65,7 @@ func (s *Server) seedQueueWrites() {
 		{ID: HistFailed, SeriesID: 2, Season: 1, Number: 2, Event: "downloadFailed", Source: "Lanterns.of.Vell.S01E02.720p",
 			DownloadID: DLFailed, Date: "2026-12-10T08:00:00Z", QualityID: 3, Data: map[string]any{
 				"indexer": "Indexer One", "message": "Download failed: par2 repair failed <b>badly</b>", "guid": url, "downloadClient": "Usenet client",
-				"downloadClientName": "Grabber", "protocol": "usenet"}},
+				"downloadClientName": "Grabber", "protocol": "1"}},
 		{ID: HistGrabbed2, SeriesID: 2, Season: 1, Number: 6, Event: "grabbed", Source: "Lanterns.of.Vell.S01E06.1080p.WEB-DL",
 			DownloadID: DLDownloading, Date: "2026-12-14T09:00:00Z", QualityID: 3, Data: grab("OTHER", "2147483648")},
 	}
@@ -82,9 +81,7 @@ func (s *Server) seedQueueWrites() {
 func (s *Server) registerQueueWrites(mux *http.ServeMux) {
 	s.seedQueueWrites()
 	mux.HandleFunc("DELETE /api/v3/queue/bulk", s.deleteQueueBulk)
-	mux.HandleFunc("GET /api/v3/history", s.listHistory)
 	mux.HandleFunc("POST /api/v3/history/failed/{id}", s.markFailed)
-	mux.HandleFunc("GET /api/v3/blocklist", s.listBlocklist)
 	mux.HandleFunc("DELETE /api/v3/blocklist/{id}", s.deleteBlocklist)
 }
 
@@ -135,27 +132,9 @@ func (s *Server) seriesRef(id int) map[string]any {
 	return nil
 }
 
-// page sorts rows by date as real Sonarr does (it ignores sortKey=id and
-// any key outside its allowlist; ties keep id order), newest first unless
-// sortDirection is ascending, and returns the requested page and the total.
-func page[T any](r *http.Request, rows []T, date func(T) string, id func(T) int) ([]T, int) {
-	q := r.URL.Query()
-	rows = slices.Clone(rows)
-	asc := q.Get("sortDirection") == "ascending"
-	sort.SliceStable(rows, func(i, j int) bool {
-		if di, dj := date(rows[i]), date(rows[j]); di != dj {
-			return (di < dj) == asc
-		}
-		return id(rows[i]) < id(rows[j])
-	})
-	size, n := max(atoiOr(q.Get("pageSize"), 10), 1), max(atoiOr(q.Get("page"), 1), 1)
-	lo := min((n-1)*size, len(rows))
-	return rows[lo:min(lo+size, len(rows))], len(rows)
-}
-
-func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// historyRowRecords is the queue-write fixtures' history, filtered,
+// unsorted and unpaged.
+func (s *Server) historyRowRecords(r *http.Request) []map[string]any {
 	q := r.URL.Query()
 	rows := slices.Clone(s.qw.history)
 	if v := q.Get("eventType"); v != "" {
@@ -167,7 +146,9 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("downloadId"); v != "" {
 		rows = slices.DeleteFunc(rows, func(h historyRow) bool { return h.DownloadID != v })
 	}
-	rows, total := page(r, rows, func(h historyRow) string { return h.Date }, func(h historyRow) int { return h.ID })
+	if v := q.Get("seriesIds"); v != "" {
+		rows = slices.DeleteFunc(rows, func(h historyRow) bool { return strconv.Itoa(h.SeriesID) != v })
+	}
 	recs := []map[string]any{}
 	for _, h := range rows {
 		ep := s.episodeOf(h.SeriesID, h.Season, h.Number)
@@ -180,10 +161,12 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) {
 		if e := s.findEpisode(ep); e != nil && q.Get("includeEpisode") == "true" {
 			m["episode"] = episodeJSON(e)
 		}
+		if v := q.Get("episodeId"); v != "" && v != strconv.Itoa(ep) {
+			continue
+		}
 		recs = append(recs, m)
 	}
-	s.writeJSON(w, map[string]any{"page": atoiOr(q.Get("page"), 1), "pageSize": atoiOr(q.Get("pageSize"), 10), "sortKey": "date",
-		"sortDirection": q.Get("sortDirection"), "totalRecords": total, "records": recs})
+	return recs
 }
 
 func (s *Server) markFailed(w http.ResponseWriter, r *http.Request) {
@@ -198,12 +181,15 @@ func (s *Server) markFailed(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, map[string]any{})
 }
 
-func (s *Server) listBlocklist(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	rows, total := page(r, s.qw.blocklist, func(b blockRow) string { return b.Date }, func(b blockRow) int { return b.ID })
+// blockRowRecords is the queue-write fixtures' blocklist, filtered,
+// unsorted and unpaged.
+func (s *Server) blockRowRecords(r *http.Request) []map[string]any {
+	v := r.URL.Query().Get("seriesIds")
 	recs := []map[string]any{}
-	for _, b := range rows {
+	for _, b := range s.qw.blocklist {
+		if v != "" && v != strconv.Itoa(b.SeriesID) {
+			continue
+		}
 		m := map[string]any{"id": b.ID, "seriesId": b.SeriesID, "episodeIds": []int{s.episodeOf(b.SeriesID, b.Season, b.Number)},
 			"sourceTitle": b.Source, "languages": []map[string]any{{"id": 1, "name": "English"}}, "quality": quality(3), "customFormats": []any{},
 			"date": b.Date, "protocol": "usenet", "indexer": b.Indexer, "series": s.seriesRef(b.SeriesID),
@@ -214,9 +200,7 @@ func (s *Server) listBlocklist(w http.ResponseWriter, r *http.Request) {
 		}
 		recs = append(recs, m)
 	}
-	q := r.URL.Query()
-	s.writeJSON(w, map[string]any{"page": atoiOr(q.Get("page"), 1), "pageSize": atoiOr(q.Get("pageSize"), 10), "sortKey": "date",
-		"sortDirection": q.Get("sortDirection"), "totalRecords": total, "records": recs})
+	return recs
 }
 
 func (s *Server) deleteBlocklist(w http.ResponseWriter, r *http.Request) {

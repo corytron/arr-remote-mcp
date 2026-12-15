@@ -128,88 +128,6 @@ func (w *writes) removeFromQueue(ctx context.Context, req *sdk.CallToolRequest, 
 	return nil, RemoveFromQueueOut{Confirmed: true, DownloadID: out.DownloadID, RemovedRecords: len(ids)}, nil
 }
 
-// ---- history events (the get_history shape, design §5.2) ----
-
-// HistoryEventPreview is one history event as get_history shows it.
-type HistoryEventPreview struct {
-	HistoryID     int            `json:"history_id"`
-	EventType     string         `json:"event_type" jsonschema:"grabbed, imported, failed, file_deleted, file_renamed or ignored"`
-	Date          string         `json:"date"`
-	SeriesID      int            `json:"series_id"`
-	SeriesTitle   string         `json:"series_title,omitempty" jsonschema:"untrusted text"`
-	EpisodeID     int            `json:"episode_id"`
-	SeasonNumber  *int           `json:"season_number,omitempty"`
-	EpisodeNumber *int           `json:"episode_number,omitempty"`
-	SourceTitle   string         `json:"source_title" jsonschema:"the release name; untrusted text"`
-	Quality       string         `json:"quality"`
-	Languages     []string       `json:"languages"`
-	DownloadID    string         `json:"download_id,omitempty"`
-	Details       map[string]any `json:"details" jsonschema:"allowlisted facts about the event (indexer, release_group, size_bytes, protocol, download_client, message, reason, custom_format_score, imported_path); untrusted text"`
-}
-
-var historyEventNames = map[string]string{
-	"grabbed": "grabbed", "downloadFolderImported": "imported", "downloadFailed": "failed",
-	"episodeFileDeleted": "file_deleted", "episodeFileRenamed": "file_renamed", "downloadIgnored": "ignored",
-}
-
-// dataString reads one key of a history record's data map as text.
-func dataString(m map[string]any, key string) string {
-	switch v := m[key].(type) {
-	case string:
-		return v
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	}
-	return ""
-}
-
-// historyDetails is the D17 allowlist of a history record's data map. Every
-// other key, above all downloadUrl, nzbInfoUrl and guid, is dropped.
-func historyDetails(data map[string]any) map[string]any {
-	d := map[string]any{}
-	text := func(out, key string) {
-		if s := Sanitize(dataString(data, key)); s != "" {
-			d[out] = s
-		}
-	}
-	text("indexer", "indexer")
-	text("release_group", "releaseGroup")
-	text("protocol", "protocol")
-	text("message", "message")
-	text("reason", "reason")
-	text("imported_path", "importedPath")
-	if s := dataString(data, "downloadClientName"); s != "" {
-		text("download_client", "downloadClientName")
-	} else {
-		text("download_client", "downloadClient")
-	}
-	if n, err := strconv.ParseInt(dataString(data, "size"), 10, 64); err == nil {
-		d["size_bytes"] = n
-	}
-	if n, err := strconv.Atoi(dataString(data, "customFormatScore")); err == nil {
-		d["custom_format_score"] = n
-	}
-	return d
-}
-
-func historyEventPreview(h sonarr.HistoryRow) HistoryEventPreview {
-	kind := historyEventNames[h.EventType]
-	if kind == "" {
-		kind = Sanitize(h.EventType)
-	}
-	e := HistoryEventPreview{HistoryID: h.ID, EventType: kind, Date: sonarrTime(h.Date), SeriesID: h.SeriesID, EpisodeID: h.EpisodeID,
-		SourceTitle: Sanitize(h.SourceTitle), Quality: qualityName(h.Quality), Languages: languageNames(h.Languages),
-		DownloadID: Sanitize(h.DownloadID), Details: historyDetails(h.Data)}
-	if h.Series != nil {
-		e.SeriesTitle = Sanitize(h.Series.Title)
-	}
-	if h.Episode != nil {
-		s, n := h.Episode.SeasonNumber, h.Episode.EpisodeNumber
-		e.SeasonNumber, e.EpisodeNumber = &s, &n
-	}
-	return e
-}
-
 // ---- mark_failed ----
 
 // MarkFailedIn is the mark_failed input.
@@ -220,10 +138,10 @@ type MarkFailedIn struct {
 
 // MarkFailedOut is the mark_failed output.
 type MarkFailedOut struct {
-	Confirmed bool                 `json:"confirmed"`
-	HistoryID int                  `json:"history_id"`
-	Event     *HistoryEventPreview `json:"event,omitempty" jsonschema:"the grabbed event, as get_history shows it"`
-	Effects   []string             `json:"effects,omitempty" jsonschema:"what marking it failed does, in plain words; show them to the user"`
+	Confirmed bool          `json:"confirmed"`
+	HistoryID int           `json:"history_id"`
+	Event     *HistoryEvent `json:"event,omitempty" jsonschema:"the grabbed event, as get_history shows it"`
+	Effects   []string      `json:"effects,omitempty" jsonschema:"what marking it failed does, in plain words; show them to the user"`
 }
 
 func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in MarkFailedIn) (*sdk.CallToolResult, MarkFailedOut, error) {
@@ -249,7 +167,7 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 				return h, sonarrErr(w.log, "mark_failed", "", err)
 			}
 			if found {
-				return h, &toolError{CodeInvalidInput, "history_id must be a grabbed event; this one is " + historyEventPreview(o).EventType + "."}
+				return h, &toolError{CodeInvalidInput, "history_id must be a grabbed event; this one is " + historyEvent(o).EventType + "."}
 			}
 		}
 		return h, &toolError{CodeNotFound, "Sonarr has no grabbed event " + strconv.Itoa(in.HistoryID) + " among the most recent " + strconv.Itoa(sonarr.ScanRowsLimit()) + " grabbed events (the only ones searched)."}
@@ -259,7 +177,7 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 		if err != nil {
 			return fail(err)
 		}
-		ev := historyEventPreview(h)
+		ev := historyEvent(h)
 		return nil, MarkFailedOut{HistoryID: h.ID, Event: &ev, Effects: []string{
 			"Sonarr marks this grab as failed.",
 			"This release is blocklisted: Sonarr will not grab it again.",
@@ -287,31 +205,6 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 
 // ---- remove_blocklist ----
 
-// BlocklistItemPreview is one blocklist item as list_blocklist shows it.
-type BlocklistItemPreview struct {
-	BlocklistID int      `json:"blocklist_id"`
-	SeriesID    int      `json:"series_id"`
-	SeriesTitle string   `json:"series_title,omitempty" jsonschema:"untrusted text"`
-	EpisodeIDs  []int    `json:"episode_ids"`
-	SourceTitle string   `json:"source_title" jsonschema:"the release name; untrusted text"`
-	Quality     string   `json:"quality"`
-	Languages   []string `json:"languages"`
-	Date        string   `json:"date"`
-	Protocol    string   `json:"protocol"`
-	Indexer     string   `json:"indexer,omitempty" jsonschema:"untrusted text"`
-	Message     string   `json:"message,omitempty" jsonschema:"untrusted text"`
-}
-
-func blocklistItemPreview(b sonarr.BlocklistRow) BlocklistItemPreview {
-	it := BlocklistItemPreview{BlocklistID: b.ID, SeriesID: b.SeriesID, EpisodeIDs: append([]int{}, b.EpisodeIDs...),
-		SourceTitle: Sanitize(b.SourceTitle), Quality: qualityName(b.Quality), Languages: languageNames(b.Languages),
-		Date: sonarrTime(b.Date), Protocol: Sanitize(b.Protocol), Indexer: Sanitize(b.Indexer), Message: Sanitize(b.Message)}
-	if b.Series != nil {
-		it.SeriesTitle = Sanitize(b.Series.Title)
-	}
-	return it
-}
-
 // RemoveBlocklistIn is the remove_blocklist input.
 type RemoveBlocklistIn struct {
 	BlocklistID int  `json:"blocklist_id" jsonschema:"the blocklist_id from list_blocklist"`
@@ -320,10 +213,10 @@ type RemoveBlocklistIn struct {
 
 // RemoveBlocklistOut is the remove_blocklist output.
 type RemoveBlocklistOut struct {
-	Confirmed   bool                  `json:"confirmed"`
-	BlocklistID int                   `json:"blocklist_id"`
-	Item        *BlocklistItemPreview `json:"item,omitempty" jsonschema:"the blocklist item, as list_blocklist shows it"`
-	Effects     []string              `json:"effects,omitempty" jsonschema:"what removing it does, in plain words"`
+	Confirmed   bool           `json:"confirmed"`
+	BlocklistID int            `json:"blocklist_id"`
+	Item        *BlocklistItem `json:"item,omitempty" jsonschema:"the blocklist item, as list_blocklist shows it"`
+	Effects     []string       `json:"effects,omitempty" jsonschema:"what removing it does, in plain words"`
 }
 
 func (w *writes) removeBlocklist(ctx context.Context, req *sdk.CallToolRequest, in RemoveBlocklistIn) (*sdk.CallToolResult, RemoveBlocklistOut, error) {
@@ -351,7 +244,7 @@ func (w *writes) removeBlocklist(ctx context.Context, req *sdk.CallToolRequest, 
 		if err != nil {
 			return fail(err)
 		}
-		it := blocklistItemPreview(b)
+		it := blocklistItem(b)
 		return nil, RemoveBlocklistOut{BlocklistID: b.ID, Item: &it, Effects: []string{
 			"This release is taken off the blocklist, so Sonarr may grab it again.",
 		}}, nil

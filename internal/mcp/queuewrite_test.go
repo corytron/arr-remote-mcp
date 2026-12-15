@@ -24,7 +24,7 @@ func noLeak(t *testing.T, res *sdk.CallToolResult) {
 	}
 }
 
-func lastWrite(t *testing.T, r *rig) fake.Posted {
+func lastPosted(t *testing.T, r *rig) fake.Posted {
 	t.Helper()
 	w := r.fake.Writes()
 	if len(w) == 0 {
@@ -60,7 +60,7 @@ func TestRemoveFromQueueSeasonPack(t *testing.T) {
 	args["confirm"] = true
 	done := structured(t, call(t, cs, "remove_from_queue", args))
 	golden(t, "remove_from_queue_confirm_pack", done)
-	w := lastWrite(t, r)
+	w := lastPosted(t, r)
 	if len(r.fake.Writes()) != 1 || w.Method != "DELETE" || w.Path != "/api/v3/queue/bulk" ||
 		w.Query != "blocklist=false&removeFromClient=true&skipRedownload=false" || string(w.Body) != `{"ids":[506,507]}` {
 		t.Fatalf("request: %+v body %s", w, w.Body)
@@ -87,7 +87,7 @@ func TestRemoveFromQueueFlags(t *testing.T) {
 	}
 	args["confirm"] = true
 	call(t, cs, "remove_from_queue", args)
-	if w := lastWrite(t, r); w.Query != "blocklist=true&removeFromClient=false&skipRedownload=true" || string(w.Body) != `{"ids":[504]}` {
+	if w := lastPosted(t, r); w.Query != "blocklist=true&removeFromClient=false&skipRedownload=true" || string(w.Body) != `{"ids":[504]}` {
 		t.Fatalf("request: %+v body %s", w, w.Body)
 	}
 	// Defaults with blocklist: Sonarr searches again.
@@ -188,7 +188,7 @@ func TestMarkFailedPreviewThenConfirm(t *testing.T) {
 	}
 	res = call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed, "confirm": true})
 	golden(t, "mark_failed_confirm", structured(t, res))
-	w := lastWrite(t, r)
+	w := lastPosted(t, r)
 	if len(r.fake.Writes()) != 1 || w.Method != "POST" || w.Path != "/api/v3/history/failed/101" || w.Query != "" || len(w.Body) != 0 {
 		t.Fatalf("request: %+v", w)
 	}
@@ -240,7 +240,7 @@ func TestRemoveBlocklist(t *testing.T) {
 	}
 	res := call(t, cs, "remove_blocklist", map[string]any{"blocklist_id": fake.BlockB, "confirm": true})
 	golden(t, "remove_blocklist_confirm", structured(t, res))
-	w := lastWrite(t, r)
+	w := lastPosted(t, r)
 	if len(r.fake.Writes()) != 1 || w.Method != "DELETE" || w.Path != "/api/v3/blocklist/15" || w.Query != "" {
 		t.Fatalf("request: %+v", w)
 	}
@@ -288,23 +288,24 @@ func TestQueueWriteToolDescriptions(t *testing.T) {
 func TestLookupScansPagesAndCaps(t *testing.T) {
 	oldSize, oldPages := sonarr.ScanPageSize, sonarr.ScanMaxPages
 	t.Cleanup(func() { sonarr.ScanPageSize, sonarr.ScanMaxPages = oldSize, oldPages })
-	sonarr.ScanPageSize, sonarr.ScanMaxPages = 1, 3
+	sonarr.ScanPageSize, sonarr.ScanMaxPages = 1, 6
 	r, _ := writeRig(t, nil)
 	cs := r.session(t)
-	// Grabbed, newest first: 120, 101. Id 101 is on page 2 (and in id order it is first).
+	// Grabbed, newest first: 120, 101, 9001. Id 101 is on page 2 (and in id order it is first).
 	m := structured(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed}))
 	if m["history_id"].(float64) != fake.HistGrabbed {
 		t.Fatalf("%v", m)
 	}
-	// Blocklist newest first: 15, 11, 20. Id 20 is on page 3.
+	// Blocklist newest first: 15, 7002, 7001, 7003, then the tie in id
+	// order: 11, 20. Id 20 is on page 6.
 	m = structured(t, call(t, cs, "remove_blocklist", map[string]any{"blocklist_id": fake.BlockC}))
 	if m["blocklist_id"].(float64) != fake.BlockC {
 		t.Fatalf("%v", m)
 	}
 	// A non-grabbed event is found by the unfiltered scan: invalid_input, not not_found.
 	wantCode(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistImported}), CodeInvalidInput)
-	// One page only: the third blocklist item is beyond the scan.
-	sonarr.ScanMaxPages = 2
+	// Five pages: the sixth blocklist item is beyond the scan.
+	sonarr.ScanMaxPages = 5
 	res := call(t, cs, "remove_blocklist", map[string]any{"blocklist_id": fake.BlockC})
 	wantCode(t, res, CodeNotFound)
 	if !strings.Contains(text(res), "most recent") {

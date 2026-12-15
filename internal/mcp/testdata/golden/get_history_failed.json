@@ -1,0 +1,30 @@
+{
+  "count": 1,
+  "events": [
+    {
+      "date": "2026-12-10T05:00:00Z",
+      "details": {
+        "download_client": "Grabber",
+        "indexer": "Indexer Two",
+        "message": "Download failed: par2 repair failed",
+        "protocol": "usenet",
+        "release_group": "BAD",
+        "size_bytes": 1073741824
+      },
+      "download_id": "DL_history0002",
+      "episode_id": 115,
+      "episode_number": 5,
+      "event_type": "failed",
+      "history_id": 9003,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E05.1080p.WEB-DL-BAD"
+    }
+  ],
+  "total": 1
+}
