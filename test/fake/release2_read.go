@@ -108,15 +108,6 @@ func (s *Server) airOf(e *episode) time.Time {
 // monitoredOf is the episode's own flag: Sonarr stores monitoring per episode.
 func (s *Server) monitoredOf(e *episode) bool { return !e.Unmon }
 
-func containsInt(xs []int, v int) bool {
-	for _, x := range xs {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
 func fileIDOf(e *episode) int {
 	if !e.HasFile {
 		return 0
