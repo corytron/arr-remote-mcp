@@ -25,11 +25,11 @@ const Key = "fake" + "-sonarr-" + "key-0123456789"
 
 // Download ids of the seeded queue.
 const (
-	DLDownloading = "SABnzbd_nzo_downloading01"
-	DLBlocked     = "SABnzbd_nzo_blocked0002"  // importBlocked: matched by id; one clean candidate
-	DLPending     = "qbit-hash-pending-0003"   // importPending: unknown series; a sample and an unparsed file
-	DLFailed      = "SABnzbd_nzo_failedpend04" // failedPending
-	DLPack        = "SABnzbd_nzo_seasonpack06" // a season pack downloading: one queue record per episode
+	DLDownloading = "DL_downloading01"
+	DLBlocked     = "DL_blocked0002"         // importBlocked: matched by id; one clean candidate
+	DLPending     = "qbit-hash-pending-0003" // importPending: unknown series; a sample and an unparsed file
+	DLFailed      = "DL_failedpend04"        // failedPending
+	DLPack        = "DL_seasonpack06"        // a season pack downloading: one queue record per episode
 )
 
 // Server is a fake Sonarr. Every field is guarded by mu.
@@ -979,7 +979,7 @@ var health = []map[string]any{
 var secretField = []map[string]any{{"name": "apiKey", "value": "********"}, {"name": "host", "value": "downloader.internal.example"}}
 
 var downloadClients = []map[string]any{
-	{"id": 1, "name": "Grabber", "implementation": "Sabnzbd", "implementationName": "SABnzbd", "protocol": "usenet", "enable": true, "priority": 1, "fields": secretField, "tags": []int{}},
+	{"id": 1, "name": "Grabber", "implementation": "Nzbget", "implementationName": "NZBGet", "protocol": "usenet", "enable": true, "priority": 1, "fields": secretField, "tags": []int{}},
 	{"id": 2, "name": "Torrents", "implementation": "QBittorrent", "implementationName": "qBittorrent", "protocol": "torrent", "enable": false, "priority": 1, "fields": secretField, "tags": []int{}},
 }
 

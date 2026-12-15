@@ -27,14 +27,17 @@ if git rev-parse --verify HEAD >/dev/null 2>&1; then
   gitleaks git . --no-banner --redact -c .gitleaks.toml --exit-code 1 || fail=1
 fi
 
-if [ -f local/private-patterns.txt ]; then
-  echo "== owner's private patterns (local/private-patterns.txt)"
+# A worktree under local/ has no copy of the gitignored list: use the main checkout's.
+pp=local/private-patterns.txt
+[ -f "$pp" ] || pp="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")/local/private-patterns.txt"
+if [ -f "$pp" ]; then
+  echo "== owner's private patterns ($pp)"
   files=$(git ls-files --cached --others --exclude-standard)
-  if [ -n "$files" ] && grep -n -F -i -f <(grep -v '^\s*\(#\|$\)' local/private-patterns.txt) $files; then
+  if [ -n "$files" ] && grep -n -F -i -f <(grep -v '^\s*\(#\|$\)' "$pp") $files; then
     echo "private value found in a tracked file (above)"; fail=1
   fi
   for m in $(git log --format=%H 2>/dev/null); do
-    if git log -1 --format=%B "$m" | grep -q -F -i -f <(grep -v '^\s*\(#\|$\)' local/private-patterns.txt); then
+    if git log -1 --format=%B "$m" | grep -q -F -i -f <(grep -v '^\s*\(#\|$\)' "$pp"); then
       echo "private value in commit message $m"; fail=1
     fi
   done
