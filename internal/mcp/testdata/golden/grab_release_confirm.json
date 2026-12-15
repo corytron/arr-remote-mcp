@@ -1,0 +1,28 @@
+{
+  "confirmed": true,
+  "download_client": "Grabber",
+  "effects": [
+    "Sonarr sends this release to the download client"
+  ],
+  "release": {
+    "age_hours": 5.5,
+    "approved": true,
+    "custom_format_score": 10,
+    "episode_numbers": [
+      1
+    ],
+    "full_season": false,
+    "indexer": "Indexer One",
+    "languages": [
+      "English"
+    ],
+    "protocol": "usenet",
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "release_key": "KEY",
+    "season_number": 1,
+    "size_bytes": 2147483648,
+    "title": "The.Quiet.Harbor.S01E01.WEBDL-1080p-GRP"
+  },
+  "title": "The.Quiet.Harbor.S01E01.WEBDL-1080p-GRP"
+}

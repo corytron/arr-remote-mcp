@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+
+- `search_releases` and `grab_release`: pick a release by hand. The search asks every indexer for one episode or season and lists up to 50 releases without their links; the grab previews, then sends the chosen one to the download client, and a release Sonarr rejected needs your explicit agreement (#37)
+
 ## 1.0 beta 2 (2026-12-15)
 
 Manual import works against a real Sonarr: in beta 1 it refused every file as "incomplete".
