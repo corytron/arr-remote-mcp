@@ -1,0 +1,92 @@
+{
+  "count": 3,
+  "downloads": [
+    {
+      "count": 2,
+      "download_id": "qbit-hash-pending-0003",
+      "files": [
+        {
+          "custom_format_score": 0,
+          "episodes": [],
+          "importable": false,
+          "languages": [
+            "English"
+          ],
+          "path": "/downloads/complete/QH.s2e5.mystery.release/mystery.mkv",
+          "quality": "WEBDL-1080p",
+          "rejections": [
+            {
+              "reason": "Unknown Series",
+              "type": "permanent"
+            }
+          ],
+          "relative_path": "mystery.mkv",
+          "release_type": "unknown",
+          "size_bytes": 1572864000
+        },
+        {
+          "custom_format_score": 0,
+          "episodes": [],
+          "importable": false,
+          "languages": [
+            "English"
+          ],
+          "path": "/downloads/complete/QH.s2e5.mystery.release/sample.mkv",
+          "quality": "WEBDL-1080p",
+          "rejections": [
+            {
+              "reason": "Sample",
+              "type": "permanent"
+            },
+            {
+              "reason": "Unknown Series",
+              "type": "permanent"
+            }
+          ],
+          "relative_path": "sample.mkv",
+          "release_type": "unknown",
+          "size_bytes": 31457280
+        }
+      ]
+    },
+    {
+      "download_id": "DL_gone",
+      "error": {
+        "code": "not_found",
+        "message": "Sonarr has no download DL_gone."
+      }
+    },
+    {
+      "count": 1,
+      "download_id": "DL_blocked0002",
+      "files": [
+        {
+          "custom_format_score": 0,
+          "episodes": [
+            {
+              "episode_id": 114,
+              "episode_number": 4,
+              "has_file": false,
+              "season_number": 2,
+              "title": "Episode 4"
+            }
+          ],
+          "importable": true,
+          "languages": [
+            "English"
+          ],
+          "path": "/downloads/complete/The.Quiet.Harbor.S02E04.2160p.WEB-DL/qh.s02e04.mkv",
+          "quality": "WEBDL-2160p",
+          "rejections": [],
+          "relative_path": "qh.s02e04.mkv",
+          "release_group": "EXAMPLE",
+          "release_type": "singleEpisode",
+          "season_number": 2,
+          "series_id": 1,
+          "series_title": "The Quiet Harbor",
+          "size_bytes": 4294967296
+        }
+      ]
+    }
+  ]
+}

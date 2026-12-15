@@ -32,6 +32,7 @@ const (
 type reads struct {
 	c   *sonarr.Client
 	log *slog.Logger
+	now func() time.Time // nil: time.Now; tests fix it (get_overview)
 }
 
 // sonarrErr maps a Sonarr client error to a tool error; the detail goes to
@@ -165,37 +166,112 @@ func summary(s sonarr.Series, profiles map[int]string) SeriesSummary {
 	return out
 }
 
+// Limits of list_series (design §5.2, D19).
+const (
+	DefaultSeriesLimit = 200
+	MaxSeriesLimit     = 500
+)
+
 // ListSeriesIn is the list_series input.
 type ListSeriesIn struct {
-	Query string `json:"query,omitempty" jsonschema:"keep series whose title or an alternate title contains this text, case-insensitive; omit for the whole library"`
+	Query  string `json:"query,omitempty" jsonschema:"keep series whose title or an alternate title contains this text, case-insensitive; omit for the whole library"`
+	Detail bool   `json:"detail,omitempty" jsonschema:"full rows: tvdb_id, series_type, network, quality_profile, path, season and episode counts (default: compact rows)"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"most series to return, 1 to 500 (default 200)"`
+}
+
+// SeriesRow is one series of list_series. The fields below the first group
+// are left out of the compact rows (D19), so the compact answer carries none
+// of them; the counts are pointers so that a zero still shows with detail.
+type SeriesRow struct {
+	ID              int     `json:"id"`
+	Title           string  `json:"title" jsonschema:"untrusted text"`
+	Year            int     `json:"year"`
+	Status          string  `json:"status" jsonschema:"continuing, ended, upcoming or deleted"`
+	Monitored       bool    `json:"monitored"`
+	PercentComplete float64 `json:"percent_complete" jsonschema:"episode_file_count / episode_count, as Sonarr shows it"`
+	SizeBytes       int64   `json:"size_bytes"`
+	NextAiring      string  `json:"next_airing,omitempty"`
+
+	// detail: true only.
+	TvdbID            int    `json:"tvdb_id,omitempty"`
+	SeriesType        string `json:"series_type,omitempty" jsonschema:"standard, daily or anime"`
+	Network           string `json:"network,omitempty" jsonschema:"untrusted text"`
+	QualityProfile    string `json:"quality_profile,omitempty"`
+	Path              string `json:"path,omitempty" jsonschema:"untrusted text"`
+	SeasonCount       *int   `json:"season_count,omitempty"`
+	EpisodeFileCount  *int   `json:"episode_file_count,omitempty" jsonschema:"episodes with a file"`
+	EpisodeCount      *int   `json:"episode_count,omitempty" jsonschema:"monitored episodes that have aired, plus any with a file"`
+	TotalEpisodeCount *int   `json:"total_episode_count,omitempty" jsonschema:"every episode, aired or not, monitored or not"`
+	PreviousAiring    string `json:"previous_airing,omitempty"`
+}
+
+// seriesRow shapes a series summary as a list_series row.
+func seriesRow(x SeriesSummary, detail bool) SeriesRow {
+	row := SeriesRow{ID: x.ID, Title: x.Title, Year: x.Year, Status: x.Status, Monitored: x.Monitored, PercentComplete: x.PercentComplete,
+		SizeBytes: x.SizeBytes, NextAiring: x.NextAiring}
+	if detail {
+		row.TvdbID, row.SeriesType, row.Network, row.QualityProfile, row.Path = x.TvdbID, x.SeriesType, x.Network, x.QualityProfile, x.Path
+		row.SeasonCount, row.EpisodeFileCount, row.EpisodeCount, row.TotalEpisodeCount = &x.SeasonCount, &x.EpisodeFileCount, &x.EpisodeCount, &x.TotalEpisodeCount
+		row.PreviousAiring = x.PreviousAiring
+	}
+	return row
 }
 
 // ListSeriesOut is the list_series output.
 type ListSeriesOut struct {
-	Count  int             `json:"count"`
-	Series []SeriesSummary `json:"series"`
+	Count     int         `json:"count" jsonschema:"series returned"`
+	Total     int         `json:"total" jsonschema:"series that match, before limit"`
+	Truncated bool        `json:"truncated" jsonschema:"true when more match than limit: narrow with query"`
+	Series    []SeriesRow `json:"series"`
 }
 
 func (r *reads) listSeries(ctx context.Context, _ *sdk.CallToolRequest, in ListSeriesIn) (*sdk.CallToolResult, ListSeriesOut, error) {
-	all, err := r.c.AllSeries(ctx)
-	if err != nil {
-		return nil, ListSeriesOut{}, sonarrErr(r.log, "list_series", "", err)
+	limit := in.Limit
+	if limit == 0 {
+		limit = DefaultSeriesLimit
 	}
-	ps, err := r.c.QualityProfiles(ctx)
-	if err != nil {
-		return nil, ListSeriesOut{}, sonarrErr(r.log, "list_series", "", err)
+	if limit < 0 || limit > MaxSeriesLimit {
+		return nil, ListSeriesOut{}, &toolError{CodeInvalidInput, "limit must be 1 to " + strconv.Itoa(MaxSeriesLimit) + "."}
 	}
-	profiles := profileNames(ps)
+	var (
+		all      []sonarr.Series
+		ps       []sonarr.QualityProfile
+		errs     [2]error
+		profiles map[int]string
+	)
+	n := 1
+	if in.Detail {
+		n = 2 // the quality profile names are only in the detailed rows
+	}
+	forEachLimit(n, 0, func(i int) {
+		if i == 0 {
+			all, errs[0] = r.c.AllSeries(ctx)
+		} else {
+			ps, errs[1] = r.c.QualityProfiles(ctx)
+		}
+	})
+	for _, err := range errs {
+		if err != nil {
+			return nil, ListSeriesOut{}, sonarrErr(r.log, "list_series", "", err)
+		}
+	}
+	if in.Detail {
+		profiles = profileNames(ps)
+	}
 	q := strings.ToLower(strings.TrimSpace(in.Query))
 	sort.SliceStable(all, func(i, j int) bool { return sortKey(all[i]) < sortKey(all[j]) })
-	out := ListSeriesOut{Series: []SeriesSummary{}}
+	out := ListSeriesOut{Series: []SeriesRow{}}
 	for _, s := range all {
 		if q != "" && !titleMatches(s, q) {
 			continue
 		}
-		out.Series = append(out.Series, summary(s, profiles))
+		out.Total++
+		if len(out.Series) < limit {
+			out.Series = append(out.Series, seriesRow(summary(s, profiles), in.Detail))
+		}
 	}
 	out.Count = len(out.Series)
+	out.Truncated = out.Total > out.Count
 	return nil, out, nil
 }
 
@@ -253,13 +329,23 @@ func (r *reads) getSeries(ctx context.Context, _ *sdk.CallToolRequest, in Series
 	if in.SeriesID <= 0 {
 		return nil, GetSeriesOut{}, &toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."}
 	}
-	s, err := r.c.SeriesByID(ctx, in.SeriesID)
-	if err != nil {
-		return nil, GetSeriesOut{}, sonarrErr(r.log, "get_series", "series "+strconv.Itoa(in.SeriesID), err)
+	var (
+		s    sonarr.Series
+		ps   []sonarr.QualityProfile
+		errs [2]error
+	)
+	forEachLimit(2, 0, func(i int) { // D19: independent reads at the same time
+		if i == 0 {
+			s, errs[0] = r.c.SeriesByID(ctx, in.SeriesID)
+		} else {
+			ps, errs[1] = r.c.QualityProfiles(ctx)
+		}
+	})
+	if errs[0] != nil {
+		return nil, GetSeriesOut{}, sonarrErr(r.log, "get_series", "series "+strconv.Itoa(in.SeriesID), errs[0])
 	}
-	ps, err := r.c.QualityProfiles(ctx)
-	if err != nil {
-		return nil, GetSeriesOut{}, sonarrErr(r.log, "get_series", "", err)
+	if errs[1] != nil {
+		return nil, GetSeriesOut{}, sonarrErr(r.log, "get_series", "", errs[1])
 	}
 	out := GetSeriesOut{SeriesSummary: summary(s, profileNames(ps)), Overview: overview(s.Overview), RootFolder: Sanitize(s.RootFolderPath),
 		SeasonFolder: s.SeasonFolder, MonitorNewItems: Sanitize(s.MonitorNewItems), Genres: names(s.Genres, func(g string) string { return g }),
@@ -403,6 +489,72 @@ type HealthOut struct {
 	RootFolders     []RootFolderOut `json:"root_folders"`
 	Disks           []DiskOut       `json:"disks"`
 	Counts          HealthCounts    `json:"counts"`
+	Errors          []PartError     `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
+}
+
+// PartError names a part of a combined answer that could not be read (D19):
+// the part, and the code the tool error would have had.
+type PartError struct {
+	Part string `json:"part"`
+	Code string `json:"code"`
+}
+
+// partCode is the tool error code for a failed part of a combined answer.
+func (r *reads) partCode(tool string, err error) string {
+	var te *toolError
+	if errors.As(sonarrErr(r.log, tool, "", err), &te) {
+		return te.Code
+	}
+	return CodeInternal
+}
+
+// partErrors names the failed parts, in the order of parts.
+func (r *reads) partErrors(tool string, parts []string, errs []error) []PartError {
+	var out []PartError
+	for i, err := range errs {
+		if err != nil {
+			out = append(out, PartError{Part: parts[i], Code: r.partCode(tool, err)})
+		}
+	}
+	return out
+}
+
+// systemInfo is GET /system/status as the sonarr part of get_health and
+// get_overview; ok is false (and Error set) when Sonarr could not be read.
+func (r *reads) systemInfo(ctx context.Context, tool string) (SonarrInfo, bool) {
+	st, err := r.c.SystemStatus(ctx)
+	if err != nil {
+		k := sonarr.KindOf(err)
+		if k == "" || k == sonarr.KindNotFound || k == sonarr.KindRejected {
+			k = sonarr.KindBadResponse
+		}
+		r.log.Warn("sonarr call failed", "tool", tool, "err", err)
+		return SonarrInfo{Error: string(k)}, false
+	}
+	return SonarrInfo{Reachable: true, Version: Sanitize(st.Version), Branch: Sanitize(st.Branch), OS: Sanitize(st.OSName),
+		Docker: st.IsDocker, StartTime: sonarrTime(st.StartTime)}, true
+}
+
+// healthIssues keeps the checks that are not "ok", error first, with their counts.
+func healthIssues(hs []sonarr.Health) ([]HealthIssue, HealthCounts) {
+	issues, counts := []HealthIssue{}, HealthCounts{}
+	for _, h := range hs {
+		t := strings.ToLower(h.Type)
+		if _, ok := issueRank[t]; !ok {
+			continue // "ok"
+		}
+		issues = append(issues, HealthIssue{Source: Sanitize(h.Source), Type: t, Message: Sanitize(h.Message), WikiURL: Sanitize(h.WikiURL)})
+		switch t {
+		case "error":
+			counts.Error++
+		case "warning":
+			counts.Warning++
+		default:
+			counts.Notice++
+		}
+	}
+	sort.SliceStable(issues, func(i, j int) bool { return issueRank[issues[i].Type] < issueRank[issues[j].Type] })
+	return issues, counts
 }
 
 // providerSources is the health-check source prefix of each provider kind
@@ -421,50 +573,43 @@ func emptyHealth() HealthOut {
 		Notifications: []ProviderOut{}, RootFolders: []RootFolderOut{}, Disks: []DiskOut{}}
 }
 
+// healthParts are the reads of get_health after the system status, in the
+// order of their errors (D19).
+var healthParts = []string{"issues", "download_clients", "indexers", "import_lists", "notifications", "root_folders", "disks"}
+
+var providerKinds = []string{sonarr.DownloadClients, sonarr.Indexers, sonarr.ImportLists, sonarr.Notifications}
+
 func (r *reads) getHealth(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, HealthOut, error) {
 	out := emptyHealth()
-	st, err := r.c.SystemStatus(ctx)
-	if err != nil {
-		k := sonarr.KindOf(err)
-		if k == "" || k == sonarr.KindNotFound || k == sonarr.KindRejected {
-			k = sonarr.KindBadResponse
-		}
-		r.log.Warn("sonarr call failed", "tool", "get_health", "err", err)
-		out.Sonarr.Error = string(k)
+	info, ok := r.systemInfo(ctx, "get_health")
+	out.Sonarr = info
+	if !ok {
 		return nil, out, nil
 	}
-	out.Sonarr = SonarrInfo{Reachable: true, Version: Sanitize(st.Version), Branch: Sanitize(st.Branch), OS: Sanitize(st.OSName),
-		Docker: st.IsDocker, StartTime: sonarrTime(st.StartTime)}
-	fail := func(err error) (*sdk.CallToolResult, HealthOut, error) {
-		return nil, HealthOut{}, sonarrErr(r.log, "get_health", "", err)
-	}
-	hs, err := r.c.Health(ctx)
-	if err != nil {
-		return fail(err)
-	}
-	for _, h := range hs {
-		t := strings.ToLower(h.Type)
-		if _, ok := issueRank[t]; !ok {
-			continue // "ok"
-		}
-		out.Issues = append(out.Issues, HealthIssue{Source: Sanitize(h.Source), Type: t, Message: Sanitize(h.Message), WikiURL: Sanitize(h.WikiURL)})
-		switch t {
-		case "error":
-			out.Counts.Error++
-		case "warning":
-			out.Counts.Warning++
+	var (
+		hs    []sonarr.Health
+		provs [4][]sonarr.Provider
+		rfs   []sonarr.RootFolder
+		ds    []sonarr.DiskSpace
+		errs  = make([]error, len(healthParts))
+	)
+	forEachLimit(len(healthParts), 0, func(i int) {
+		switch i {
+		case 0:
+			hs, errs[i] = r.c.Health(ctx)
+		case 5:
+			rfs, errs[i] = r.c.RootFolders(ctx)
+		case 6:
+			ds, errs[i] = r.c.DiskSpace(ctx)
 		default:
-			out.Counts.Notice++
+			provs[i-1], errs[i] = r.c.Providers(ctx, providerKinds[i-1])
 		}
-	}
-	sort.SliceStable(out.Issues, func(i, j int) bool { return issueRank[out.Issues[i].Type] < issueRank[out.Issues[j].Type] })
-	for _, kind := range []string{sonarr.DownloadClients, sonarr.Indexers, sonarr.ImportLists, sonarr.Notifications} {
-		ps, err := r.c.Providers(ctx, kind)
-		if err != nil {
-			return fail(err)
-		}
+	})
+	out.Errors = r.partErrors("get_health", healthParts, errs)
+	out.Issues, out.Counts = healthIssues(hs)
+	for k, kind := range providerKinds {
 		list := []ProviderOut{}
-		for _, p := range ps {
+		for _, p := range provs[k] {
 			po := ProviderOut{ID: p.ID, Name: Sanitize(p.Name), Implementation: Sanitize(p.Implementation), Protocol: Sanitize(p.Protocol), Issues: []string{}}
 			switch kind {
 			case sonarr.Indexers:
@@ -492,17 +637,9 @@ func (r *reads) getHealth(ctx context.Context, _ *sdk.CallToolRequest, _ struct{
 			out.Notifications = list
 		}
 	}
-	rfs, err := r.c.RootFolders(ctx)
-	if err != nil {
-		return fail(err)
-	}
 	for _, f := range rfs {
 		out.RootFolders = append(out.RootFolders, RootFolderOut{Path: Sanitize(f.Path), Accessible: f.Accessible, FreeBytes: f.FreeSpace,
 			TotalBytes: f.TotalSpace, UnmappedFolderCount: len(f.UnmappedFolders)})
-	}
-	ds, err := r.c.DiskSpace(ctx)
-	if err != nil {
-		return fail(err)
 	}
 	for _, d := range ds {
 		do := DiskOut{Path: Sanitize(d.Path), Label: Sanitize(d.Label), FreeBytes: d.FreeSpace, TotalBytes: d.TotalSpace}
@@ -599,19 +736,21 @@ type QueueOut struct {
 	EpisodeNumbers []int    `json:"episode_numbers"`
 	Status         string   `json:"status" jsonschema:"the download client's status, e.g. downloading, completed, delay, failed"`
 	State          string   `json:"state,omitempty" jsonschema:"Sonarr's import state: downloading, importBlocked, importPending, importing, imported, failedPending, failed or ignored"`
-	TrackedStatus  string   `json:"tracked_status,omitempty" jsonschema:"ok, warning or error"`
-	Stuck          bool     `json:"stuck" jsonschema:"Sonarr will not import it without help"`
-	Messages       []string `json:"messages" jsonschema:"\"<title>: <message>\" lines; untrusted text"`
+	TrackedStatus  string   `json:"tracked_status,omitempty" jsonschema:"warning or error; left out when ok"`
+	Stuck          bool     `json:"stuck,omitempty" jsonschema:"Sonarr will not import it without help; left out when false"`
+	Messages       []string `json:"messages" jsonschema:"\"<title>: <message>\" lines, the prefix dropped when it is this item's title; untrusted text"`
 	Quality        string   `json:"quality"`
 	Languages      []string `json:"languages"`
 	SizeBytes      int64    `json:"size_bytes"`
-	LeftBytes      int64    `json:"left_bytes"`
-	ETA            string   `json:"eta,omitempty"`
+	LeftBytes      int64    `json:"left_bytes,omitempty" jsonschema:"left out when nothing is left to download"`
+	ETA            string   `json:"eta,omitempty" jsonschema:"left out when nothing is left to download"`
 	DownloadClient string   `json:"download_client,omitempty" jsonschema:"untrusted text"`
 	Indexer        string   `json:"indexer,omitempty" jsonschema:"untrusted text"`
 	Protocol       string   `json:"protocol"`
 	OutputPath     string   `json:"output_path,omitempty" jsonschema:"untrusted text"`
 	Error          string   `json:"error,omitempty" jsonschema:"untrusted text"`
+
+	reason string // the first status message without its title prefix: what list_stuck_imports groups by
 }
 
 // QueueIn is the list_queue input.
@@ -676,12 +815,22 @@ func queueItems(page sonarr.QueuePage) []QueueOut {
 		}
 		for _, m := range q.StatusMessages {
 			for _, line := range m.Messages {
-				if t := Sanitize(m.Title); t != "" {
+				if o.reason == "" {
+					o.reason = RedactURLs(Sanitize(line))
+				}
+				// D19: the prefix is the release's own name when it is this item's title.
+				if t := Sanitize(m.Title); t != "" && t != o.Title {
 					o.Messages = append(o.Messages, RedactURLs(Sanitize(t+": "+line)))
 				} else {
 					o.Messages = append(o.Messages, RedactURLs(Sanitize(line)))
 				}
 			}
+		}
+		if o.TrackedStatus == "ok" {
+			o.TrackedStatus = ""
+		}
+		if o.LeftBytes <= 0 {
+			o.LeftBytes, o.ETA = 0, ""
 		}
 		out = append(out, o)
 	}
@@ -697,15 +846,23 @@ func containsInt(xs []int, x int) bool {
 	return false
 }
 
-func (r *reads) queue(ctx context.Context, tool string, stuckOnly bool) (QueueListOut, error) {
+// allQueue is the queue merged to one item per download, newest first.
+func (r *reads) allQueue(ctx context.Context, tool string) ([]QueueOut, error) {
 	page, err := r.c.Queue(ctx)
 	if err != nil {
-		return QueueListOut{}, sonarrErr(r.log, tool, "", err)
+		return nil, sonarrErr(r.log, tool, "", err)
 	}
-	all := queueItems(page)
+	return queueItems(page), nil
+}
+
+func (r *reads) listQueue(ctx context.Context, _ *sdk.CallToolRequest, in QueueIn) (*sdk.CallToolResult, QueueListOut, error) {
+	all, err := r.allQueue(ctx, "list_queue")
+	if err != nil {
+		return nil, QueueListOut{}, err
+	}
 	out := QueueListOut{Total: len(all), Items: []QueueOut{}}
 	for _, q := range all {
-		if stuckOnly && !q.Stuck {
+		if in.StuckOnly && !q.Stuck {
 			continue
 		}
 		if len(out.Items) == MaxQueueItems {
@@ -714,17 +871,117 @@ func (r *reads) queue(ctx context.Context, tool string, stuckOnly bool) (QueueLi
 		out.Items = append(out.Items, q)
 	}
 	out.Count = len(out.Items)
-	return out, nil
+	return nil, out, nil
 }
 
-func (r *reads) listQueue(ctx context.Context, _ *sdk.CallToolRequest, in QueueIn) (*sdk.CallToolResult, QueueListOut, error) {
-	out, err := r.queue(ctx, "list_queue", in.StuckOnly)
-	return nil, out, err
+// Limits of the stuck-import groups (design §5.2, D19).
+const (
+	MaxGroupDownloadIDs = 50
+	MaxOverviewGroups   = 10
+)
+
+// StuckGroup is the stuck downloads that share a series and a reason.
+type StuckGroup struct {
+	SeriesID      int      `json:"series_id,omitempty"`
+	SeriesTitle   string   `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	Reason        string   `json:"reason" jsonschema:"the first status message without its title prefix, or the import state; untrusted text"`
+	Count         int      `json:"count" jsonschema:"downloads in the group"`
+	SeasonNumbers []int    `json:"season_numbers"`
+	DownloadIDs   []string `json:"download_ids" jsonschema:"at most 50: pass them to get_import_candidates"`
+	ExampleTitle  string   `json:"example_title" jsonschema:"a release name from the group; untrusted text"`
+	Truncated     bool     `json:"truncated,omitempty" jsonschema:"the group has more downloads than download_ids lists"`
 }
 
-func (r *reads) listStuckImports(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, QueueListOut, error) {
-	out, err := r.queue(ctx, "list_stuck_imports", true)
-	return nil, out, err
+// stuckGroups groups the stuck items by series and reason, the largest
+// group first (ties by series title, then reason). items is the queue in
+// its own order; items that are not stuck are skipped. total is how many
+// stuck downloads there are.
+func stuckGroups(items []QueueOut) (groups []StuckGroup, total int) {
+	type key struct {
+		series int
+		reason string
+	}
+	at := map[key]int{}
+	groups = []StuckGroup{}
+	for _, it := range items {
+		if !it.Stuck {
+			continue
+		}
+		total++
+		reason := it.reason
+		if reason == "" {
+			reason = it.State
+		}
+		k := key{it.SeriesID, reason}
+		i, ok := at[k]
+		if !ok {
+			i = len(groups)
+			at[k] = i
+			groups = append(groups, StuckGroup{SeriesID: it.SeriesID, SeriesTitle: it.SeriesTitle, Reason: reason,
+				SeasonNumbers: []int{}, DownloadIDs: []string{}, ExampleTitle: it.Title})
+		}
+		g := &groups[i]
+		g.Count++
+		if it.SeasonNumber != nil && !containsInt(g.SeasonNumbers, *it.SeasonNumber) {
+			g.SeasonNumbers = append(g.SeasonNumbers, *it.SeasonNumber)
+		}
+		if it.DownloadID != "" {
+			if len(g.DownloadIDs) < MaxGroupDownloadIDs {
+				g.DownloadIDs = append(g.DownloadIDs, it.DownloadID)
+			} else {
+				g.Truncated = true
+			}
+		}
+	}
+	for i := range groups {
+		sort.Ints(groups[i].SeasonNumbers)
+	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		a, b := groups[i], groups[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if a.SeriesTitle != b.SeriesTitle {
+			return a.SeriesTitle < b.SeriesTitle
+		}
+		if a.Reason != b.Reason {
+			return a.Reason < b.Reason
+		}
+		return a.SeriesID < b.SeriesID
+	})
+	return groups, total
+}
+
+// StuckIn is the list_stuck_imports input.
+type StuckIn struct {
+	Detail bool `json:"detail,omitempty" jsonschema:"also return every stuck download as in list_queue (default: groups only)"`
+}
+
+// StuckOut is the list_stuck_imports output.
+type StuckOut struct {
+	Total  int          `json:"total" jsonschema:"stuck downloads"`
+	Count  int          `json:"count" jsonschema:"groups"`
+	Groups []StuckGroup `json:"groups"`
+	Items  []QueueOut   `json:"items,omitempty" jsonschema:"every stuck download, at most 200, only with detail"`
+}
+
+func (r *reads) listStuckImports(ctx context.Context, _ *sdk.CallToolRequest, in StuckIn) (*sdk.CallToolResult, StuckOut, error) {
+	all, err := r.allQueue(ctx, "list_stuck_imports")
+	if err != nil {
+		return nil, StuckOut{}, err
+	}
+	out := StuckOut{}
+	out.Groups, out.Total = stuckGroups(all)
+	out.Count = len(out.Groups)
+	if in.Detail {
+		out.Items = []QueueOut{}
+		for _, q := range all {
+			if q.Stuck && len(out.Items) < MaxQueueItems {
+				out.Items = append(out.Items, q)
+			}
+		}
+	}
+	return nil, out, nil
 }
 
 // ---- get_import_candidates ----
@@ -733,7 +990,12 @@ func (r *reads) listStuckImports(ctx context.Context, _ *sdk.CallToolRequest, _ 
 type CandidatesIn struct {
 	DownloadID string `json:"download_id,omitempty" jsonschema:"a download_id from list_queue or list_stuck_imports"`
 	Folder     string `json:"folder,omitempty" jsonschema:"an absolute folder path as Sonarr sees it, instead of a download_id"`
+
+	DownloadIDs []string `json:"download_ids,omitempty" jsonschema:"1 to 20 distinct download_ids (a group's download_ids from list_stuck_imports), instead of download_id or folder"`
 }
+
+// MaxBatchDownloads is the most downloads one batch call takes (D19).
+const MaxBatchDownloads = 20
 
 // CandidateEpisode is one episode a file was matched to.
 type CandidateEpisode struct {
@@ -768,12 +1030,72 @@ type CandidateOut struct {
 	Importable        bool               `json:"importable" jsonschema:"no permanent rejection, and series and episodes are known"`
 }
 
-// CandidatesOut is the get_import_candidates output.
+// CandidateError is why one download of a batch could not be read.
+type CandidateError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// DownloadCandidates is one download of a batch answer: its files, or why
+// they could not be read.
+type DownloadCandidates struct {
+	DownloadID string          `json:"download_id"`
+	Count      *int            `json:"count,omitempty"`
+	Files      *[]CandidateOut `json:"files,omitempty"`
+	Error      *CandidateError `json:"error,omitempty"`
+}
+
+// CandidatesOut is the get_import_candidates output: one download or folder,
+// or with download_ids, Downloads in the order asked.
 type CandidatesOut struct {
-	DownloadID string         `json:"download_id,omitempty"`
-	Folder     string         `json:"folder,omitempty"`
-	Count      int            `json:"count"`
-	Files      []CandidateOut `json:"files"`
+	DownloadID string               `json:"download_id,omitempty"`
+	Folder     string               `json:"folder,omitempty"`
+	Count      int                  `json:"count" jsonschema:"files, or with download_ids the number of downloads"`
+	Files      *[]CandidateOut      `json:"files,omitempty"`
+	Downloads  []DownloadCandidates `json:"downloads,omitempty" jsonschema:"only with download_ids"`
+}
+
+// checkDownloadIDs validates a batch of download ids: 1 to MaxBatchDownloads
+// distinct ids, each within the download_id limit. what names the input in
+// the message.
+func checkDownloadIDs(ids []string, what string) ([]string, error) {
+	if len(ids) == 0 || len(ids) > MaxBatchDownloads {
+		return nil, &toolError{CodeInvalidInput, what + " is 1 to " + strconv.Itoa(MaxBatchDownloads) + " download ids."}
+	}
+	out := make([]string, len(ids))
+	seen := map[string]bool{}
+	for i, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return nil, &toolError{CodeInvalidInput, what + " must not hold an empty download id."}
+		}
+		if err := checkDownloadID(id); err != nil {
+			return nil, err
+		}
+		if seen[id] {
+			return nil, &toolError{CodeInvalidInput, what + " must be distinct download ids."}
+		}
+		seen[id] = true
+		out[i] = id
+	}
+	return out, nil
+}
+
+// readCandidates is one download's or folder's files.
+func (r *reads) readCandidates(ctx context.Context, downloadID, folder string) ([]CandidateOut, error) {
+	cs, err := r.c.ImportCandidates(ctx, downloadID, folder)
+	if err != nil {
+		what := "download " + Sanitize(downloadID)
+		if folder != "" {
+			what = "folder " + Sanitize(folder)
+		}
+		return nil, sonarrErr(r.log, "get_import_candidates", what, err)
+	}
+	files := []CandidateOut{}
+	for _, c := range cs {
+		files = append(files, candidate(c))
+	}
+	return files, nil
 }
 
 func (r *reads) getImportCandidates(ctx context.Context, _ *sdk.CallToolRequest, in CandidatesIn) (*sdk.CallToolResult, CandidatesOut, error) {
@@ -781,26 +1103,53 @@ func (r *reads) getImportCandidates(ctx context.Context, _ *sdk.CallToolRequest,
 	if err := checkDownloadID(in.DownloadID); err != nil {
 		return nil, CandidatesOut{}, err
 	}
-	if (in.DownloadID == "") == (in.Folder == "") {
-		return nil, CandidatesOut{}, &toolError{CodeInvalidInput, "Give exactly one of download_id or folder."}
+	given := 0
+	for _, set := range []bool{in.DownloadID != "", in.Folder != "", in.DownloadIDs != nil} {
+		if set {
+			given++
+		}
+	}
+	if given != 1 {
+		return nil, CandidatesOut{}, &toolError{CodeInvalidInput, "Give exactly one of download_id, folder or download_ids."}
+	}
+	if in.DownloadIDs != nil {
+		return r.batchCandidates(ctx, in.DownloadIDs)
 	}
 	if in.Folder != "" && !strings.HasPrefix(in.Folder, "/") && !isWindowsPath(in.Folder) {
 		return nil, CandidatesOut{}, &toolError{CodeInvalidInput, "folder must be an absolute path as Sonarr sees it."}
 	}
-	cs, err := r.c.ImportCandidates(ctx, in.DownloadID, in.Folder)
+	files, err := r.readCandidates(ctx, in.DownloadID, in.Folder)
 	if err != nil {
-		what := "download " + Sanitize(in.DownloadID)
-		if in.Folder != "" {
-			what = "folder " + Sanitize(in.Folder)
+		return nil, CandidatesOut{}, err
+	}
+	return nil, CandidatesOut{DownloadID: Sanitize(in.DownloadID), Folder: Sanitize(in.Folder), Files: &files, Count: len(files)}, nil
+}
+
+// batchCandidates reads several downloads, FanOutLimit at a time (D19). A
+// download that cannot be read is an entry with its error; the call
+// succeeds.
+func (r *reads) batchCandidates(ctx context.Context, ids []string) (*sdk.CallToolResult, CandidatesOut, error) {
+	ids, err := checkDownloadIDs(ids, "download_ids")
+	if err != nil {
+		return nil, CandidatesOut{}, err
+	}
+	downloads := make([]DownloadCandidates, len(ids))
+	forEachLimit(len(ids), FanOutLimit, func(i int) {
+		d := DownloadCandidates{DownloadID: Sanitize(ids[i])}
+		files, err := r.readCandidates(ctx, ids[i], "")
+		if err != nil {
+			var te *toolError
+			if !errors.As(err, &te) {
+				te = &toolError{CodeInternal, "Internal error."}
+			}
+			d.Error = &CandidateError{Code: te.Code, Message: te.Message}
+		} else {
+			n := len(files)
+			d.Count, d.Files = &n, &files
 		}
-		return nil, CandidatesOut{}, sonarrErr(r.log, "get_import_candidates", what, err)
-	}
-	out := CandidatesOut{DownloadID: Sanitize(in.DownloadID), Folder: Sanitize(in.Folder), Files: []CandidateOut{}}
-	for _, c := range cs {
-		out.Files = append(out.Files, candidate(c))
-	}
-	out.Count = len(out.Files)
-	return nil, out, nil
+		downloads[i] = d
+	})
+	return nil, CandidatesOut{Count: len(downloads), Downloads: downloads}, nil
 }
 
 func isWindowsPath(p string) bool {
@@ -895,6 +1244,17 @@ func durationSeconds(s string) *float64 {
 	return &v
 }
 
+// activeCommands are the queued and started commands.
+func activeCommands(cs []sonarr.Command) []CommandOut {
+	out := []CommandOut{}
+	for _, c := range cs {
+		if c.Status == "queued" || c.Status == "started" {
+			out = append(out, commandOut(c))
+		}
+	}
+	return out
+}
+
 func (r *reads) getCommand(ctx context.Context, _ *sdk.CallToolRequest, in CommandIn) (*sdk.CallToolResult, CommandsOut, error) {
 	out := CommandsOut{Commands: []CommandOut{}}
 	if in.CommandID < 0 {
@@ -911,11 +1271,7 @@ func (r *reads) getCommand(ctx context.Context, _ *sdk.CallToolRequest, in Comma
 		if err != nil {
 			return nil, CommandsOut{}, sonarrErr(r.log, "get_command", "", err)
 		}
-		for _, c := range cs {
-			if c.Status == "queued" || c.Status == "started" {
-				out.Commands = append(out.Commands, commandOut(c))
-			}
-		}
+		out.Commands = activeCommands(cs)
 	}
 	out.Count = len(out.Commands)
 	return nil, out, nil
@@ -928,10 +1284,12 @@ func (r *reads) register(s *sdk.Server) {
 	ro := func(title string) *sdk.ToolAnnotations {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &f}
 	}
+	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: "Sonarr overview",
+		Description: overviewDescription, Annotations: ro("Sonarr overview")}, r.getOverview)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_series", Title: "List series",
-		Description: "The Sonarr TV library, sorted by title: each series with its id, status, quality profile, path, episode and file counts, " +
-			"percent complete, size on disk and next and previous airing. No seasons: use get_series for one series' seasons. " +
-			"query keeps titles (or alternate titles) containing the text. Every tool that acts on a series takes its numeric series_id from here. " + untrustedNote,
+		Description: "The Sonarr TV library, sorted by title: id, title, year, status, monitored, percent complete, size and next airing. " +
+			"detail adds tvdb id, type, network, quality profile, path and episode counts. limit is 1 to 500 (default 200); when truncated, " +
+			"narrow with query (matches titles and alternate titles). Every tool that acts on a series takes its series_id from here. " + untrustedNote,
 		Annotations: ro("List series")}, r.listSeries)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_series", Title: "Get one series",
 		Description: "One series in full: the list_series fields plus overview, root folder, genres, release groups and every season " +
@@ -954,21 +1312,21 @@ func (r *reads) register(s *sdk.Server) {
 		Annotations: ro("Get quality profiles")}, r.getQualityProfiles)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_queue", Title: "List the download queue",
 		Description: "Sonarr's download queue, newest first, at most 200: one item per download (a season pack lists its episode numbers), " +
-			"with its download_id, series, status, Sonarr's import state, size and bytes left, ETA, client, indexer and the status messages. " +
-			"stuck is true when Sonarr will not import it by itself (import blocked or pending with a warning, or a failed download waiting " +
-			"for action); stuck_only keeps those. " + untrustedNote,
+			"with its download_id, series, status, import state, size, bytes left and ETA (both left out when nothing is left), client, " +
+			"indexer and status messages. stuck is true (left out otherwise) when Sonarr will not import it by itself; stuck_only keeps those. " + untrustedNote,
 		Annotations: ro("List the download queue")}, r.listQueue)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_stuck_imports", Title: "List stuck imports",
-		Description: "Downloads Sonarr will not import by itself, with the reason in messages (for example \"matched to series by ID\", " +
-			"\"Unknown Series\", \"Sample\", \"Not an upgrade\"). The same items as list_queue with stuck_only. To fix one: " +
-			"get_import_candidates with its download_id shows each file, what Sonarr matched and why it rejects it; then manual_import " +
-			"with corrections imports it (preview first). " + untrustedNote,
+		Description: "Downloads Sonarr will not import by itself, grouped by series and reason (for example \"Unknown Series\", \"Sample\", " +
+			"\"Not an upgrade\"): count, season numbers, download_ids (at most 50) and an example title. To fix a group: " +
+			"get_import_candidates with its download_ids shows each file, what Sonarr matched and why it rejects it; then manual_import " +
+			"with downloads (preview first). detail adds every stuck download as in list_queue. " + untrustedNote,
 		Annotations: ro("List stuck imports")}, r.listStuckImports)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_import_candidates", Title: "Get import candidates",
-		Description: "What Sonarr would import from one download (download_id from list_stuck_imports) or one folder: each video file with " +
-			"the series, season and episodes Sonarr matched (has_file means importing replaces an existing file), quality, languages, " +
-			"release group, and the rejections that stop the import. importable is true when nothing permanent blocks it. Files already " +
-			"imported are left out. Sonarr scans the folder, so this can take several seconds. " + untrustedNote,
+		Description: "What Sonarr would import from a download (download_id) or a folder: each video file with the series, season and " +
+			"episodes Sonarr matched (has_file means importing replaces a file), quality, languages, release group and the rejections " +
+			"that stop it; importable is true when nothing permanent blocks it. download_ids (1 to 20, from a list_stuck_imports group) " +
+			"reads several downloads in one call, each with its own error if it failed. Files already imported are left out. " +
+			"Sonarr scans the folder, so this can take several seconds. " + untrustedNote,
 		Annotations: ro("Get import candidates")}, r.getImportCandidates)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_command", Title: "Get a Sonarr command",
 		Description: "One Sonarr command by command_id (as run_command or manual_import return it while it is still running): its status, " +

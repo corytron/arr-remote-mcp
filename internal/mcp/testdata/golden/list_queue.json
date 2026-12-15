@@ -16,7 +16,6 @@
       "series_title": "Kitchen Patrol",
       "size_bytes": 524288000,
       "status": "delay",
-      "stuck": false,
       "title": "Kitchen.Patrol.2026.12.13.720p"
     },
     {
@@ -40,9 +39,7 @@
       "size_bytes": 2147483648,
       "state": "downloading",
       "status": "downloading",
-      "stuck": false,
-      "title": "Lanterns.of.Vell.S01E06.1080p.WEB-DL",
-      "tracked_status": "ok"
+      "title": "Lanterns.of.Vell.S01E06.1080p.WEB-DL"
     },
     {
       "download_client": "Grabber",
@@ -50,14 +47,12 @@
       "episode_numbers": [
         4
       ],
-      "eta": "2026-12-14T11:00:00Z",
       "indexer": "Indexer Two",
       "languages": [
         "English"
       ],
-      "left_bytes": 0,
       "messages": [
-        "The.Quiet.Harbor.S02E04.2160p.WEB-DL: Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details."
+        "Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details."
       ],
       "output_path": "/downloads/complete/The.Quiet.Harbor.S02E04.2160p.WEB-DL",
       "protocol": "usenet",
@@ -76,13 +71,11 @@
       "download_client": "Torrents",
       "download_id": "qbit-hash-pending-0003",
       "episode_numbers": [],
-      "eta": "2026-12-14T11:00:00Z",
       "languages": [
         "English"
       ],
-      "left_bytes": 0,
       "messages": [
-        "QH.s2e5.mystery.release: Unknown Series",
+        "Unknown Series",
         "sample.mkv: Sample"
       ],
       "output_path": "/downloads/complete/QH.s2e5.mystery.release",
@@ -100,14 +93,12 @@
       "download_id": "DL_failedpend04",
       "episode_numbers": [],
       "error": "Repair failed",
-      "eta": "2026-12-14T11:00:00Z",
       "indexer": "Indexer One",
       "languages": [
         "English"
       ],
-      "left_bytes": 0,
       "messages": [
-        "Lanterns.of.Vell.S01E02.720p: Download failed: par2 repair failed"
+        "Download failed: par2 repair failed"
       ],
       "protocol": "usenet",
       "quality": "WEBDL-1080p",
@@ -143,9 +134,7 @@
       "size_bytes": 3221225472,
       "state": "downloading",
       "status": "downloading",
-      "stuck": false,
-      "title": "Lanterns.of.Vell.S01.1080p.BluRay",
-      "tracked_status": "ok"
+      "title": "Lanterns.of.Vell.S01.1080p.BluRay"
     }
   ],
   "total": 6
