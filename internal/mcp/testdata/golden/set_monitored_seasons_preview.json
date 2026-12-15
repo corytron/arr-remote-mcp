@@ -1,0 +1,10 @@
+{
+  "changes": [
+    "season 0: unmonitored → monitored"
+  ],
+  "confirmed": false,
+  "not_applied": [],
+  "series_id": 1,
+  "target": "seasons",
+  "title": "The Quiet Harbor"
+}

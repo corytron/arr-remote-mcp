@@ -1,0 +1,11 @@
+{
+  "changes": [
+    "series: unmonitored → monitored",
+    "new seasons: all → none"
+  ],
+  "confirmed": false,
+  "not_applied": [],
+  "series_id": 3,
+  "target": "series",
+  "title": "Kitchen Patrol"
+}

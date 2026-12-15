@@ -11,6 +11,7 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ### Added
 
+- `set_monitored` and `rename_files`: turn monitoring on or off for a series, some seasons or some episodes, and rename a series' (or a season's) episode files, each with a preview first and a confirm to apply (#35)
 - `search_releases` and `grab_release`: pick a release by hand. The search asks every indexer for one episode or season and lists up to 50 releases without their links; the grab previews, then sends the chosen one to the download client, and a release Sonarr rejected needs your explicit agreement (#37)
 
 ## 1.0 beta 2 (2026-12-15)
