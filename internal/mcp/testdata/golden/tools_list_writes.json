@@ -3072,6 +3072,10 @@
             "array"
           ]
         },
+        "parsed": {
+          "description": "false when Sonarr could not read season or episode numbers from the name; the other fields are then empty",
+          "type": "boolean"
+        },
         "quality": {
           "type": "string"
         },
@@ -3103,6 +3107,7 @@
       },
       "required": [
         "title",
+        "parsed",
         "episode_numbers",
         "absolute_episode_numbers",
         "full_season",

@@ -18,6 +18,7 @@ import (
 const (
 	MaxCalendarEpisodes = 200
 	MaxCalendarDays     = 31
+	MaxPage             = 10000 // page*limit must fit Sonarr's int32 offset
 	DefaultPageLimit    = 25
 	MaxPageLimit        = 50
 	MaxParseTitle       = 500
@@ -30,6 +31,9 @@ func pageArgs(page, limit int) (int, int, error) {
 	}
 	if page == 0 {
 		page = 1
+	}
+	if page > MaxPage {
+		return 0, 0, &toolError{CodeInvalidInput, "page is at most " + strconv.Itoa(MaxPage) + "."}
 	}
 	if limit < 0 || limit > MaxPageLimit {
 		return 0, 0, &toolError{CodeInvalidInput, "limit must be 1 to " + strconv.Itoa(MaxPageLimit) + "."}
@@ -270,6 +274,18 @@ func ourEventType(sonarrType string) string {
 	return Sanitize(sonarrType)
 }
 
+// protocolName turns history's numeric protocol ("1", "2") into its name;
+// anything else passes through sanitized.
+func protocolName(p string) string {
+	switch p {
+	case "1":
+		return "usenet"
+	case "2":
+		return "torrent"
+	}
+	return Sanitize(p)
+}
+
 // dataString reads one named key of a history data map as text.
 func dataString(d map[string]any, key string) string {
 	switch v := d[key].(type) {
@@ -285,7 +301,7 @@ func dataString(d map[string]any, key string) string {
 // nothing else (D17): downloadUrl, nzbInfoUrl and guid can carry indexer
 // API keys.
 func historyDetails(eventType string, d map[string]any) HistoryDetails {
-	out := HistoryDetails{Indexer: dataString(d, "indexer"), ReleaseGroup: dataString(d, "releaseGroup"), Protocol: dataString(d, "protocol"),
+	out := HistoryDetails{Indexer: dataString(d, "indexer"), ReleaseGroup: dataString(d, "releaseGroup"), Protocol: protocolName(dataString(d, "protocol")),
 		DownloadClient: dataString(d, "downloadClientName")}
 	if out.DownloadClient == "" {
 		out.DownloadClient = dataString(d, "downloadClient")
@@ -504,7 +520,7 @@ func (r *reads) listBlocklist(ctx context.Context, _ *sdk.CallToolRequest, in Bl
 		}
 		out.Items = append(out.Items, BlocklistItem{BlocklistID: x.ID, SeriesID: x.SeriesID, SeriesTitle: seriesTitleOf(x.Series), EpisodeIDs: ids,
 			SourceTitle: Sanitize(x.SourceTitle), Quality: qualityName(x.Quality), Languages: languageNames(x.Languages), Date: sonarrTime(x.Date),
-			Protocol: Sanitize(x.Protocol), Indexer: Sanitize(x.Indexer), Message: Sanitize(x.Message)})
+			Protocol: protocolName(x.Protocol), Indexer: Sanitize(x.Indexer), Message: Sanitize(x.Message)})
 	}
 	out.Count = len(out.Items)
 	return nil, out, nil
@@ -529,6 +545,7 @@ type ParsedEpisode struct {
 // ParseOut is the parse_release output.
 type ParseOut struct {
 	Title                  string          `json:"title" jsonschema:"the release name as given; untrusted text"`
+	Parsed                 bool            `json:"parsed" jsonschema:"false when Sonarr could not read season or episode numbers from the name; the other fields are then empty"`
 	SeriesID               int             `json:"series_id,omitempty" jsonschema:"the library series it matched, if any"`
 	SeriesTitle            string          `json:"series_title,omitempty" jsonschema:"untrusted text"`
 	SeasonNumber           *int            `json:"season_number,omitempty"`
@@ -560,7 +577,13 @@ func (r *reads) parseRelease(ctx context.Context, _ *sdk.CallToolRequest, in Par
 	if p.Series != nil {
 		out.SeriesID, out.SeriesTitle = p.Series.ID, Sanitize(p.Series.Title)
 	}
-	if i := p.ParsedEpisodeInfo; i != nil {
+	// Sonarr answers an unparseable name with seasonNumber -1, fullSeason true
+	// and "Unknown" quality and language: report that as nothing parsed.
+	if i := p.ParsedEpisodeInfo; i != nil && i.SeasonNumber < 0 && len(i.EpisodeNumbers) == 0 && len(i.AbsoluteEpisodeNumbers) == 0 && i.AirDate == "" {
+		out.Languages = []string{}
+		out.Parsed = false
+	} else if i != nil {
+		out.Parsed = true
 		if i.SeasonNumber > 0 || i.Special || len(i.EpisodeNumbers) > 0 {
 			sn := i.SeasonNumber
 			out.SeasonNumber = &sn

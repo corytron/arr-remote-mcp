@@ -56,7 +56,7 @@ func (s *Server) registerRelease2Read(mux *http.ServeMux) {
 				"indexer": "Indexer One", "nzbInfoUrl": "https://indexer.example.net/details/" + Marker + "-info",
 				"releaseGroup": "EXAMPLE", "age": "0", "ageHours": "2.5", "ageMinutes": "150", "publishedDate": "2026-12-07T00:30:00Z",
 				"downloadClient": "ClientImpl", "downloadClientName": "Grabber", "size": "4294967296", "downloadUrl": "https://indexer.example.net/getnzb/" + Marker + "-download",
-				"guid": "https://indexer.example.net/details/" + Marker + "-guid", "tvdbId": "900001", "tvRageId": "0", "protocol": "usenet",
+				"guid": "https://indexer.example.net/details/" + Marker + "-guid", "tvdbId": "900001", "tvRageId": "0", "protocol": "1",
 				"customFormatScore": "10", "indexerFlags": "0", "releaseType": "singleEpisode", "releaseSource": "Rss", "seriesMatchType": "Id"}},
 		{ID: 9002, SeriesID: 1, EpisodeID: s.episodeOf(1, 2, 4), Type: "downloadFolderImported", Date: "2026-12-07T04:00:00Z", DownloadID: HistDL,
 			Source: "The.Quiet.Harbor.S02E04.2160p.WEB-DL-EXAMPLE", QualityID: 18, Data: map[string]string{
@@ -67,7 +67,7 @@ func (s *Server) registerRelease2Read(mux *http.ServeMux) {
 		{ID: 9003, SeriesID: 1, EpisodeID: s.episodeOf(1, 2, 5), Type: "downloadFailed", Date: "2026-12-10T05:00:00Z", DownloadID: "DL_history0002",
 			Source: "The.Quiet.Harbor.S02E05.1080p.WEB-DL-<b>BAD</b>", QualityID: 3, Data: map[string]string{
 				"indexer": "Indexer Two", "message": "Download failed: par2 repair failed", "downloadClient": "ClientImpl",
-				"downloadClientName": "Grabber", "releaseGroup": "BAD", "size": "1073741824", "protocol": "usenet",
+				"downloadClientName": "Grabber", "releaseGroup": "BAD", "size": "1073741824", "protocol": "1",
 				"nzbInfoUrl": "https://indexer.example.net/details/" + Marker + "-info2", "guid": "https://indexer.example.net/details/" + Marker + "-guid2",
 				"downloadUrl": "https://indexer.example.net/getnzb/" + Marker + "-download2"}},
 		{ID: 9004, SeriesID: 1, EpisodeID: s.episodeOf(1, 1, 1), Type: "episodeFileDeleted", Date: "2026-12-11T06:00:00Z",
@@ -330,7 +330,13 @@ func (s *Server) parse(w http.ResponseWriter, r *http.Request) {
 	title := r.URL.Query().Get("title")
 	m := parseRE.FindStringSubmatch(title)
 	if m == nil {
-		s.writeJSON(w, map[string]any{"title": title, "episodes": []any{}, "languages": []any{}, "customFormats": []any{}, "customFormatScore": 0})
+		unk := []map[string]any{{"id": 0, "name": "Unknown"}}
+		info := map[string]any{"releaseTitle": title, "seriesTitle": title,
+			"quality":       map[string]any{"quality": map[string]any{"id": 0, "name": "Unknown", "source": "unknown", "resolution": 0}, "revision": map[string]any{"version": 1, "real": 0, "isRepack": false}},
+			"seasonNumbers": []int{}, "seasonNumber": -1, "episodeNumbers": []int{}, "absoluteEpisodeNumbers": []int{},
+			"specialAbsoluteEpisodeNumbers": []int{}, "languages": unk, "fullSeason": true, "special": false, "releaseGroup": "",
+			"releaseType": "seasonPack"}
+		s.writeJSON(w, map[string]any{"title": title, "parsedEpisodeInfo": info, "episodes": []any{}, "languages": unk, "customFormats": []any{}, "customFormatScore": 0})
 		return
 	}
 	season, num := atoiOr(m[1], 0), atoiOr(m[2], 0)

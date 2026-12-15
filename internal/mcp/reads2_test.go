@@ -89,6 +89,8 @@ func TestRelease2ReadInputErrors(t *testing.T) {
 		{"list_wanted", map[string]any{"kind": "other"}, CodeInvalidInput},
 		{"list_wanted", map[string]any{"kind": "missing", "limit": 51}, CodeInvalidInput},
 		{"list_wanted", map[string]any{"kind": "missing", "page": -1}, CodeInvalidInput},
+		{"list_wanted", map[string]any{"kind": "missing", "page": 10001}, CodeInvalidInput},
+		{"list_blocklist", map[string]any{"page": 10001}, CodeInvalidInput},
 		{"get_history", map[string]any{"series_id": 1, "episode_id": 2}, CodeInvalidInput},
 		{"get_history", map[string]any{"series_id": 1, "download_id": "x"}, CodeInvalidInput},
 		{"get_history", map[string]any{"event_type": "bogus"}, CodeInvalidInput},

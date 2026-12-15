@@ -601,10 +601,6 @@ func (s *Server) listEpisodes(w http.ResponseWriter, r *http.Request) {
 	if hasSeason {
 		season, _ = strconv.Atoi(r.URL.Query().Get("seasonNumber"))
 	}
-	if s.findSeries(sid) == nil {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
 	out := []map[string]any{}
 	for _, e := range s.episodes {
 		if e.SeriesID == sid && (!hasSeason || e.Season == season) {
