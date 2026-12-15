@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+
+- `set_monitored` and `rename_files`: turn monitoring on or off for a series, some seasons or some episodes, and rename a series' (or a season's) episode files, each with a preview first and a confirm to apply (#35)
+
 ## 1.0 beta 2 (2026-12-15)
 
 Manual import works against a real Sonarr: in beta 1 it refused every file as "incomplete".

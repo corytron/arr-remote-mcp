@@ -1067,6 +1067,7 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: d, OpenWorldHint: &f}
 	}
 	if writes {
+		w.registerMonitor(s)
 		sdk.AddTool(s, &sdk.Tool{Name: "add_series", Title: "Add a series",
 			Description: "Add a series to Sonarr, only one the user asked for. First call without confirm: the preview shows the series, " +
 				"the quality profile and root folder it would use (either may be omitted when only one exists; otherwise the error lists " +

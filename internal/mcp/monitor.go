@@ -1,0 +1,410 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
+	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// Release 2 writes: set_monitored and rename_files (design §5.3, D16, D18).
+
+// Error codes of set_monitored and rename_files (design §5.4).
+const (
+	CodeUnknownSeason    = "unknown_season"
+	CodeNothingToChange  = "nothing_to_change"
+	CodeNothingToRename  = "nothing_to_rename"
+	maxMonitorSeasons    = 100
+	maxMonitorEpisodes   = 500
+	maxRenamePreviewRows = 500
+)
+
+func monitoredWord(m bool) string {
+	if m {
+		return "monitored"
+	}
+	return "unmonitored"
+}
+
+func unknownSeries(id int) error {
+	return &toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(id) + "."}
+}
+
+// ---- set_monitored ----
+
+// SetMonitoredIn is the set_monitored input.
+type SetMonitoredIn struct {
+	SeriesID        int    `json:"series_id" jsonschema:"the series id from list_series"`
+	Monitored       bool   `json:"monitored" jsonschema:"true to monitor the target, false to stop monitoring it"`
+	SeasonNumbers   []int  `json:"season_numbers,omitempty" jsonschema:"target these seasons (1 to 100 season numbers of the series; 0 is specials) instead of the whole series. Changes only the seasons' flags, not their episodes'"`
+	EpisodeIDs      []int  `json:"episode_ids,omitempty" jsonschema:"target these episodes (1 to 500 episode ids of this series, from get_episodes) instead of the whole series"`
+	MonitorNewItems string `json:"monitor_new_items,omitempty" jsonschema:"all or none: whether Sonarr monitors seasons added to the series later; only with the series as target"`
+	Confirm         bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: apply, only after the user agreed to the preview"`
+}
+
+// SetMonitoredOut is the set_monitored output.
+type SetMonitoredOut struct {
+	Confirmed  bool     `json:"confirmed"`
+	SeriesID   int      `json:"series_id"`
+	Title      string   `json:"title" jsonschema:"untrusted text"`
+	Target     string   `json:"target" jsonschema:"series, seasons or episodes"`
+	Changes    []string `json:"changes" jsonschema:"only what differs, e.g. \"season 2: unmonitored → monitored\" or \"S02E04 Title: monitored → unmonitored\" (the title is untrusted text). After a confirm: the changes as Sonarr now stores them"`
+	NotApplied []string `json:"not_applied" jsonschema:"after a confirm: planned changes that Sonarr does not show as stored; empty when all applied"`
+}
+
+type monitorPlan struct {
+	target    string
+	changes   []string
+	seriesChg bool
+	seasons   []sonarr.SeasonFlag
+	episodes  []int
+	// check reports whether a change is stored, after a re-read.
+	check []func(s sonarr.Series, eps map[int]sonarr.Episode) bool
+}
+
+func (w *writes) planMonitor(s sonarr.Series, eps []sonarr.Episode, in SetMonitoredIn) (monitorPlan, error) {
+	var p monitorPlan
+	switch {
+	case in.SeasonNumbers != nil && in.EpisodeIDs != nil:
+		return p, &toolError{CodeInvalidInput, "Give at most one target: season_numbers or episode_ids, or neither for the whole series."}
+	case in.SeasonNumbers != nil:
+		p.target = "seasons"
+		if n := len(in.SeasonNumbers); n < 1 || n > maxMonitorSeasons {
+			return p, &toolError{CodeInvalidInput, "season_numbers takes 1 to 100 season numbers."}
+		}
+	case in.EpisodeIDs != nil:
+		p.target = "episodes"
+		if n := len(in.EpisodeIDs); n < 1 || n > maxMonitorEpisodes {
+			return p, &toolError{CodeInvalidInput, "episode_ids takes 1 to 500 episode ids."}
+		}
+	default:
+		p.target = "series"
+	}
+	if in.MonitorNewItems != "" {
+		if p.target != "series" {
+			return p, &toolError{CodeInvalidInput, "monitor_new_items applies to the whole series: leave out season_numbers and episode_ids."}
+		}
+		if in.MonitorNewItems != "all" && in.MonitorNewItems != "none" {
+			return p, &toolError{CodeInvalidInput, "monitor_new_items must be all or none."}
+		}
+	}
+	switch p.target {
+	case "series":
+		if s.Monitored != in.Monitored {
+			p.seriesChg = true
+			p.changes = append(p.changes, "series: "+monitoredWord(s.Monitored)+" → "+monitoredWord(in.Monitored))
+			p.check = append(p.check, func(s sonarr.Series, _ map[int]sonarr.Episode) bool { return s.Monitored == in.Monitored })
+		}
+		if in.MonitorNewItems != "" && s.MonitorNewItems != in.MonitorNewItems {
+			p.seriesChg = true
+			p.changes = append(p.changes, "new seasons: "+orNone(s.MonitorNewItems)+" → "+in.MonitorNewItems)
+			p.check = append(p.check, func(s sonarr.Series, _ map[int]sonarr.Episode) bool { return s.MonitorNewItems == in.MonitorNewItems })
+		}
+	case "seasons":
+		have := map[int]bool{}
+		for _, se := range s.Seasons {
+			have[se.SeasonNumber] = se.Monitored
+		}
+		nums := slices.Clone(in.SeasonNumbers)
+		sort.Ints(nums)
+		nums = slices.Compact(nums)
+		for _, n := range nums {
+			cur, ok := have[n]
+			if !ok {
+				return p, &toolError{CodeUnknownSeason, fmt.Sprintf("Series %d has no season %d.", s.ID, n)}
+			}
+			if cur == in.Monitored {
+				continue
+			}
+			n := n
+			p.seasons = append(p.seasons, sonarr.SeasonFlag{SeasonNumber: n, Monitored: in.Monitored})
+			p.changes = append(p.changes, fmt.Sprintf("season %d: %s → %s", n, monitoredWord(cur), monitoredWord(in.Monitored)))
+			p.check = append(p.check, func(s sonarr.Series, _ map[int]sonarr.Episode) bool {
+				for _, se := range s.Seasons {
+					if se.SeasonNumber == n {
+						return se.Monitored == in.Monitored
+					}
+				}
+				return false
+			})
+		}
+	case "episodes":
+		byID := map[int]sonarr.Episode{}
+		for _, e := range eps {
+			byID[e.ID] = e
+		}
+		var picked []sonarr.Episode
+		seen := map[int]bool{}
+		for _, id := range in.EpisodeIDs {
+			e, ok := byID[id]
+			if !ok {
+				return p, &toolError{CodeUnknownEpisode, fmt.Sprintf("Episode %d does not belong to series %d.", id, s.ID)}
+			}
+			if !seen[id] {
+				seen[id] = true
+				picked = append(picked, e)
+			}
+		}
+		sort.Slice(picked, func(i, j int) bool {
+			a, b := picked[i], picked[j]
+			if a.SeasonNumber != b.SeasonNumber {
+				return a.SeasonNumber < b.SeasonNumber
+			}
+			return a.EpisodeNumber < b.EpisodeNumber
+		})
+		for _, e := range picked {
+			if e.Monitored == in.Monitored {
+				continue
+			}
+			id := e.ID
+			p.episodes = append(p.episodes, id)
+			p.changes = append(p.changes, fmt.Sprintf("S%02dE%02d %s: %s → %s", e.SeasonNumber, e.EpisodeNumber, Sanitize(e.Title),
+				monitoredWord(e.Monitored), monitoredWord(in.Monitored)))
+			p.check = append(p.check, func(_ sonarr.Series, eps map[int]sonarr.Episode) bool { return eps[id].Monitored == in.Monitored })
+		}
+	}
+	if p.changes == nil {
+		p.changes = []string{}
+	}
+	return p, nil
+}
+
+func (w *writes) setMonitored(ctx context.Context, req *sdk.CallToolRequest, in SetMonitoredIn) (*sdk.CallToolResult, SetMonitoredOut, error) {
+	fail := func(err error) (*sdk.CallToolResult, SetMonitoredOut, error) { return nil, SetMonitoredOut{}, err }
+	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	if in.SeriesID <= 0 {
+		return fail(&toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."})
+	}
+	var key string
+	if in.Confirm {
+		key = "series:" + strconv.Itoa(in.SeriesID)
+		if !w.locks.tryLock(key) {
+			return fail(busy("this series"))
+		}
+		defer w.locks.unlock(key)
+	}
+	// load reads the series and, for an episode target, its episodes.
+	load := func() (sonarr.Series, []sonarr.Episode, error) {
+		s, err := w.c.SeriesByID(ctx, in.SeriesID)
+		if err != nil {
+			if sonarr.KindOf(err) == sonarr.KindNotFound {
+				return s, nil, unknownSeries(in.SeriesID)
+			}
+			return s, nil, sonarrErr(w.log, "set_monitored", "", err)
+		}
+		var eps []sonarr.Episode
+		if in.EpisodeIDs != nil {
+			if eps, err = w.c.Episodes(ctx, in.SeriesID, -1); err != nil {
+				return s, nil, sonarrErr(w.log, "set_monitored", "", err)
+			}
+		}
+		return s, eps, nil
+	}
+	s, eps, err := load()
+	if err != nil {
+		return fail(err)
+	}
+	plan, err := w.planMonitor(s, eps, in)
+	if err != nil {
+		return fail(err)
+	}
+	out := SetMonitoredOut{SeriesID: s.ID, Title: Sanitize(s.Title), Target: plan.target, Changes: plan.changes, NotApplied: []string{}}
+	if !in.Confirm {
+		return nil, out, nil
+	}
+	if len(plan.changes) == 0 {
+		return fail(&toolError{CodeNothingToChange, "Nothing differs: the target is already " + monitoredWord(in.Monitored) + ". Nothing was sent to Sonarr."})
+	}
+	client := clientOf(req)
+	w.log.Warn("set_monitored start", "series_id", s.ID, "target", plan.target, "monitored", in.Monitored, "changes", len(plan.changes), "client_id", client)
+	switch plan.target {
+	case "series":
+		err = w.c.SetSeriesMonitored(ctx, s.ID, in.Monitored, in.MonitorNewItems)
+	case "seasons":
+		err = w.c.SetSeasonsMonitored(ctx, s.ID, plan.seasons)
+	default:
+		err = w.c.SetEpisodesMonitored(ctx, plan.episodes, in.Monitored)
+	}
+	if err != nil {
+		w.log.Warn("set_monitored finish", "series_id", s.ID, "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
+		if sonarr.KindOf(err) == sonarr.KindNotFound {
+			return fail(unknownSeries(s.ID))
+		}
+		return fail(sonarrErr(w.log, "set_monitored", "", err))
+	}
+	// Re-read and report what is now stored.
+	s2, eps2, err := load()
+	if err != nil {
+		w.log.Warn("set_monitored finish", "series_id", s.ID, "outcome", "applied, re-read failed", "client_id", client)
+		return fail(err)
+	}
+	byID := map[int]sonarr.Episode{}
+	for _, e := range eps2 {
+		byID[e.ID] = e
+	}
+	out.Confirmed, out.Changes = true, []string{}
+	for i, ch := range plan.changes {
+		if plan.check[i](s2, byID) {
+			out.Changes = append(out.Changes, ch)
+		} else {
+			out.NotApplied = append(out.NotApplied, ch)
+		}
+	}
+	w.log.Warn("set_monitored finish", "series_id", s.ID, "outcome", "applied", "applied", len(out.Changes), "not_applied", len(out.NotApplied), "client_id", client)
+	return nil, out, nil
+}
+
+// ---- rename_files ----
+
+// RenameFilesIn is the rename_files input.
+type RenameFilesIn struct {
+	SeriesID     int  `json:"series_id" jsonschema:"the series id from list_series"`
+	SeasonNumber *int `json:"season_number,omitempty" jsonschema:"only this season's files; omit for the whole series"`
+	Confirm      bool `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: rename the previewed files, only after the user agreed to the preview"`
+}
+
+// RenameFileOut is one file the rename would change.
+type RenameFileOut struct {
+	EpisodeFileID  int    `json:"episode_file_id"`
+	SeasonNumber   int    `json:"season_number"`
+	EpisodeNumbers []int  `json:"episode_numbers"`
+	ExistingPath   string `json:"existing_path" jsonschema:"relative to the series folder; untrusted text"`
+	NewPath        string `json:"new_path" jsonschema:"relative to the series folder; untrusted text"`
+}
+
+// RenameFilesOut is the rename_files output.
+type RenameFilesOut struct {
+	Confirmed bool            `json:"confirmed"`
+	SeriesID  int             `json:"series_id"`
+	Title     string          `json:"title" jsonschema:"untrusted text"`
+	Count     int             `json:"count" jsonschema:"how many files Sonarr would rename"`
+	Truncated bool            `json:"truncated" jsonschema:"true when count is over 500: files lists, and a confirm renames, the first 500 only"`
+	Files     []RenameFileOut `json:"files"`
+	Command   *CommandState   `json:"command,omitempty" jsonschema:"after a confirm: how the RenameFiles command stood when the call returned"`
+}
+
+// relPath makes p relative to the series folder; a path outside it is
+// reduced to its file name, so no absolute location is passed on.
+func relPath(folder, p string) string {
+	p = strings.ReplaceAll(p, "\\", "/")
+	folder = strings.TrimRight(strings.ReplaceAll(folder, "\\", "/"), "/")
+	if folder != "" && strings.HasPrefix(p, folder+"/") {
+		return Sanitize(strings.TrimPrefix(p, folder+"/"))
+	}
+	return Sanitize(p[strings.LastIndex(p, "/")+1:])
+}
+
+func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in RenameFilesIn) (*sdk.CallToolResult, RenameFilesOut, error) {
+	started := time.Now()
+	fail := func(err error) (*sdk.CallToolResult, RenameFilesOut, error) { return nil, RenameFilesOut{}, err }
+	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	if in.SeriesID <= 0 {
+		return fail(&toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."})
+	}
+	season := -1
+	if in.SeasonNumber != nil {
+		season = *in.SeasonNumber
+	}
+	var key string
+	if in.Confirm {
+		key = "series:" + strconv.Itoa(in.SeriesID)
+		if !w.locks.tryLock(key) {
+			return fail(busy("this series"))
+		}
+	}
+	locked := in.Confirm
+	defer func() {
+		if locked {
+			w.locks.unlock(key)
+		}
+	}()
+	s, err := w.c.SeriesByID(ctx, in.SeriesID)
+	if err != nil {
+		if sonarr.KindOf(err) == sonarr.KindNotFound {
+			return fail(unknownSeries(in.SeriesID))
+		}
+		return fail(sonarrErr(w.log, "rename_files", "", err))
+	}
+	if in.SeasonNumber != nil && !slices.ContainsFunc(s.Seasons, func(se sonarr.Season) bool { return se.SeasonNumber == season }) {
+		return fail(&toolError{CodeUnknownSeason, fmt.Sprintf("Series %d has no season %d.", s.ID, season)})
+	}
+	items, err := w.c.RenamePreview(ctx, s.ID, season)
+	if err != nil {
+		return fail(sonarrErr(w.log, "rename_files", "", err))
+	}
+	out := RenameFilesOut{SeriesID: s.ID, Title: Sanitize(s.Title), Count: len(items), Truncated: len(items) > maxRenamePreviewRows, Files: []RenameFileOut{}}
+	var ids []int
+	for i, it := range items {
+		if i >= maxRenamePreviewRows {
+			break
+		}
+		nums := it.EpisodeNumbers
+		if nums == nil {
+			nums = []int{}
+		}
+		ids = append(ids, it.EpisodeFileID)
+		out.Files = append(out.Files, RenameFileOut{EpisodeFileID: it.EpisodeFileID, SeasonNumber: it.SeasonNumber, EpisodeNumbers: nums,
+			ExistingPath: relPath(s.Path, it.ExistingPath), NewPath: relPath(s.Path, it.NewPath)})
+	}
+	if !in.Confirm {
+		return nil, out, nil
+	}
+	if len(ids) == 0 {
+		return fail(&toolError{CodeNothingToRename, "No file needs renaming. Nothing was sent to Sonarr."})
+	}
+	client := clientOf(req)
+	w.log.Warn("rename_files start", "series_id", s.ID, "files", len(ids), "client_id", client)
+	cmd, err := w.c.PostCommand(ctx, map[string]any{"name": "RenameFiles", "seriesId": s.ID, "files": ids})
+	if err != nil {
+		w.log.Warn("rename_files finish", "series_id", s.ID, "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
+		return fail(sonarrErr(w.log, "rename_files", "", err))
+	}
+	cmd, ended := w.await(ctx, started, cmd)
+	logEnd := func(c sonarr.Command, done bool) {
+		w.log.Warn("rename_files finish", "series_id", s.ID, "command_id", c.ID, "status", c.Status, "ended", done, "client_id", client)
+	}
+	if ended {
+		logEnd(cmd, true)
+	} else {
+		w.log.Warn("rename_files running", "series_id", s.ID, "command_id", cmd.ID, "client_id", client)
+	}
+	locked = false // release now owns the lock
+	w.release(key, cmd, ended, logEnd)
+	st := commandState(cmd, ended)
+	out.Confirmed, out.Command = true, &st
+	return nil, out, nil
+}
+
+// ---- registration ----
+
+func (w *writes) registerMonitor(s *sdk.Server) {
+	f := false
+	ann := func(title string) *sdk.ToolAnnotations {
+		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &f}
+	}
+	sdk.AddTool(s, &sdk.Tool{Name: "set_monitored", Title: "Monitor or unmonitor",
+		Description: "Change what Sonarr monitors, only as the user asked: the series itself (give neither list), some seasons (season_numbers) or some " +
+			"episodes (episode_ids): exactly one target. monitor_new_items (all or none) sets whether later seasons are monitored and goes only with " +
+			"the series target. Changing a season's flag does not change its episodes' flags: to change episodes, give episode_ids. First call without " +
+			"confirm: the preview lists only what differs. Show it, and call again with the same arguments and confirm: true only when the user agrees; " +
+			"a confirm with nothing to change is the error nothing_to_change. A confirm returns the changes as Sonarr now stores them. " + untrustedNote,
+		Annotations: ann("Monitor or unmonitor")}, w.setMonitored)
+	sdk.AddTool(s, &sdk.Tool{Name: "rename_files", Title: "Rename episode files",
+		Description: "Rename a series' episode files (or one season's) to the naming Sonarr is set to use. This moves files on disk. First call without " +
+			"confirm: the preview lists each file's current and new path, relative to the series folder, at most 500. Show it, and call again with the " +
+			"same arguments and confirm: true only when the user agrees; run it only for a series the user named. A confirm with nothing to rename is " +
+			"the error nothing_to_rename. Waits up to 80 seconds for Sonarr; state running means it continues in Sonarr and get_command reads it " +
+			"later. " + untrustedNote,
+		Annotations: ann("Rename episode files")}, w.renameFiles)
+}
