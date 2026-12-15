@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"sort"
@@ -21,6 +23,7 @@ const (
 	CodeUnknownSeason    = "unknown_season"
 	CodeNothingToChange  = "nothing_to_change"
 	CodeNothingToRename  = "nothing_to_rename"
+	CodePreviewChanged   = "preview_changed"
 	maxMonitorSeasons    = 100
 	maxMonitorEpisodes   = 500
 	maxRenamePreviewRows = 500
@@ -267,9 +270,10 @@ func (w *writes) setMonitored(ctx context.Context, req *sdk.CallToolRequest, in 
 
 // RenameFilesIn is the rename_files input.
 type RenameFilesIn struct {
-	SeriesID     int  `json:"series_id" jsonschema:"the series id from list_series"`
-	SeasonNumber *int `json:"season_number,omitempty" jsonschema:"only this season's files; omit for the whole series"`
-	Confirm      bool `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: rename the previewed files, only after the user agreed to the preview"`
+	SeriesID     int    `json:"series_id" jsonschema:"the series id from list_series"`
+	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"only this season's files; omit for the whole series"`
+	PlanID       string `json:"plan_id,omitempty" jsonschema:"required with confirm: the plan_id of the preview the user agreed to"`
+	Confirm      bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: rename the previewed files, only after the user agreed to the preview"`
 }
 
 // RenameFileOut is one file the rename would change.
@@ -287,20 +291,40 @@ type RenameFilesOut struct {
 	SeriesID  int             `json:"series_id"`
 	Title     string          `json:"title" jsonschema:"untrusted text"`
 	Count     int             `json:"count" jsonschema:"how many files Sonarr would rename"`
+	PlanID    string          `json:"plan_id" jsonschema:"pass this with confirm: true; the confirm is refused if the files to rename changed since this preview"`
 	Truncated bool            `json:"truncated" jsonschema:"true when count is over 500: files lists, and a confirm renames, the first 500 only"`
 	Files     []RenameFileOut `json:"files"`
 	Command   *CommandState   `json:"command,omitempty" jsonschema:"after a confirm: how the RenameFiles command stood when the call returned"`
 }
 
-// relPath makes p relative to the series folder; a path outside it is
-// reduced to its file name, so no absolute location is passed on.
+// relPath keeps a path as Sonarr gives it (relative to the series folder),
+// sanitized. An absolute path under the folder is made relative; any other
+// absolute path, or one with a ".." segment, is reduced to its file name, so
+// no location outside the series folder is passed on.
 func relPath(folder, p string) string {
 	p = strings.ReplaceAll(p, "\\", "/")
 	folder = strings.TrimRight(strings.ReplaceAll(folder, "\\", "/"), "/")
 	if folder != "" && strings.HasPrefix(p, folder+"/") {
-		return Sanitize(strings.TrimPrefix(p, folder+"/"))
+		p = strings.TrimPrefix(p, folder+"/")
 	}
-	return Sanitize(p[strings.LastIndex(p, "/")+1:])
+	abs := strings.HasPrefix(p, "/") || (len(p) > 1 && p[1] == ':')
+	if abs || slices.Contains(strings.Split(p, "/"), "..") {
+		p = p[strings.LastIndex(p, "/")+1:]
+	}
+	return Sanitize(p)
+}
+
+// planID binds a rename confirm to its preview: the first 16 hex characters
+// of SHA-256 over the series, the season and the sorted files and paths.
+func planID(seriesID, season int, items []sonarr.RenameItem) string {
+	xs := slices.Clone(items)
+	sort.Slice(xs, func(i, j int) bool { return xs[i].EpisodeFileID < xs[j].EpisodeFileID })
+	h := sha256.New()
+	fmt.Fprintf(h, "series=%d\nseason=%d\n", seriesID, season)
+	for _, it := range xs {
+		fmt.Fprintf(h, "%d\x00%s\x00%s\n", it.EpisodeFileID, it.ExistingPath, it.NewPath)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in RenameFilesIn) (*sdk.CallToolResult, RenameFilesOut, error) {
@@ -311,6 +335,9 @@ func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in R
 	}
 	if in.SeriesID <= 0 {
 		return fail(&toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."})
+	}
+	if in.Confirm && in.PlanID == "" {
+		return fail(&toolError{CodeInvalidInput, "plan_id is required with confirm: pass the plan_id from the preview the user agreed to."})
 	}
 	season := -1
 	if in.SeasonNumber != nil {
@@ -343,7 +370,7 @@ func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in R
 	if err != nil {
 		return fail(sonarrErr(w.log, "rename_files", "", err))
 	}
-	out := RenameFilesOut{SeriesID: s.ID, Title: Sanitize(s.Title), Count: len(items), Truncated: len(items) > maxRenamePreviewRows, Files: []RenameFileOut{}}
+	out := RenameFilesOut{SeriesID: s.ID, Title: Sanitize(s.Title), Count: len(items), PlanID: planID(s.ID, season, items), Truncated: len(items) > maxRenamePreviewRows, Files: []RenameFileOut{}}
 	var ids []int
 	for i, it := range items {
 		if i >= maxRenamePreviewRows {
@@ -359,6 +386,9 @@ func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in R
 	}
 	if !in.Confirm {
 		return nil, out, nil
+	}
+	if out.PlanID != in.PlanID {
+		return fail(&toolError{CodePreviewChanged, "The files to rename changed since the preview, so nothing was renamed. Preview again and show the user the new list."})
 	}
 	if len(ids) == 0 {
 		return fail(&toolError{CodeNothingToRename, "No file needs renaming. Nothing was sent to Sonarr."})
@@ -403,8 +433,8 @@ func (w *writes) registerMonitor(s *sdk.Server) {
 	sdk.AddTool(s, &sdk.Tool{Name: "rename_files", Title: "Rename episode files",
 		Description: "Rename a series' episode files (or one season's) to the naming Sonarr is set to use. This moves files on disk. First call without " +
 			"confirm: the preview lists each file's current and new path, relative to the series folder, at most 500. Show it, and call again with the " +
-			"same arguments and confirm: true only when the user agrees; run it only for a series the user named. A confirm with nothing to rename is " +
-			"the error nothing_to_rename. Waits up to 80 seconds for Sonarr; state running means it continues in Sonarr and get_command reads it " +
+			"same arguments plus confirm: true and the preview's plan_id, only when the user agrees; run it only for a series the user named. A confirm with nothing to rename is " +
+			"the error nothing_to_rename, and a list that changed since the preview is preview_changed (nothing renamed: preview again). Waits up to 80 seconds for Sonarr; state running means it continues in Sonarr and get_command reads it " +
 			"later. " + untrustedNote,
 		Annotations: ann("Rename episode files")}, w.renameFiles)
 }

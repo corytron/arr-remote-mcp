@@ -173,7 +173,8 @@ func TestSetMonitoredScopeAndLock(t *testing.T) {
 	// A running rename holds series:1; set_monitored on it is busy, on series 3 it is not.
 	r.fake.Set(func(s *fake.Server) { s.CommandSteps = 1 << 30 })
 	cs := r.session(t)
-	if m := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "confirm": true})); m["command"].(map[string]any)["state"] != "running" {
+	pl := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1}))["plan_id"]
+	if m := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "confirm": true, "plan_id": pl})); m["command"].(map[string]any)["state"] != "running" {
 		t.Fatalf("not running: %v", m)
 	}
 	wantCode(t, call(t, cs, "set_monitored", map[string]any{"series_id": 1, "monitored": false, "confirm": true}), CodeBusy)
@@ -199,7 +200,20 @@ func TestRenameFilesPreviewThenConfirm(t *testing.T) {
 			}
 		}
 	}
-	done := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "season_number": 2, "confirm": true}))
+	// The season folder format changed: one file moves between folders, and the preview shows it.
+	f1 := prev["files"].([]any)[1].(map[string]any)
+	if f1["existing_path"] != "Season 2/quiet.harbor.s02e02.mkv" || !strings.HasPrefix(f1["new_path"].(string), "Season 02/") {
+		t.Fatalf("folder change lost: %v", f1)
+	}
+	plan := prev["plan_id"].(string)
+	if len(plan) != 16 {
+		t.Fatalf("plan_id %q", plan)
+	}
+	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "season_number": 2, "confirm": true}), CodeInvalidInput)
+	if len(r.fake.Writes()) != 0 {
+		t.Fatal("confirm without plan_id wrote")
+	}
+	done := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "season_number": 2, "confirm": true, "plan_id": plan}))
 	golden(t, "rename_files_confirm", done)
 	m, p, body := lastWrite(t, r.fake)
 	b, _ := json.Marshal(body)
@@ -210,7 +224,9 @@ func TestRenameFilesPreviewThenConfirm(t *testing.T) {
 		t.Fatalf("pending: %d", r.fake.RenamePending())
 	}
 	// Season 2 is done: a second confirm has nothing to rename and posts nothing.
-	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "season_number": 2, "confirm": true}), CodeNothingToRename)
+	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "season_number": 2, "confirm": true, "plan_id": plan}), CodePreviewChanged)
+	empty2 := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "season_number": 2}))
+	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "season_number": 2, "confirm": true, "plan_id": empty2["plan_id"]}), CodeNothingToRename)
 	if len(r.fake.Writes()) != 1 {
 		t.Fatal("nothing_to_rename posted")
 	}
@@ -243,10 +259,11 @@ func TestRenameFilesErrors(t *testing.T) {
 		{map[string]any{"series_id": 1, "season_number": 9}, CodeUnknownSeason},
 	} {
 		wantCode(t, call(t, cs, "rename_files", c.args), c.code)
-		c.args["confirm"] = true
+		c.args["confirm"], c.args["plan_id"] = true, "0123456789abcdef"
 		wantCode(t, call(t, cs, "rename_files", c.args), c.code)
 	}
-	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 2, "confirm": true}), CodeNothingToRename)
+	e := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 2}))
+	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 2, "confirm": true, "plan_id": e["plan_id"]}), CodeNothingToRename)
 	if len(r.fake.Writes()) != 0 {
 		t.Fatal("a refused call wrote")
 	}
@@ -260,7 +277,7 @@ func TestRenameFilesCap(t *testing.T) {
 	if prev["count"].(float64) != 605 || prev["truncated"] != true || len(prev["files"].([]any)) != 500 {
 		t.Fatalf("cap: count %v truncated %v files %d", prev["count"], prev["truncated"], len(prev["files"].([]any)))
 	}
-	structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "confirm": true}))
+	structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "confirm": true, "plan_id": prev["plan_id"]}))
 	_, _, body := lastWrite(t, r.fake)
 	if n := len(body["files"].([]any)); n != 500 {
 		t.Fatalf("confirm sent %d ids", n)
@@ -289,6 +306,50 @@ func TestRunCommandRefusesRenameFiles(t *testing.T) {
 	for _, n := range []string{"set_monitored", "rename_files"} {
 		if !slices.Contains(names, n) {
 			t.Fatalf("%s not registered", n)
+		}
+	}
+}
+
+func TestRenameFilesPreviewChanged(t *testing.T) {
+	r, _ := writeRig(t, nil)
+	cs := r.session(t)
+	prev := structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1}))
+	// A file is added after the preview: the confirm posts nothing.
+	r.fake.AddRenames(1)
+	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "confirm": true, "plan_id": prev["plan_id"]}), CodePreviewChanged)
+	wantCode(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "confirm": true, "plan_id": "0000000000000000"}), CodePreviewChanged)
+	if len(r.fake.Writes()) != 0 {
+		t.Fatal("a mismatched confirm posted")
+	}
+	// A fresh preview matches, and exactly its ids are posted.
+	prev = structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1}))
+	structured(t, call(t, cs, "rename_files", map[string]any{"series_id": 1, "confirm": true, "plan_id": prev["plan_id"]}))
+	_, _, body := lastWrite(t, r.fake)
+	var want []float64
+	for _, f := range prev["files"].([]any) {
+		want = append(want, f.(map[string]any)["episode_file_id"].(float64))
+	}
+	var got []float64
+	for _, id := range body["files"].([]any) {
+		got = append(got, id.(float64))
+	}
+	if !slices.Equal(got, want) || len(got) != 6 {
+		t.Fatalf("ids %v want %v", got, want)
+	}
+}
+
+func TestRelPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"Season 01/x.mkv":          "Season 01/x.mkv",
+		"Season 01\\x.mkv":         "Season 01/x.mkv",
+		"/tv/Show/Season 01/x.mkv": "Season 01/x.mkv",
+		"/other/place/x.mkv":       "x.mkv",
+		"C:\\other\\x.mkv":         "x.mkv",
+		"../../etc/x.mkv":          "x.mkv",
+		"Season 01/../../x.mkv":    "x.mkv",
+	} {
+		if got := relPath("/tv/Show", in); got != want {
+			t.Errorf("relPath(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

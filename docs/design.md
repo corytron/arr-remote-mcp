@@ -266,9 +266,9 @@ The lock is held until the command ends or 30 min pass: a command still running 
   - Preview: `{confirmed: false, series_id, title, target, changes[]}`, where `changes` lists only what differs, as `"season 2: unmonitored → monitored"` or `"S02E04 Title: monitored → unmonitored"`. When nothing differs, the confirm returns `nothing_to_change` and posts nothing.
   - Confirm: series → `PUT /series/editor {seriesIds:[id], monitored, monitorNewItems?}`; seasons → `POST /seasonpass {series:[{id, seasons:[{seasonNumber, monitored}]}]}`; episodes → `PUT /episode/monitor {episodeIds, monitored}`. **Never `PUT /series/{id}`**, which replaces the whole resource (research §9). Then it re-reads and returns `{confirmed: true, ..., changes[]}` as now stored.
   - Changing a season's flag does not change its episodes' flags; the description says so, and suggests `episode_ids` for that.
-- `rename_files(series_id, season_number?, confirm?)`:
-  - Preview: `GET /rename?seriesId&seasonNumber` → `{confirmed: false, series_id, title, count, files[{episode_file_id, season_number, episode_numbers[], existing_path, new_path}]}`, at most 500 (paths relative to the series folder, sanitized). An empty list is `nothing_to_rename` on confirm.
-  - Confirm: the `RenameFiles` command `{seriesId, files:[episode_file_id…]}` with exactly the previewed ids, awaited as above. `RenameFiles` is added to the client's command allowlist but **not** to `run_command`'s names.
+- `rename_files(series_id, season_number?, plan_id?, confirm?)`:
+  - Preview: `GET /rename?seriesId&seasonNumber` → `{confirmed: false, series_id, title, count, plan_id, truncated, files[{episode_file_id, season_number, episode_numbers[], existing_path, new_path}]}`, at most 500 (paths as Sonarr gives them, relative to the series folder, sanitized). `plan_id` is the first 16 hex characters of SHA-256 over the series id, the season and the sorted `(episode_file_id, existing_path, new_path)` of every file Sonarr lists. An empty list is `nothing_to_rename` on confirm.
+  - Confirm: the `RenameFiles` command `{seriesId, files:[episode_file_id…]}` with exactly the previewed ids, awaited as above. A confirm needs the preview's `plan_id` (without it, `invalid_input`). Under the lock it re-reads `/rename` and recomputes the id; on a mismatch it posts nothing and returns `preview_changed`. Why: a rename moves files on disk and cannot be undone, and a list or naming format that changed since the preview (an edited format, an import, a different 500 of a longer list) would otherwise rename files or to names the user never saw. `RenameFiles` is added to the client's command allowlist but **not** to `run_command`'s names.
 - `remove_from_queue(download_id, remove_from_client?, blocklist?, skip_redownload?, confirm?)` (annotated `destructiveHint`):
   - One download, all its queue records (a season pack's per-episode records together, research §7.1). An unknown id is `not_found`. A record with no `download_id` (held by a delay profile) cannot be named, so it cannot be removed here.
   - Defaults: `remove_from_client` true (deletes the download and its data in the client), `blocklist` false, `skip_redownload` false (with `blocklist`, Sonarr searches again unless this is true).
@@ -305,7 +305,7 @@ Errors are tool errors (`isError: true`) with the text `{"error":{"code","messag
 | `unknown_series`, `already_added`, `choose_profile`, `choose_root_folder` | `add_series`, and every tool taking a `series_id` |
 | `invalid_command` | `run_command` |
 | `unknown_file`, `unknown_episode`, `unknown_quality`, `unknown_language`, `nothing_to_import` | `manual_import` |
-| `unknown_season`, `nothing_to_change`, `nothing_to_rename`, `release_expired` | release 2 writes (§5.3); `unknown_episode` also for `set_monitored` |
+| `unknown_season`, `nothing_to_change`, `nothing_to_rename`, `preview_changed`, `release_expired` | release 2 writes (§5.3); `unknown_episode` also for `set_monitored` |
 | `internal` | Anything else |
 
 Input that fails the schema is rejected by the SDK as a protocol error.

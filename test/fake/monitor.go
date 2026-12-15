@@ -11,7 +11,8 @@ import (
 // Release 2 monitoring and rename endpoints, in the real shapes (research
 // §9): PUT /series/editor, POST /seasonpass, PUT /episode/monitor answer 202;
 // GET /rename lists {id, seriesId, seasonNumber, episodeNumbers,
-// episodeFileId, existingPath, newPath}. Each write is applied to the
+// episodeFileId, existingPath, newPath}, both paths relative to the series
+// folder ("Season 01/x.mkv"). Each write is applied to the
 // fake's state, so a re-read shows it. PUT /series/{id} is deliberately not
 // served.
 
@@ -37,9 +38,11 @@ func (s *Server) registerMonitor(mux *http.ServeMux) {
 	// Series 1 holds files named in an old scheme: three in season 1, two in season 2.
 	for _, f := range []struct{ season, ep int }{{1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2}} {
 		s.renames = append(s.renames, renameItem{SeriesID: 1, Season: f.season, FileID: 7000 + f.season*100 + f.ep, Numbers: []int{f.ep},
-			Existing: fmt.Sprintf("/tv/The Quiet Harbor/Season %02d/quiet.harbor.s%02de%02d.mkv", f.season, f.season, f.ep),
-			New:      fmt.Sprintf("/tv/The Quiet Harbor/Season %02d/The Quiet Harbor - S%02dE%02d - Episode %d.mkv", f.season, f.season, f.ep, f.ep)})
+			Existing: fmt.Sprintf("Season %02d/quiet.harbor.s%02de%02d.mkv", f.season, f.season, f.ep),
+			New:      fmt.Sprintf("Season %02d/The Quiet Harbor - S%02dE%02d - Episode %d.mkv", f.season, f.season, f.ep, f.ep)})
 	}
+	// Season 2's second file moves to another season folder (a changed folder format).
+	s.renames[4].Existing = "Season 2/quiet.harbor.s02e02.mkv"
 }
 
 // AddRenames adds n more files to rename in series 1, season 1 (to test the
@@ -49,8 +52,8 @@ func (s *Server) AddRenames(n int) {
 	defer s.mu.Unlock()
 	for i := 0; i < n; i++ {
 		s.renames = append(s.renames, renameItem{SeriesID: 1, Season: 1, FileID: 9000 + i, Numbers: []int{50 + i},
-			Existing: fmt.Sprintf("/tv/The Quiet Harbor/Season 01/extra.%d.mkv", i),
-			New:      fmt.Sprintf("/tv/The Quiet Harbor/Season 01/The Quiet Harbor - S01E%02d.mkv", 50+i)})
+			Existing: fmt.Sprintf("Season 01/extra.%d.mkv", i),
+			New:      fmt.Sprintf("Season 01/The Quiet Harbor - S01E%02d.mkv", 50+i)})
 	}
 }
 
