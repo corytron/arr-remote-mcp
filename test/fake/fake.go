@@ -50,6 +50,8 @@ type Server struct {
 	episodes   []*episode
 	queue      []queueItem
 	candidates map[string][]candidate // by download id or folder
+	histEvents []histEvent
+	blocked    []blockItem
 	commands   []*command
 	nextID     int
 	lookup     []lookupSeries
@@ -189,6 +191,7 @@ func New() *Server {
 	mux.HandleFunc("GET /api/v3/command", s.listCommands)
 	mux.HandleFunc("GET /api/v3/command/{id}", s.getCommand)
 	mux.HandleFunc("POST /api/v3/command", s.postCommand)
+	s.registerRelease2Read(mux)
 	s.registerMonitor(mux)
 	s.registerReleases(mux)
 	s.Server = httptest.NewServer(s.wrap(mux))
@@ -224,6 +227,12 @@ func (s *Server) seed() {
 	add(1, 2, 8, true, true) // 3 files, 5 aired, 8 total
 	add(2, 1, 6, true, true)
 	add(3, 1, 4, false, false)
+	// Sonarr stores monitoring per episode: seed each episode's flag from its
+	// series and season, as Sonarr does when they are unmonitored.
+	for _, e := range s.episodes {
+		x := s.seriesOf(e.SeriesID)
+		e.Unmon = x == nil || !x.Monitored || slices.Contains(x.Unmonitored, e.Season)
+	}
 	s.lookup = []lookupSeries{
 		{Title: "Moonwake Station", Year: 2024, TvdbID: 900010, Status: "continuing", Network: "Example Four",
 			Overview: "A night-shift crew keeps a lunar relay running.", Seasons: 2, Folder: "Moonwake Station", SeriesType: "standard"},
@@ -604,14 +613,10 @@ func (s *Server) listEpisodes(w http.ResponseWriter, r *http.Request) {
 	if hasSeason {
 		season, _ = strconv.Atoi(r.URL.Query().Get("seasonNumber"))
 	}
-	if s.findSeries(sid) == nil {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
 	out := []map[string]any{}
 	for _, e := range s.episodes {
 		if e.SeriesID == sid && (!hasSeason || e.Season == season) {
-			out = append(out, episodeJSON(e))
+			out = append(out, s.epJSON(e))
 		}
 	}
 	s.writeJSON(w, out)

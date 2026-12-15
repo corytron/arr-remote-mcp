@@ -1,0 +1,30 @@
+{
+  "count": 1,
+  "events": [
+    {
+      "date": "2026-12-07T03:00:00Z",
+      "details": {
+        "custom_format_score": 10,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 4294967296
+      },
+      "download_id": "DL_history0001",
+      "episode_id": 114,
+      "episode_number": 4,
+      "event_type": "grabbed",
+      "history_id": 9001,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-2160p",
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL-EXAMPLE"
+    }
+  ],
+  "total": 1
+}

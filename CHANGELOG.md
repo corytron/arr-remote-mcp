@@ -10,7 +10,7 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 ## Unreleased
 
 ### Added
-
+- Six new read tools: `get_calendar` (what airs in the next days), `list_wanted` (missing or below-cutoff episodes), `get_history`, `get_episodes` (every episode of a series with its file), `list_blocklist` and `parse_release`. History shows only a fixed set of fields, never download URLs or indexer identifiers (#34).
 - `set_monitored` and `rename_files`: turn monitoring on or off for a series, some seasons or some episodes, and rename a series' (or a season's) episode files, each with a preview first and a confirm to apply (#35)
 - `search_releases` and `grab_release`: pick a release by hand. The search asks every indexer for one episode or season and lists up to 50 releases without their links; the grab previews, then sends the chosen one to the download client, and a release Sonarr rejected needs your explicit agreement (#37)
 

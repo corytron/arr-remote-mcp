@@ -59,6 +59,7 @@ func TestSetMonitoredSeasons(t *testing.T) {
 	cs := r.session(t)
 	// Season 2 is already monitored: only season 0 differs.
 	args := map[string]any{"series_id": 1, "monitored": true, "season_numbers": []int{2, 0, 2}}
+	before101, before103 := r.fake.EpisodeMonitored(101), r.fake.EpisodeMonitored(103)
 	prev := structured(t, call(t, cs, "set_monitored", args))
 	golden(t, "set_monitored_seasons_preview", prev)
 	if len(r.fake.Writes()) != 0 {
@@ -75,7 +76,7 @@ func TestSetMonitoredSeasons(t *testing.T) {
 		t.Fatalf("body: %s", b)
 	}
 	// No episode changed.
-	if !r.fake.EpisodeMonitored(101) || !r.fake.EpisodeMonitored(103) {
+	if r.fake.EpisodeMonitored(101) != before101 || r.fake.EpisodeMonitored(103) != before103 {
 		t.Fatal("a season change touched episodes")
 	}
 }

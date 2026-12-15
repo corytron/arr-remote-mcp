@@ -971,4 +971,5 @@ func (r *reads) register(s *sdk.Server) {
 		Description: "One Sonarr command by command_id (as run_command or manual_import return it while it is still running): its status, " +
 			"result, times and message. Without command_id: every queued or running command. " + untrustedNote,
 		Annotations: &sdk.ToolAnnotations{Title: "Get a Sonarr command", ReadOnlyHint: true, OpenWorldHint: &f}}, r.getCommand)
+	r.registerRelease2(s)
 }
