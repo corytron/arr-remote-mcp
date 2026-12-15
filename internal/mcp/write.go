@@ -970,6 +970,19 @@ func (w *writes) manualImportBatch(ctx context.Context, req *sdk.CallToolRequest
 			}
 		}
 	})
+	// Every download failing the same way is the call's failure, Sonarr
+	// being down above all, not a per-download detail (design §5.3).
+	allFailed := func() *toolError {
+		for _, d := range dls {
+			if d.err == nil || d.err.Code != dls[0].err.Code {
+				return nil
+			}
+		}
+		return &toolError{dls[0].err.Code, dls[0].err.Message}
+	}
+	if te := allFailed(); te != nil {
+		return fail(te)
+	}
 	total := 0
 	for _, d := range dls {
 		if d.err == nil {
@@ -991,6 +1004,9 @@ func (w *writes) manualImportBatch(ctx context.Context, req *sdk.CallToolRequest
 		}
 		d.ev = ev
 	})
+	if te := allFailed(); te != nil {
+		return fail(te)
+	}
 
 	out := ManualImportOut{Confirmed: in.Confirm, Downloads: make([]DownloadImportOut, 0, len(dls)), Skipped: []SkippedFile{}}
 	var ready []sonarr.ReprocessItem
@@ -1022,11 +1038,17 @@ func (w *writes) manualImportBatch(ctx context.Context, req *sdk.CallToolRequest
 		return nil, out, nil
 	}
 	if len(ready) == 0 {
-		msg := "No file is left to import: " + skippedSummary(out.Skipped)
+		msg := "No file is left to import."
+		if len(out.Skipped) > 0 {
+			msg = "No file is left to import: " + skippedSummary(out.Skipped)
+		}
 		if failed > 0 {
 			msg += fmt.Sprintf(" %d of %d downloads could not be read or resolved (a preview shows why).", failed, len(dls))
 		}
-		return fail(&toolError{CodeNothingToImport, msg + " Correct them, or set allow_rejected after the user agrees."})
+		if len(out.Skipped) > 0 {
+			msg += " Correct them, or set allow_rejected after the user agrees."
+		}
+		return fail(&toolError{CodeNothingToImport, msg})
 	}
 	ids := make([]string, len(dls))
 	for i, d := range dls {

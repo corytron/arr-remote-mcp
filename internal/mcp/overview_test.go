@@ -250,7 +250,7 @@ func TestStuckGroupOrderAndCap(t *testing.T) {
 	add(2, 1, "importBlocked", 1, "Sample")          // 1: series 2
 	add(1, 1, "importBlocked", 1, "Sample")          // 1: series 1 sorts first on the tie
 	add(3, 1, "importPending", 2)                    // 2: reason is the state
-	add(4, 5, "importBlocked", 55, "Unknown Series") // 55: capped at 50 ids
+	add(4, 5, "importBlocked", 55, "Unknown Series") // 55: capped at 20 ids
 	recs = append(recs, sonarr.QueueItem{ID: 999, DownloadID: "fine", Title: "ok", Status: "downloading", TrackedDownloadState: "downloading", TrackedDownloadStatus: "ok"})
 	items := queueItems(sonarr.QueuePage{Records: recs})
 	groups, total := stuckGroups(items)
@@ -264,7 +264,7 @@ func TestStuckGroupOrderAndCap(t *testing.T) {
 		}
 	}
 	big := groups[0]
-	if big.Count != 55 || len(big.DownloadIDs) != 50 || !big.Truncated || len(big.SeasonNumbers) != 2 || big.SeasonNumbers[0] != 5 || big.SeasonNumbers[1] != 6 {
+	if big.Count != 55 || len(big.DownloadIDs) != MaxGroupDownloadIDs || !big.Truncated || len(big.SeasonNumbers) != 2 || big.SeasonNumbers[0] != 5 || big.SeasonNumbers[1] != 6 {
 		t.Fatalf("big group: %+v", big)
 	}
 	if groups[1].Truncated || groups[1].Count != 2 {

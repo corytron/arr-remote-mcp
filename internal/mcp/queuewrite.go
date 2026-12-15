@@ -467,9 +467,9 @@ func (w *writes) registerQueueWrites(s *sdk.Server) {
 		Description: "Remove a download from the queue (download_id), or several at once (download_ids, 1 to 20), only ones the user named. By default the download and its files are also deleted in the download client. Without confirm it only previews the effects in plain words; show them and confirm only after the user agrees. Never run it on your own initiative. " + untrustedShort,
 		Annotations: ann("Remove a download from the queue", true)}, w.removeFromQueue)
 	sdk.AddTool(s, &sdk.Tool{Name: "mark_failed", Title: "Mark a grab as failed",
-		Description: "Mark a grabbed release as failed: Sonarr blocklists it and, if automatic redownload is on, searches for another. history_id is a grabbed event from get_history that the user named or agreed to; pass that event's series_id too. Without confirm it only previews the event and the effects; confirm only after the user agrees. It does not remove a download still in the queue (remove_from_queue does). " + untrustedShort,
+		Description: "Mark a grabbed release as failed: Sonarr blocklists it and, if automatic redownload is on, searches for another. history_id is a grabbed event from get_history that the user named or agreed to; pass that event's series_id too. Without confirm it only previews the event and the effects; show them and confirm only after the user agrees. It does not remove a download still in the queue (remove_from_queue does). " + untrustedShort,
 		Annotations: ann("Mark a grab as failed", false)}, w.markFailed)
 	sdk.AddTool(s, &sdk.Tool{Name: "remove_blocklist", Title: "Remove a release from the blocklist",
-		Description: "Take one release off the blocklist so Sonarr may grab it again, only one the user named. blocklist_id and series_id come from list_blocklist. Without confirm it only previews the item; confirm only after the user agrees. " + untrustedShort,
+		Description: "Take one release off the blocklist so Sonarr may grab it again, only one the user named. blocklist_id and series_id come from list_blocklist. Without confirm it only previews the item; show it and confirm only after the user agrees. " + untrustedShort,
 		Annotations: ann("Remove a release from the blocklist", false)}, w.removeBlocklist)
 }

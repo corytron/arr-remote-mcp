@@ -234,8 +234,19 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	return nil
 }
 
-// isTimeout says whether err is a deadline, ours or the network's.
+// noRetry lists the GETs that are never sent twice (design §4): each makes
+// Sonarr do slow outside work, a search of every indexer or a folder scan,
+// and Sonarr may still be at it when the first answer is lost.
+var noRetry = map[string]bool{"/release": true, "/manualimport": true}
+
+// isTimeout says whether err is a deadline, ours or the network's, while
+// waiting for an answer. A dial that timed out is not one: nothing was
+// reached, so it is plain unreachable.
 func isTimeout(err error) bool {
+	var oe *net.OpError
+	if errors.As(err, &oe) && oe.Op == "dial" {
+		return false
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
@@ -277,7 +288,7 @@ func (c *Client) fetch(ctx context.Context, method, path string, q url.Values, b
 	// canRetry: a GET, not yet retried, with enough of its deadline left.
 	retried := false
 	canRetry := func() bool {
-		if method != http.MethodGet || retried || ctx.Err() != nil {
+		if method != http.MethodGet || retried || ctx.Err() != nil || noRetry[path] {
 			return false
 		}
 		if dl, ok := ctx.Deadline(); ok && time.Until(dl) < retryMinLeft {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -517,5 +518,46 @@ func TestLookupTimeoutIsMarkedAndKeyScrubbed(t *testing.T) {
 	}
 	if n := s.total(); n != 2 {
 		t.Fatalf("%d requests", n)
+	}
+}
+
+// A search of every indexer and a folder scan are never sent twice
+// (design §4): Sonarr may still be doing the first one.
+func TestNoRetryForSlowGets(t *testing.T) {
+	quickRetry(t)
+	for _, path := range []string{"/release", "/manualimport"} {
+		t.Run(path, func(t *testing.T) {
+			var n atomic.Int32
+			s := newStub(t, func(w http.ResponseWriter, _ *http.Request) {
+				if n.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.Write([]byte("[]"))
+			})
+			c := newClient(t, s.URL, "k")
+			var out []any
+			err := c.do(context.Background(), http.MethodGet, path, nil, nil, &out, RequestTimeout)
+			if err == nil || n.Load() != 1 {
+				t.Fatalf("err %v after %d requests, want an error after 1", err, n.Load())
+			}
+		})
+	}
+}
+
+type dialTimeout struct{}
+
+func (dialTimeout) Error() string   { return "i/o timeout" }
+func (dialTimeout) Timeout() bool   { return true }
+func (dialTimeout) Temporary() bool { return true }
+
+// A dial that timed out reached nothing: it is unreachable, not a slow
+// answer, so lookup_series does not blame the metadata service for it.
+func TestDialTimeoutIsNotATimeout(t *testing.T) {
+	if isTimeout(&net.OpError{Op: "dial", Net: "tcp", Err: dialTimeout{}}) {
+		t.Fatal("a dial timeout counted as a slow answer")
+	}
+	if !isTimeout(&net.OpError{Op: "read", Net: "tcp", Err: dialTimeout{}}) || !isTimeout(context.DeadlineExceeded) {
+		t.Fatal("a read timeout or a deadline did not count")
 	}
 }

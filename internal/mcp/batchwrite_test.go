@@ -435,3 +435,29 @@ func TestRemoveFromQueueDownloadIDsInputs(t *testing.T) {
 		t.Fatal("a refused call wrote")
 	}
 }
+
+// Every download failing the same way is the call's own failure, in the
+// preview and on confirm, and never a hint to set allow_rejected.
+func TestBatchAllDownloadsFailingFailsTheCall(t *testing.T) {
+	r, _ := writeRig(t, nil)
+	cs := r.session(t)
+	ids := []any{fake.DLUnreadablePrefix + "01", fake.DLUnreadablePrefix + "02"}
+	dls := []any{map[string]any{"download_id": ids[0]}, map[string]any{"download_id": ids[1]}}
+	before := commandsPosted(r)
+	for _, confirm := range []bool{false, true} {
+		res := call(t, cs, "manual_import", map[string]any{"downloads": dls, "confirm": confirm})
+		wantCode(t, res, CodeSonarrError)
+		if strings.Contains(text(res), "allow_rejected") {
+			t.Fatalf("confirm %v: the error points at allow_rejected: %s", confirm, text(res))
+		}
+	}
+	if commandsPosted(r) != before {
+		t.Fatal("a failed batch posted a command")
+	}
+	wantCode(t, call(t, cs, "get_import_candidates", map[string]any{"download_ids": ids}), CodeSonarrError)
+	// The locks are free again.
+	args := map[string]any{"downloads": []any{map[string]any{"download_id": fake.DLBlocked}}}
+	if res := call(t, cs, "manual_import", args); res.IsError {
+		t.Fatalf("a later call failed: %s", text(res))
+	}
+}

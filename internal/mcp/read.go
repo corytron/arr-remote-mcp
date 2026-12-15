@@ -883,7 +883,7 @@ func (r *reads) listQueue(ctx context.Context, _ *sdk.CallToolRequest, in QueueI
 
 // Limits of the stuck-import groups (design §5.2, D19).
 const (
-	MaxGroupDownloadIDs = 50
+	MaxGroupDownloadIDs = MaxBatchDownloads
 	MaxOverviewGroups   = 10
 )
 
@@ -894,7 +894,7 @@ type StuckGroup struct {
 	Reason        string   `json:"reason" jsonschema:"the first status message without its title prefix, or the import state; untrusted text"`
 	Count         int      `json:"count" jsonschema:"downloads in the group"`
 	SeasonNumbers []int    `json:"season_numbers"`
-	DownloadIDs   []string `json:"download_ids" jsonschema:"at most 50: pass them to get_import_candidates"`
+	DownloadIDs   []string `json:"download_ids" jsonschema:"at most 20: pass them to get_import_candidates"`
 	ExampleTitle  string   `json:"example_title" jsonschema:"a release name from the group; untrusted text"`
 	Truncated     bool     `json:"truncated,omitempty" jsonschema:"the group has more downloads than download_ids lists"`
 }
@@ -1156,6 +1156,18 @@ func (r *reads) batchCandidates(ctx context.Context, ids []string) (*sdk.CallToo
 		}
 		downloads[i] = d
 	})
+	// Every download failing the same way is the call's failure (Sonarr
+	// being down above all), not a list of identical entries.
+	same := true
+	for _, d := range downloads {
+		if d.Error == nil || d.Error.Code != downloads[0].Error.Code {
+			same = false
+			break
+		}
+	}
+	if same {
+		return nil, CandidatesOut{}, &toolError{downloads[0].Error.Code, downloads[0].Error.Message}
+	}
 	return nil, CandidatesOut{Count: len(downloads), Downloads: downloads}, nil
 }
 
@@ -1313,7 +1325,7 @@ func (r *reads) register(s *sdk.Server) {
 		Description: "The download queue, newest first, at most 200, one item per download (a season pack lists its episode numbers). stuck: true means Sonarr will not import it by itself; stuck_only keeps those. " + untrustedShort,
 		Annotations: ro("List the download queue")}, r.listQueue)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_stuck_imports", Title: "List stuck imports",
-		Description: "Downloads Sonarr will not import by itself, grouped by series and reason, each group with its download_ids (at most 50). To fix a group: get_import_candidates with its download_ids, then manual_import with downloads (preview first). detail adds every download as in list_queue. " + untrustedShort,
+		Description: "Downloads Sonarr will not import by itself, grouped by series and reason, each group with its download_ids (at most 20). To fix a group: get_import_candidates with its download_ids, then manual_import with downloads (preview first). detail adds every download as in list_queue. " + untrustedShort,
 		Annotations: ro("List stuck imports")}, r.listStuckImports)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_import_candidates", Title: "Get import candidates",
 		Description: "What Sonarr would import from a download (download_id), several downloads (download_ids, 1 to 20, from a list_stuck_imports group) or a folder: each video file with what Sonarr matched and the rejections that stop it. importable means nothing permanent blocks it; has_file means importing replaces a file. " + untrustedShort,

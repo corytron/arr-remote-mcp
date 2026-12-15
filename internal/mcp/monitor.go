@@ -424,7 +424,7 @@ func (w *writes) registerMonitor(s *sdk.Server) {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &f}
 	}
 	sdk.AddTool(s, &sdk.Tool{Name: "set_monitored", Title: "Monitor or unmonitor",
-		Description: "Change what Sonarr monitors, only as the user asked. Exactly one target: the series (neither list), seasons (season_numbers) or episodes (episode_ids). monitor_new_items (all or none) goes only with the series target. A season's flag does not change its episodes' flags: for those give episode_ids. Without confirm it only previews what differs; confirm only when the user agrees. " + untrustedShort,
+		Description: "Change what Sonarr monitors, only as the user asked. Exactly one target: the series (neither list), seasons (season_numbers) or episodes (episode_ids). monitor_new_items (all or none) goes only with the series target. A season's flag does not change its episodes' flags: for those give episode_ids. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedShort,
 		Annotations: ann("Monitor or unmonitor")}, w.setMonitored)
 	sdk.AddTool(s, &sdk.Tool{Name: "rename_files", Title: "Rename episode files",
 		Description: "Rename a series' episode files (or one season's) to Sonarr's naming, only for a series the user named. This moves files on disk. Without confirm it only previews each file's current and new path (at most 500) and a plan_id. Confirm with the same arguments, confirm: true and that plan_id, only when the user agrees. preview_changed means the list changed and nothing was renamed: preview again. Waits up to 80 seconds, as run_command does. " + untrustedShort,

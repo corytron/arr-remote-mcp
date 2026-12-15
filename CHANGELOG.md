@@ -25,7 +25,7 @@ Speed: fewer calls for the same job, smaller answers, and no waiting where Sonar
 - A command that ends at once no longer costs a 2 second wait: the first checks come after 100 ms, 250 ms, 500 ms and 1 s (#47).
 - `mark_failed` and `remove_blocklist` take an optional `series_id` and look in the newest 50 rows first, so the usual case is one small read (#47).
 - Quality profiles, languages, download clients, indexers and the series list are kept in memory for a short time (5 minutes, 60 seconds and 30 seconds). A change made in Sonarr's own pages can show that much later; changes made through this server show at once. A title lookup is kept for 10 minutes (#47).
-- A read that fails in transit or with a 502, 503 or 504 is tried once more; writes are never retried (#47).
+- A read that fails in transit or with a 502, 503 or 504 is tried once more; writes are never retried, and neither are a release search or a scan of a download's files (#47).
 - Tool descriptions are shorter (the tool list a client loads is about a fifth smaller), and the full untrusted-data warning now sits once in the server instructions with a short form on each tool (#47).
 
 ### Fixed
