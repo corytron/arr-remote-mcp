@@ -573,6 +573,7 @@ var releaseTypes = map[string]bool{"unknown": true, "singleEpisode": true, "mult
 type importPlan struct {
 	items   []sonarr.ReprocessItem
 	changes [][]string
+	titles  map[int]string // series id → sanitized title, for the reprocess reply
 }
 
 func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in ManualImportIn) (*sdk.CallToolResult, ManualImportOut, error) {
@@ -617,6 +618,9 @@ func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in 
 	var ready []sonarr.ReprocessItem
 	for i, it := range plan.items {
 		c, ok := byPath[it.Path]
+		if ok && c.Series == nil && c.SeriesID > 0 { // the reprocess reply has seriesId, never series (research §7.3)
+			c.Series = &sonarr.Series{ID: c.SeriesID, Title: plan.titles[c.SeriesID]}
+		}
 		if !ok { // Sonarr dropped it: show what was asked, with no decision
 			c = sonarr.ImportCandidate{Path: it.Path, SeasonNumber: it.SeasonNumber, Quality: it.Quality, Languages: it.Languages,
 				ReleaseGroup: it.ReleaseGroup, Rejections: []sonarr.Rejection{{Reason: "Sonarr returned no decision for this file", Type: "permanent"}}}
@@ -772,6 +776,9 @@ func (w *writes) plan(ctx context.Context, cands []sonarr.ImportCandidate, files
 		oldTitle := ""
 		if c.Series != nil {
 			it.SeriesID, oldTitle = c.Series.ID, Sanitize(c.Series.Title)
+			if _, ok := titles[c.Series.ID]; !ok {
+				titles[c.Series.ID] = oldTitle
+			}
 		}
 		for _, e := range c.Episodes {
 			it.EpisodeIDs = append(it.EpisodeIDs, e.ID)
@@ -912,6 +919,7 @@ func (w *writes) plan(ctx context.Context, cands []sonarr.ImportCandidate, files
 		p.items = append(p.items, it)
 		p.changes = append(p.changes, changes)
 	}
+	p.titles = titles
 	return p, nil
 }
 

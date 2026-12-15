@@ -132,6 +132,7 @@ Paths below are relative to `src/` on `main` unless a branch is named.
 
 ### 7.3 Re-evaluating corrected metadata (the preview)
 - `POST /api/v3/manualimport` with `ManualImportReprocessResource[]`: `{path, seriesId, seasonNumber?, episodeIds[], quality, languages[], releaseGroup, downloadId, indexerFlags, releaseType}` (`ManualImportReprocessResource.cs`). This is `ReprocessItems`: Sonarr re-runs its import decision on the corrected values and returns each item with fresh `rejections`, `customFormats` and `customFormatScore`. **It changes nothing on disk or in the database**, which makes it the right preview for a correction.
+- The reply is the same `ManualImportReprocessResource[]`, not `ManualImportResource`: the series comes back as `seriesId` only, with **no `series` object**, and there is no `relativePath`, `name` or `size`. `episodes` is filled and `episodeIds` is cleared (`ManualImportController.ReprocessItems`).
 
 ### 7.4 Doing the import (the confirm)
 - `POST /api/v3/command` with `{name: "ManualImport", importMode: "auto"|"move"|"copy", files: [ManualImportFile]}` (`NzbDrone.Core/MediaFiles/EpisodeImport/Manual/ManualImportCommand.cs`, `ManualImportFile.cs`). Each file is `{path, folderName?, seriesId, episodeIds[], episodeFileId?, quality, languages[], releaseGroup, indexerFlags, releaseType, downloadId}`.
