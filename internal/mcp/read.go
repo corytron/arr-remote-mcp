@@ -313,6 +313,13 @@ func (r *reads) lookupSeries(ctx context.Context, _ *sdk.CallToolRequest, in Loo
 	}
 	res, err := r.c.LookupSeries(ctx, term)
 	if err != nil {
+		// A title search that timed out or got a 5xx is Sonarr's metadata
+		// service being slow or down (design §4); tvdb: stays as it was.
+		var se *sonarr.Error
+		if !strings.HasPrefix(strings.ToLower(term), "tvdb:") && errors.As(err, &se) && (se.Timeout || se.Status >= 500) {
+			r.log.Warn("sonarr lookup unavailable", "tool", "lookup_series", "err", err)
+			return nil, LookupOut{}, &toolError{CodeLookupUnavailable, "Sonarr's metadata search is slow or down. Try again in a minute, or look the series up as tvdb:<id>."}
+		}
 		return nil, LookupOut{}, sonarrErr(r.log, "lookup_series", "", err)
 	}
 	out := LookupOut{Results: []LookupResult{}}

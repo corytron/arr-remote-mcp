@@ -130,7 +130,8 @@ func NewServer(o Options) *sdk.Server {
 		WebsiteURL: "https://github.com/corytron/sonarr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
 		Instructions: instr + untrustedNote,
 	})
-	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now))
+	// The first is outermost: timing, then the deadline, then the recovery.
+	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now), toolDeadline(), toolRecovery(o.Log))
 	(&reads{c: o.Sonarr, log: o.Log}).register(s)
 	if o.Writes || o.Delete {
 		bg := o.Background

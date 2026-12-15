@@ -77,7 +77,7 @@ func toolTiming(log *slog.Logger, now func() time.Time) sdk.Middleware {
 			}
 			start := now()
 			res, err := next(ctx, method, req)
-			attrs := []any{"ms", now().Sub(start).Milliseconds()}
+			attrs := []any{"ms", now().Sub(start).Milliseconds(), "bytes", resultBytes(res)}
 			if p, ok := req.GetParams().(*sdk.CallToolParamsRaw); ok && p != nil {
 				attrs = append([]any{"tool", short(p.Name)}, attrs...)
 				var a struct {
@@ -103,6 +103,21 @@ func toolTiming(log *slog.Logger, now func() time.Time) sdk.Middleware {
 			return res, err
 		}
 	}
+}
+
+// resultBytes is the summed length of the text blocks of a tools/call result.
+func resultBytes(res sdk.Result) int {
+	r, ok := res.(*sdk.CallToolResult)
+	if !ok || r == nil {
+		return 0
+	}
+	n := 0
+	for _, c := range r.Content {
+		if t, ok := c.(*sdk.TextContent); ok {
+			n += len(t.Text)
+		}
+	}
+	return n
 }
 
 // toolResult is "ok" or the error code of a tools/call outcome.

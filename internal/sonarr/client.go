@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -45,6 +46,9 @@ type Error struct {
 	Status   int
 	Messages []string
 	Detail   string
+	// Timeout is set when the call ran out of time (its own deadline, or
+	// the caller's) rather than being refused or unreachable.
+	Timeout bool
 }
 
 func (e *Error) Error() string {
@@ -67,9 +71,12 @@ func KindOf(err error) Kind {
 type Config struct {
 	URL    string // http(s)://host:port[/urlbase], no trailing slash
 	APIKey string
-	HTTP   *http.Client // nil: a client with no redirects
+	HTTP   *http.Client // nil: a pooled transport (design §4, D19) and no redirects
 	Log    *slog.Logger
 	Now    func() time.Time
+	// NoCache switches the read cache off (design §4, D19). Production
+	// leaves it false.
+	NoCache bool
 }
 
 // Link is the background link check's view of Sonarr (design §4).
@@ -92,6 +99,33 @@ type Client struct {
 
 	mu   sync.Mutex
 	link Link
+
+	cache *cache
+}
+
+// Retry and lookup limits (design §4, D19). Variables so tests can shrink them.
+var (
+	// RetryWait is the pause before the one retry of a GET.
+	RetryWait = 200 * time.Millisecond
+	// LookupTimeout is the whole budget of GET /series/lookup, the retry
+	// included.
+	LookupTimeout = 20 * time.Second
+)
+
+// retryMinLeft is the least deadline a retry needs.
+const retryMinLeft = time.Second
+
+// newTransport is the shared, pooled transport (design §4, D19).
+func newTransport() *http.Transport {
+	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   5 * time.Second,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       90 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	}
 }
 
 // New validates cfg and returns a Client.
@@ -105,7 +139,7 @@ func New(cfg Config) (*Client, error) {
 	}
 	// Never follow a redirect, also with a caller's client: the key would go
 	// with it (design §4).
-	hc := &http.Client{}
+	hc := &http.Client{Transport: newTransport()}
 	if cfg.HTTP != nil {
 		cp := *cfg.HTTP
 		hc = &cp
@@ -117,7 +151,11 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Client{base: u, key: cfg.APIKey, hc: hc, log: cfg.Log, now: cfg.Now}, nil
+	c := &Client{base: u, key: cfg.APIKey, hc: hc, log: cfg.Log, now: cfg.Now}
+	if !cfg.NoCache {
+		c.cache = newCache()
+	}
+	return c, nil
 }
 
 // Link returns the latest link check.
@@ -177,57 +215,133 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 }
 
 func (c *Client) do(ctx context.Context, method, path string, q url.Values, body, out any, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	u := *c.base
-	u.Path = strings.TrimRight(c.base.Path, "/") + "/api/v3" + path
-	u.RawQuery = q.Encode()
-	var rd io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return &Error{Kind: KindBadResponse, Detail: "encode request: " + err.Error()}
-		}
-		rd = bytes.NewReader(b)
+	if method != http.MethodGet {
+		// A write empties the cache before it is sent and again when it
+		// is done, so no read that overlaps it can store a stale body.
+		c.invalidate()
+		defer c.invalidate()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u.String(), rd)
+	b, err := c.fetch(ctx, method, path, q, body, timeout)
 	if err != nil {
-		return &Error{Kind: KindUnreachable, Detail: "build request"}
-	}
-	req.Header.Set("X-Api-Key", c.key)
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return &Error{Kind: KindUnreachable, Detail: c.scrub(err.Error())}
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponse+1))
-	if err != nil {
-		return &Error{Kind: KindUnreachable, Status: resp.StatusCode, Detail: "read body: " + c.scrub(err.Error())}
-	}
-	if len(b) > MaxResponse {
-		return &Error{Kind: KindBadResponse, Status: resp.StatusCode, Detail: "response over 16 MiB"}
-	}
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return &Error{Kind: KindUnauthorized, Status: resp.StatusCode, Detail: method + " " + path}
-	case resp.StatusCode == http.StatusNotFound:
-		return &Error{Kind: KindNotFound, Status: resp.StatusCode, Detail: method + " " + path}
-	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusConflict:
-		return &Error{Kind: KindRejected, Status: resp.StatusCode, Messages: validationMessages(b), Detail: method + " " + path}
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		return &Error{Kind: KindBadResponse, Status: resp.StatusCode, Detail: method + " " + path}
+		return err
 	}
 	if out == nil || len(bytes.TrimSpace(b)) == 0 {
 		return nil
 	}
 	if err := json.Unmarshal(b, out); err != nil {
-		return &Error{Kind: KindBadResponse, Status: resp.StatusCode, Detail: method + " " + path + ": decode: " + err.Error()}
+		return &Error{Kind: KindBadResponse, Detail: method + " " + path + ": decode: " + err.Error()}
 	}
 	return nil
+}
+
+// isTimeout says whether err is a deadline, ours or the network's.
+func isTimeout(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
+// fetch sends the request, retrying a GET once (design §4, D19), and returns
+// the body of a 2xx answer.
+func (c *Client) fetch(ctx context.Context, method, path string, q url.Values, body any, timeout time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	u := *c.base
+	u.Path = strings.TrimRight(c.base.Path, "/") + "/api/v3" + path
+	u.RawQuery = q.Encode()
+	var payload []byte
+	if body != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
+			return nil, &Error{Kind: KindBadResponse, Detail: "encode request: " + err.Error()}
+		}
+	}
+	send := func() (*http.Response, error) {
+		var rd io.Reader
+		if payload != nil {
+			rd = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, u.String(), rd)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("X-Api-Key", c.key)
+		req.Header.Set("Accept", "application/json")
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		return c.hc.Do(req)
+	}
+	// canRetry: a GET, not yet retried, with enough of its deadline left.
+	retried := false
+	canRetry := func() bool {
+		if method != http.MethodGet || retried || ctx.Err() != nil {
+			return false
+		}
+		if dl, ok := ctx.Deadline(); ok && time.Until(dl) < retryMinLeft {
+			return false
+		}
+		return true
+	}
+	wait := RetryWait
+	var resp *http.Response
+	for {
+		var err error
+		resp, err = send()
+		if err != nil {
+			if canRetry() && ctx.Err() == nil {
+				retried = true
+				if sleepCtx(ctx, wait) {
+					continue
+				}
+			}
+			return nil, &Error{Kind: KindUnreachable, Detail: c.scrub(err.Error()), Timeout: isTimeout(err)}
+		}
+		if (resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusGatewayTimeout) && canRetry() {
+			retried = true
+			io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+			resp.Body.Close()
+			if sleepCtx(ctx, wait) {
+				continue
+			}
+			// The context ended during the wait: report the failure.
+			return nil, &Error{Kind: KindUnreachable, Detail: method + " " + path, Timeout: ctx.Err() == context.DeadlineExceeded}
+		}
+		break
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponse+1))
+	if err != nil {
+		return nil, &Error{Kind: KindUnreachable, Status: resp.StatusCode, Detail: "read body: " + c.scrub(err.Error()), Timeout: isTimeout(err)}
+	}
+	if len(b) > MaxResponse {
+		return nil, &Error{Kind: KindBadResponse, Status: resp.StatusCode, Detail: "response over 16 MiB"}
+	}
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return nil, &Error{Kind: KindUnauthorized, Status: resp.StatusCode, Detail: method + " " + path}
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, &Error{Kind: KindNotFound, Status: resp.StatusCode, Detail: method + " " + path}
+	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusConflict:
+		return nil, &Error{Kind: KindRejected, Status: resp.StatusCode, Messages: validationMessages(b), Detail: method + " " + path}
+	case resp.StatusCode < 200 || resp.StatusCode > 299:
+		return nil, &Error{Kind: KindBadResponse, Status: resp.StatusCode, Detail: method + " " + path}
+	}
+	return b, nil
+}
+
+// sleepCtx waits d and reports true, or reports false at once when ctx ends.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // scrub removes the key from a transport error string, should a URL or
