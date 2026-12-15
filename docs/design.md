@@ -285,10 +285,10 @@ The lock is held until the command ends or 30 min pass: a command still running 
   - `GET /release?episodeId` or `?seriesId&seasonNumber`. **This runs a live search on every indexer**: the description says to run it only when the user asks to pick a release by hand, and never in a loop.
   - Returns `{count, releases[]}`, at most 50, in Sonarr's order (approved first). Each is `{release_key, title, indexer, protocol, size_bytes, age_hours, seeders?, leechers?, quality, languages[], custom_format_score, full_season, season_number?, episode_numbers[], approved, rejections[]}`. **No URLs, `guid`, info hash or magnet link** (D17).
   - `release_key` is an opaque server-made key (an HMAC of indexer id and guid, 16 hex characters) kept in memory for 30 minutes with the guid and indexer id it stands for, the same lifetime as Sonarr's release cache.
-- `grab_release(release_key, confirm?)` (D17):
+- `grab_release(release_key, allow_rejected?, confirm?)` (D17):
   - An unknown or expired key is `release_expired`: search again.
   - Preview: the release as `search_releases` showed it, plus `effects` ("Sonarr sends this release to <download client>"), and the rejections. A rejected release (`approved: false`) needs `allow_rejected: true` on confirm, after the user agrees, as in `manual_import`.
-  - Confirm: `POST /release {guid, indexerId}`. Sonarr's own cache may have expired (it answers 404); that is `release_expired` too. Returns `{confirmed: true, title, download_client?}`.
+  - Confirm: `POST /release {guid, indexerId}`. Sonarr's own cache may have expired (it answers 404); that is `release_expired` too. Real Sonarr echoes the posted body, so the reply names no download client. Returns `{release, effects, confirmed: true, title, download_client?}`, where `download_client` is the name Sonarr gave in the search result, if any. A key grabs once: it is dropped after a successful grab, and a retry is `release_expired`. `search_releases` first checks the target with `GET /episode/{id}` or `GET /series/{id}` (`unknown_episode`, `unknown_series`), because Sonarr answers an unknown id on `GET /release` with 500.
 
 ### 5.4 Errors
 
@@ -305,7 +305,7 @@ Errors are tool errors (`isError: true`) with the text `{"error":{"code","messag
 | `unknown_series`, `already_added`, `choose_profile`, `choose_root_folder` | `add_series`, and every tool taking a `series_id` |
 | `invalid_command` | `run_command` |
 | `unknown_file`, `unknown_episode`, `unknown_quality`, `unknown_language`, `nothing_to_import` | `manual_import` |
-| `unknown_season`, `nothing_to_change`, `nothing_to_rename`, `preview_changed`, `release_expired` | release 2 writes (§5.3); `unknown_episode` also for `set_monitored` |
+| `unknown_season`, `nothing_to_change`, `nothing_to_rename`, `preview_changed`, `release_expired`, `rejected` (`grab_release` of a rejected release without `allow_rejected`) | release 2 writes (§5.3); `unknown_episode` also for `set_monitored` and `search_releases` |
 | `internal` | Anything else |
 
 Input that fails the schema is rejected by the SDK as a protocol error.

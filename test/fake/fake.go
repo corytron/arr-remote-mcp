@@ -55,6 +55,7 @@ type Server struct {
 	lookup     []lookupSeries
 	recycleBin string
 	renames    []renameItem // files whose name differs from the naming scheme
+	rel        releaseState
 
 	// Requests records "METHOD /path" of every authorized request.
 	Requests []string
@@ -189,6 +190,7 @@ func New() *Server {
 	mux.HandleFunc("GET /api/v3/command/{id}", s.getCommand)
 	mux.HandleFunc("POST /api/v3/command", s.postCommand)
 	s.registerMonitor(mux)
+	s.registerReleases(mux)
 	s.Server = httptest.NewServer(s.wrap(mux))
 	return s
 }
