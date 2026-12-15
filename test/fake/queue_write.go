@@ -24,6 +24,10 @@ const (
 	BlockC       = 20
 )
 
+// DLUnreadablePrefix starts the download ids whose GET /manualimport
+// answers 500, as Sonarr does when its folder scan fails.
+const DLUnreadablePrefix = "DL_unreadable"
+
 // LeakCanary is planted in every URL, guid and hash field of the seeded
 // history and blocklist rows: no tool output may ever hold it.
 const LeakCanary = "leak" + "-canary-" + "7f3a"

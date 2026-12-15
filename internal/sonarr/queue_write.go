@@ -31,6 +31,26 @@ func (c *Client) QueueByDownload(ctx context.Context, downloadID string) ([]Queu
 	return out, nil
 }
 
+// QueueByDownloads groups the queue records of every download id in ids
+// with one queue read (D19). Ids with no record are absent from the map.
+func (c *Client) QueueByDownloads(ctx context.Context, ids []string) (map[string][]QueueItem, error) {
+	page, err := c.Queue(ctx)
+	if err != nil {
+		return nil, err
+	}
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	out := map[string][]QueueItem{}
+	for _, q := range page.Records {
+		if want[q.DownloadID] {
+			out[q.DownloadID] = append(out[q.DownloadID], q)
+		}
+	}
+	return out, nil
+}
+
 // RemoveQueueRecords is DELETE /queue/bulk with {ids} in the body and the
 // three flags in the query.
 func (c *Client) RemoveQueueRecords(ctx context.Context, ids []int, removeFromClient, blocklist, skipRedownload bool) error {
@@ -60,10 +80,13 @@ type idPage[T any] struct {
 
 // The bounded scan that stands in for a lookup by id: Sonarr has no GET
 // by id for history or the blocklist and ignores sortKey=id (it sorts by
-// date), so rows are read newest first, a page at a time, up to
-// ScanMaxPages pages of ScanPageSize rows (5000 rows) or ScanDeadline.
-// They are variables so tests can shrink them.
+// date), so rows are read newest first. A first page of ScanFirstPage rows
+// answers a recent id in one small request; the loop then restarts from
+// page 1 at ScanPageSize, up to ScanMaxPages pages of ScanPageSize rows
+// (5000 rows) or ScanDeadline (design §4). An optional series narrows the
+// scan with seriesIds=. They are variables so tests can shrink them.
 var (
+	ScanFirstPage = 50
 	ScanPageSize  = 250
 	ScanMaxPages  = 20
 	ScanDeadline  = 20 * time.Second
@@ -72,26 +95,53 @@ var (
 
 // scanByID reads pages of path (newest first, Sonarr's default order) until
 // it finds the row with id. capped is true when the scan stopped before the
-// last page, so the row may exist further back.
-func scanByID[T any](ctx context.Context, c *Client, path string, id int, extra url.Values, idOf func(T) int) (row T, found, capped bool, err error) {
+// last page, so the row may exist further back. seriesID > 0 sends
+// seriesIds=<id>.
+func scanByID[T any](ctx context.Context, c *Client, path string, id, seriesID int, extra url.Values, idOf func(T) int) (row T, found, capped bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, ScanDeadline)
 	defer cancel()
+	read := func(page, size int) (idPage[T], error) {
+		q := url.Values{"page": {strconv.Itoa(page)}, "pageSize": {strconv.Itoa(size)}}
+		for k, v := range extra {
+			q[k] = v
+		}
+		if seriesID > 0 {
+			q.Set("seriesIds", strconv.Itoa(seriesID))
+		}
+		var pg idPage[T]
+		return pg, c.get(ctx, path, q, &pg)
+	}
+	find := func(pg idPage[T]) (T, bool) {
+		for _, r := range pg.Records {
+			if idOf(r) == id {
+				return r, true
+			}
+		}
+		var zero T
+		return zero, false
+	}
+	if ScanFirstPage > 0 && ScanFirstPage < ScanPageSize {
+		pg, err := read(1, ScanFirstPage)
+		if err != nil {
+			return row, false, false, err
+		}
+		if r, ok := find(pg); ok {
+			return r, true, false, nil
+		}
+		if len(pg.Records) == 0 || ScanFirstPage >= pg.TotalRecords {
+			return row, false, false, nil
+		}
+	}
 	for n := 1; ; n++ {
 		if n > ScanMaxPages {
 			return row, false, true, nil
 		}
-		q := url.Values{"page": {strconv.Itoa(n)}, "pageSize": {strconv.Itoa(ScanPageSize)}}
-		for k, v := range extra {
-			q[k] = v
-		}
-		var pg idPage[T]
-		if err := c.get(ctx, path, q, &pg); err != nil {
+		pg, err := read(n, ScanPageSize)
+		if err != nil {
 			return row, false, false, err
 		}
-		for _, r := range pg.Records {
-			if idOf(r) == id {
-				return r, true, false, nil
-			}
+		if r, ok := find(pg); ok {
+			return r, true, false, nil
 		}
 		if len(pg.Records) == 0 || n*ScanPageSize >= pg.TotalRecords {
 			return row, false, false, nil
@@ -99,21 +149,24 @@ func scanByID[T any](ctx context.Context, c *Client, path string, id int, extra 
 	}
 }
 
-// GrabbedHistoryByID scans the most recent grabbed events for id.
-func (c *Client) GrabbedHistoryByID(ctx context.Context, id int) (HistoryRow, bool, bool, error) {
-	return scanByID(ctx, c, "/history", id, url.Values{"eventType": {"1"}, "includeSeries": {"true"}, "includeEpisode": {"true"}},
+// GrabbedHistoryByID scans the most recent grabbed events for id, of one
+// series when seriesID > 0.
+func (c *Client) GrabbedHistoryByID(ctx context.Context, id, seriesID int) (HistoryRow, bool, bool, error) {
+	return scanByID(ctx, c, "/history", id, seriesID, url.Values{"eventType": {"1"}, "includeSeries": {"true"}, "includeEpisode": {"true"}},
 		func(r HistoryRow) int { return r.ID })
 }
 
-// AnyHistoryByID scans the most recent events of every type for id.
-func (c *Client) AnyHistoryByID(ctx context.Context, id int) (HistoryRow, bool, bool, error) {
-	return scanByID(ctx, c, "/history", id, url.Values{"includeSeries": {"true"}, "includeEpisode": {"true"}},
+// AnyHistoryByID scans the most recent events of every type for id, of one
+// series when seriesID > 0.
+func (c *Client) AnyHistoryByID(ctx context.Context, id, seriesID int) (HistoryRow, bool, bool, error) {
+	return scanByID(ctx, c, "/history", id, seriesID, url.Values{"includeSeries": {"true"}, "includeEpisode": {"true"}},
 		func(r HistoryRow) int { return r.ID })
 }
 
-// BlocklistRowByID scans the most recent blocklist items for id.
-func (c *Client) BlocklistRowByID(ctx context.Context, id int) (BlocklistRow, bool, bool, error) {
-	return scanByID(ctx, c, "/blocklist", id, nil, func(r BlocklistRow) int { return r.ID })
+// BlocklistRowByID scans the most recent blocklist items for id, of one
+// series when seriesID > 0.
+func (c *Client) BlocklistRowByID(ctx context.Context, id, seriesID int) (BlocklistRow, bool, bool, error) {
+	return scanByID(ctx, c, "/blocklist", id, seriesID, nil, func(r BlocklistRow) int { return r.ID })
 }
 
 // MarkHistoryFailed is POST /history/failed/{id}: Sonarr marks the grab

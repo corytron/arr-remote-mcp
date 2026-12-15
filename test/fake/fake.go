@@ -762,6 +762,10 @@ func (s *Server) getCandidates(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Object reference not set to an instance of an object.", http.StatusInternalServerError)
 		return
 	}
+	if strings.HasPrefix(key, DLUnreadablePrefix) { // the candidates of this download cannot be read
+		http.Error(w, "Object reference not set to an instance of an object.", http.StatusInternalServerError)
+		return
+	}
 	out := []map[string]any{}
 	for _, c := range s.candidates[key] {
 		out = append(out, s.candidateJSON(c, nil))

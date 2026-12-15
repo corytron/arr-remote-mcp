@@ -1,0 +1,16 @@
+{
+  "confirmed": true,
+  "not_found": [
+    "DL_nope"
+  ],
+  "removed": [
+    {
+      "download_id": "DL_blocked0002",
+      "removed_records": 1
+    },
+    {
+      "download_id": "DL_seasonpack06",
+      "removed_records": 2
+    }
+  ]
+}
