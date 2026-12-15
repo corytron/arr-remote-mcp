@@ -105,10 +105,8 @@ func (s *Server) airOf(e *episode) time.Time {
 	return time.Date(2024, 1, 1, 2, 0, 0, 0, time.UTC).AddDate(0, 0, 100*e.Season+7*(e.Number-1))
 }
 
-func (s *Server) monitoredOf(e *episode) bool {
-	x := s.seriesOf(e.SeriesID)
-	return x != nil && x.Monitored && !containsInt(x.Unmonitored, e.Season)
-}
+// monitoredOf is the episode's own flag: Sonarr stores monitoring per episode.
+func (s *Server) monitoredOf(e *episode) bool { return !e.Unmon }
 
 func containsInt(xs []int, v int) bool {
 	for _, x := range xs {

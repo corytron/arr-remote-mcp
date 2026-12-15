@@ -56,6 +56,8 @@ type Server struct {
 	nextID     int
 	lookup     []lookupSeries
 	recycleBin string
+	renames    []renameItem // files whose name differs from the naming scheme
+	rel        releaseState
 
 	// Requests records "METHOD /path" of every authorized request.
 	Requests []string
@@ -88,6 +90,7 @@ type series struct {
 	Added            string
 	SizeBySeason     map[int]int64
 	AltTitles        []string
+	NewItems         string // monitorNewItems; empty means all
 }
 
 type episode struct {
@@ -95,6 +98,7 @@ type episode struct {
 	Title                        string
 	HasFile                      bool
 	Aired                        bool
+	Unmon                        bool // not monitored
 }
 
 type queueItem struct {
@@ -188,6 +192,8 @@ func New() *Server {
 	mux.HandleFunc("GET /api/v3/command/{id}", s.getCommand)
 	mux.HandleFunc("POST /api/v3/command", s.postCommand)
 	s.registerRelease2Read(mux)
+	s.registerMonitor(mux)
+	s.registerReleases(mux)
 	s.Server = httptest.NewServer(s.wrap(mux))
 	return s
 }
@@ -221,6 +227,12 @@ func (s *Server) seed() {
 	add(1, 2, 8, true, true) // 3 files, 5 aired, 8 total
 	add(2, 1, 6, true, true)
 	add(3, 1, 4, false, false)
+	// Sonarr stores monitoring per episode: seed each episode's flag from its
+	// series and season, as Sonarr does when they are unmonitored.
+	for _, e := range s.episodes {
+		x := s.seriesOf(e.SeriesID)
+		e.Unmon = x == nil || !x.Monitored || slices.Contains(x.Unmonitored, e.Season)
+	}
 	s.lookup = []lookupSeries{
 		{Title: "Moonwake Station", Year: 2024, TvdbID: 900010, Status: "continuing", Network: "Example Four",
 			Overview: "A night-shift crew keeps a lunar relay running.", Seasons: 2, Folder: "Moonwake Station", SeriesType: "standard"},
@@ -447,7 +459,7 @@ func (s *Server) seriesJSON(x *series) map[string]any {
 	}
 	m := map[string]any{"id": x.ID, "title": x.Title, "sortTitle": x.SortTitle, "year": x.Year, "tvdbId": x.TvdbID,
 		"status": x.Status, "ended": x.Status == "ended", "overview": x.Overview, "network": x.Network, "monitored": x.Monitored,
-		"monitorNewItems": "all", "seriesType": x.SeriesType, "seasonFolder": true, "path": x.Path, "rootFolderPath": x.Root,
+		"monitorNewItems": newItems(x), "seriesType": x.SeriesType, "seasonFolder": true, "path": x.Path, "rootFolderPath": x.Root,
 		"qualityProfileId": x.ProfileID, "languageProfileId": 1, "tags": []int{}, "genres": x.Genres, "added": x.Added,
 		"alternateTitles": alts, "seasons": seasons, "statistics": stats, "runtime": 45,
 		"images":  []map[string]any{{"coverType": "poster", "remoteUrl": "https://images.example.net/p.jpg"}},
@@ -612,7 +624,7 @@ func (s *Server) listEpisodes(w http.ResponseWriter, r *http.Request) {
 
 func episodeJSON(e *episode) map[string]any {
 	return map[string]any{"id": e.ID, "seriesId": e.SeriesID, "seasonNumber": e.Season, "episodeNumber": e.Number,
-		"title": e.Title, "hasFile": e.HasFile, "monitored": true, "episodeFileId": 0, "airDateUtc": "2026-01-01T02:00:00Z"}
+		"title": e.Title, "hasFile": e.HasFile, "monitored": !e.Unmon, "episodeFileId": 0, "airDateUtc": "2026-01-01T02:00:00Z"}
 }
 
 // ---- queue and manual import ----
@@ -897,6 +909,9 @@ func (s *Server) postCommand(w http.ResponseWriter, r *http.Request) {
 	c := &command{ID: s.nextID, Name: name, Body: body, Status: "queued", Result: "unknown", Queued: fakeEpoch.Add(time.Duration(s.nextID) * time.Second), Steps: max(s.CommandSteps, 1)}
 	if p, _ := body["path"].(string); name == "DownloadedEpisodesScan" && p == "/fail" {
 		c.Fail = true
+	}
+	if name == "RenameFiles" {
+		c.onComplete = func() { s.completeRename(body) }
 	}
 	if name == "ManualImport" {
 		c.onComplete = func() { s.completeImport(body) }

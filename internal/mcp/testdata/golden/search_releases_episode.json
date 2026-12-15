@@ -1,0 +1,70 @@
+{
+  "count": 3,
+  "releases": [
+    {
+      "age_hours": 5.5,
+      "approved": true,
+      "custom_format_score": 10,
+      "episode_numbers": [
+        1
+      ],
+      "full_season": false,
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "rejections": [],
+      "release_key": "KEY0",
+      "season_number": 1,
+      "size_bytes": 2147483648,
+      "title": "The.Quiet.Harbor.S01E01.WEBDL-1080p-GRP"
+    },
+    {
+      "age_hours": 30.3,
+      "approved": true,
+      "custom_format_score": 10,
+      "episode_numbers": [
+        1
+      ],
+      "full_season": false,
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "leechers": 3,
+      "protocol": "torrent",
+      "quality": "WEBDL-1080p",
+      "rejections": [],
+      "release_key": "KEY1",
+      "season_number": 1,
+      "seeders": 42,
+      "size_bytes": 1610612736,
+      "title": "The.Quiet.Harbor.S01E01.WEBDL-1080p-GRP"
+    },
+    {
+      "age_hours": 2400,
+      "approved": false,
+      "custom_format_score": 10,
+      "episode_numbers": [
+        1
+      ],
+      "full_season": false,
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "protocol": "usenet",
+      "quality": "HDTV-720p",
+      "rejections": [
+        "Quality HDTV-720p is not wanted in profile",
+        "Release is older than 2000 minutes"
+      ],
+      "release_key": "KEY2",
+      "season_number": 1,
+      "size_bytes": 734003200,
+      "title": "The.Quiet.Harbor.S01E01.HDTV-720p-GRP"
+    }
+  ]
+}
