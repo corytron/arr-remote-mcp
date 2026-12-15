@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
 	"github.com/corytron/sonarr-remote-mcp/test/fake"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -278,5 +279,39 @@ func TestQueueWriteToolDescriptions(t *testing.T) {
 	}
 	if len(got) != 3 || !*got["remove_from_queue"] || *got["mark_failed"] || *got["remove_blocklist"] {
 		t.Fatalf("destructive hints: %v", got)
+	}
+}
+
+// Sonarr lists history and the blocklist newest first, not in id order, and
+// the lookup scans pages: the target may be on a later page, and past the
+// cap it is reported as not searched.
+func TestLookupScansPagesAndCaps(t *testing.T) {
+	oldSize, oldPages := sonarr.ScanPageSize, sonarr.ScanMaxPages
+	t.Cleanup(func() { sonarr.ScanPageSize, sonarr.ScanMaxPages = oldSize, oldPages })
+	sonarr.ScanPageSize, sonarr.ScanMaxPages = 1, 3
+	r, _ := writeRig(t, nil)
+	cs := r.session(t)
+	// Grabbed, newest first: 120, 101. Id 101 is on page 2 (and in id order it is first).
+	m := structured(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed}))
+	if m["history_id"].(float64) != fake.HistGrabbed {
+		t.Fatalf("%v", m)
+	}
+	// Blocklist newest first: 15, 11, 20. Id 20 is on page 3.
+	m = structured(t, call(t, cs, "remove_blocklist", map[string]any{"blocklist_id": fake.BlockC}))
+	if m["blocklist_id"].(float64) != fake.BlockC {
+		t.Fatalf("%v", m)
+	}
+	// A non-grabbed event is found by the unfiltered scan: invalid_input, not not_found.
+	wantCode(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistImported}), CodeInvalidInput)
+	// One page only: the third blocklist item is beyond the scan.
+	sonarr.ScanMaxPages = 2
+	res := call(t, cs, "remove_blocklist", map[string]any{"blocklist_id": fake.BlockC})
+	wantCode(t, res, CodeNotFound)
+	if !strings.Contains(text(res), "most recent") {
+		t.Fatalf("no scan limit in message: %s", text(res))
+	}
+	wantCode(t, call(t, cs, "mark_failed", map[string]any{"history_id": 99999}), CodeNotFound)
+	if len(r.fake.Writes()) != 0 {
+		t.Fatal("a lookup wrote")
 	}
 }

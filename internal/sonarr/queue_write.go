@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 )
 
 // Release 2 queue, history and blocklist calls (design §5.3, research §9):
 // DELETE /queue/bulk, POST /history/failed/{id} and DELETE /blocklist/{id},
 // with the lookups they need. Sonarr has no GET /history/{id} and no
-// GET /blocklist/{id}, so one row is found by binary search over the paged
-// list sorted by id (about 15 small requests for 50 000 rows).
+// GET /blocklist/{id}, and ignores sortKey=id, so one row is found by a
+// bounded scan of the newest rows (research §9).
 
 // QueueByDownload returns every queue record that carries downloadID: one
 // per episode for a season pack (research §7.1).
@@ -83,70 +84,62 @@ type idPage[T any] struct {
 	Records      []T `json:"records"`
 }
 
-// maxProbes bounds the binary search (2^40 rows is far beyond any library).
-const maxProbes = 40
+// The bounded scan that stands in for a lookup by id: Sonarr has no GET
+// by id for history or the blocklist and ignores sortKey=id (it sorts by
+// date), so rows are read newest first, a page at a time, up to
+// ScanMaxPages pages of ScanPageSize rows (5000 rows) or ScanDeadline.
+// They are variables so tests can shrink them.
+var (
+	ScanPageSize  = 250
+	ScanMaxPages  = 20
+	ScanDeadline  = 20 * time.Second
+	ScanRowsLimit = func() int { return ScanPageSize * ScanMaxPages }
+)
 
-// findByID looks one row up in a paged list that Sonarr can sort by id.
-func findByID[T any](ctx context.Context, c *Client, path string, id int, extra url.Values, idOf func(T) int) (T, bool, error) {
-	var zero T
-	probe := func(n int) (T, int, error) {
-		q := url.Values{"page": {strconv.Itoa(n)}, "pageSize": {"1"}, "sortKey": {"id"}, "sortDirection": {"ascending"}}
+// scanByID reads pages of path (newest first, Sonarr's default order) until
+// it finds the row with id. capped is true when the scan stopped before the
+// last page, so the row may exist further back.
+func scanByID[T any](ctx context.Context, c *Client, path string, id int, extra url.Values, idOf func(T) int) (row T, found, capped bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, ScanDeadline)
+	defer cancel()
+	for n := 1; ; n++ {
+		if n > ScanMaxPages {
+			return row, false, true, nil
+		}
+		q := url.Values{"page": {strconv.Itoa(n)}, "pageSize": {strconv.Itoa(ScanPageSize)}}
 		for k, v := range extra {
 			q[k] = v
 		}
 		var pg idPage[T]
 		if err := c.get(ctx, path, q, &pg); err != nil {
-			return zero, 0, err
+			return row, false, false, err
 		}
-		if len(pg.Records) == 0 {
-			return zero, pg.TotalRecords, nil
+		for _, r := range pg.Records {
+			if idOf(r) == id {
+				return r, true, false, nil
+			}
 		}
-		return pg.Records[0], pg.TotalRecords, nil
-	}
-	if id <= 0 {
-		return zero, false, nil
-	}
-	first, total, err := probe(1)
-	if err != nil || total == 0 {
-		return zero, false, err
-	}
-	switch got := idOf(first); {
-	case got == id:
-		return first, true, nil
-	case got > id:
-		return zero, false, nil
-	}
-	lo, hi := 2, total
-	for i := 0; i < maxProbes && lo <= hi; i++ {
-		mid := (lo + hi) / 2
-		row, _, err := probe(mid)
-		if err != nil {
-			return zero, false, err
-		}
-		got := idOf(row)
-		switch {
-		case got == 0: // the list shrank under us
-			hi = mid - 1
-		case got == id:
-			return row, true, nil
-		case got < id:
-			lo = mid + 1
-		default:
-			hi = mid - 1
+		if len(pg.Records) == 0 || n*ScanPageSize >= pg.TotalRecords {
+			return row, false, false, nil
 		}
 	}
-	return zero, false, nil
 }
 
-// HistoryRowByID finds one history record, with its series and episode.
-func (c *Client) HistoryRowByID(ctx context.Context, id int) (HistoryRow, bool, error) {
-	return findByID(ctx, c, "/history", id, url.Values{"includeSeries": {"true"}, "includeEpisode": {"true"}},
+// GrabbedHistoryByID scans the most recent grabbed events for id.
+func (c *Client) GrabbedHistoryByID(ctx context.Context, id int) (HistoryRow, bool, bool, error) {
+	return scanByID(ctx, c, "/history", id, url.Values{"eventType": {"1"}, "includeSeries": {"true"}, "includeEpisode": {"true"}},
 		func(r HistoryRow) int { return r.ID })
 }
 
-// BlocklistRowByID finds one blocklist item, with its series.
-func (c *Client) BlocklistRowByID(ctx context.Context, id int) (BlocklistRow, bool, error) {
-	return findByID(ctx, c, "/blocklist", id, nil, func(r BlocklistRow) int { return r.ID })
+// AnyHistoryByID scans the most recent events of every type for id.
+func (c *Client) AnyHistoryByID(ctx context.Context, id int) (HistoryRow, bool, bool, error) {
+	return scanByID(ctx, c, "/history", id, url.Values{"includeSeries": {"true"}, "includeEpisode": {"true"}},
+		func(r HistoryRow) int { return r.ID })
+}
+
+// BlocklistRowByID scans the most recent blocklist items for id.
+func (c *Client) BlocklistRowByID(ctx context.Context, id int) (BlocklistRow, bool, bool, error) {
+	return scanByID(ctx, c, "/blocklist", id, nil, func(r BlocklistRow) int { return r.ID })
 }
 
 // MarkHistoryFailed is POST /history/failed/{id}: Sonarr marks the grab

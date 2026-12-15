@@ -235,17 +235,24 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 		return fail(&toolError{CodeInvalidInput, "history_id must be a positive history id from get_history."})
 	}
 	lookup := func() (sonarr.HistoryRow, error) {
-		h, ok, err := w.c.HistoryRowByID(ctx, in.HistoryID)
+		h, ok, capped, err := w.c.GrabbedHistoryByID(ctx, in.HistoryID)
 		if err != nil {
 			return h, sonarrErr(w.log, "mark_failed", "", err)
 		}
-		if !ok {
-			return h, &toolError{CodeNotFound, "Sonarr has no history event " + strconv.Itoa(in.HistoryID) + "."}
+		if ok {
+			return h, nil
 		}
-		if h.EventType != "grabbed" {
-			return h, &toolError{CodeInvalidInput, "history_id must be a grabbed event; this one is " + historyEventPreview(h).EventType + "."}
+		if !capped {
+			// Not among the grabbed events: tell a different event type from an unknown id.
+			o, found, _, err := w.c.AnyHistoryByID(ctx, in.HistoryID)
+			if err != nil {
+				return h, sonarrErr(w.log, "mark_failed", "", err)
+			}
+			if found {
+				return h, &toolError{CodeInvalidInput, "history_id must be a grabbed event; this one is " + historyEventPreview(o).EventType + "."}
+			}
 		}
-		return h, nil
+		return h, &toolError{CodeNotFound, "Sonarr has no grabbed event " + strconv.Itoa(in.HistoryID) + " among the most recent " + strconv.Itoa(sonarr.ScanRowsLimit()) + " grabbed events (the only ones searched)."}
 	}
 	if !in.Confirm {
 		h, err := lookup()
@@ -330,12 +337,12 @@ func (w *writes) removeBlocklist(ctx context.Context, req *sdk.CallToolRequest, 
 		return fail(&toolError{CodeInvalidInput, "blocklist_id must be a positive id from list_blocklist."})
 	}
 	lookup := func() (sonarr.BlocklistRow, error) {
-		b, ok, err := w.c.BlocklistRowByID(ctx, in.BlocklistID)
+		b, ok, _, err := w.c.BlocklistRowByID(ctx, in.BlocklistID)
 		if err != nil {
 			return b, sonarrErr(w.log, "remove_blocklist", "", err)
 		}
 		if !ok {
-			return b, &toolError{CodeNotFound, "Sonarr has no blocklist item " + strconv.Itoa(in.BlocklistID) + "."}
+			return b, &toolError{CodeNotFound, "Sonarr has no blocklist item " + strconv.Itoa(in.BlocklistID) + " among the most recent " + strconv.Itoa(sonarr.ScanRowsLimit()) + " blocklist items (the only ones searched)."}
 		}
 		return b, nil
 	}
