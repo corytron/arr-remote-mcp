@@ -1,0 +1,58 @@
+{
+  "count": 3,
+  "items": [
+    {
+      "blocklist_id": 7002,
+      "date": "2026-12-12T09:00:00Z",
+      "episode_ids": [
+        122,
+        123
+      ],
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "message": "Manually blocklisted",
+      "protocol": "torrent",
+      "quality": "Bluray-1080p",
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01.1080p.BluRay-X"
+    },
+    {
+      "blocklist_id": 7001,
+      "date": "2026-12-10T05:01:00Z",
+      "episode_ids": [
+        115
+      ],
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "message": "Download failed: par2 repair failed",
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "source_title": "The.Quiet.Harbor.S02E05.1080p.WEB-DL-BAD"
+    },
+    {
+      "blocklist_id": 7003,
+      "date": "2026-11-01T09:00:00Z",
+      "episode_ids": [
+        119
+      ],
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01E01.720p"
+    }
+  ],
+  "page": 1,
+  "total": 3
+}

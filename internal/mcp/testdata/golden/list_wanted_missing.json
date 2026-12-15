@@ -1,0 +1,26 @@
+{
+  "count": 2,
+  "episodes": [
+    {
+      "air_date_utc": "2026-12-14T02:00:00Z",
+      "episode_id": 115,
+      "episode_number": 5,
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "title": "Episode 5"
+    },
+    {
+      "air_date_utc": "2026-12-07T02:00:00Z",
+      "episode_id": 114,
+      "episode_number": 4,
+      "season_number": 2,
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "title": "Episode 4"
+    }
+  ],
+  "kind": "missing",
+  "page": 1,
+  "total": 2
+}

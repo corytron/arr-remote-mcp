@@ -50,6 +50,8 @@ type Server struct {
 	episodes   []*episode
 	queue      []queueItem
 	candidates map[string][]candidate // by download id or folder
+	histEvents []histEvent
+	blocked    []blockItem
 	commands   []*command
 	nextID     int
 	lookup     []lookupSeries
@@ -185,6 +187,7 @@ func New() *Server {
 	mux.HandleFunc("GET /api/v3/command", s.listCommands)
 	mux.HandleFunc("GET /api/v3/command/{id}", s.getCommand)
 	mux.HandleFunc("POST /api/v3/command", s.postCommand)
+	s.registerRelease2Read(mux)
 	s.Server = httptest.NewServer(s.wrap(mux))
 	return s
 }
@@ -605,7 +608,7 @@ func (s *Server) listEpisodes(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, e := range s.episodes {
 		if e.SeriesID == sid && (!hasSeason || e.Season == season) {
-			out = append(out, episodeJSON(e))
+			out = append(out, s.epJSON(e))
 		}
 	}
 	s.writeJSON(w, out)

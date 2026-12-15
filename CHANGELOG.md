@@ -9,6 +9,9 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+- Six new read tools: `get_calendar` (what airs in the next days), `list_wanted` (missing or below-cutoff episodes), `get_history`, `get_episodes` (every episode of a series with its file), `list_blocklist` and `parse_release`. History shows only a fixed set of fields, never download URLs or indexer identifiers (#34).
+
 ## 1.0 beta 2 (2026-12-15)
 
 Manual import works against a real Sonarr: in beta 1 it refused every file as "incomplete".
