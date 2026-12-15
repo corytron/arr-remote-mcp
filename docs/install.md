@@ -486,7 +486,7 @@ Whenever the server needs you (approving Claude in Part 7, opening `/sessions`),
 5. You should now see **Authorize access**, with the warning **"Only approve if you just clicked Connect in your own claude.ai. Anyone can send you this link."**, the line "The application at **claude.ai** asks to:" and these lines (§3.1):
    - "Read your Sonarr library, queue and health" (`sonarr:read`), always.
    - "Stay connected" (`offline_access`).
-   - A checkbox, **ticked by default**: "Add series, run searches and scans, and import stuck downloads" (`sonarr:write`). It is there when writes are on. **Untick it for a read-only connection.**
+   - A checkbox, **ticked by default**: "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" (`sonarr:write`). It is there when writes are on. **Untick it for a read-only connection.**
    - A checkbox, **unticked by default**: "Delete series (and, when asked, their files)" (`sonarr:delete`). It is there only when you turned deleting on. Tick it only if you want Claude to be able to ask to delete.
 6. Click **Approve**. You are sent back to claude.ai, and the connector shows as connected.
 

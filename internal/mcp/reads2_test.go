@@ -50,7 +50,11 @@ func TestHistoryDetailsAreAnAllowlist(t *testing.T) {
 	if !strings.Contains(out, `"imported_path"`) || !strings.Contains(out, `"indexer":"Indexer One"`) {
 		t.Fatalf("allowed details are missing: %s", out)
 	}
-	for _, bad := range []string{"downloadUrl", "nzbInfoUrl", "guid", fake.Marker, "indexer.example.net", "droppedPath", "downloadurl", "http"} {
+	// A URL in a message keeps only its scheme and host.
+	if !strings.Contains(out, "par2 repair failed - https://help.example.org/…") {
+		t.Errorf("message URL not cut to its host: %s", out)
+	}
+	for _, bad := range []string{"downloadUrl", "nzbInfoUrl", "guid", fake.Marker, "indexer.example.net", "droppedPath", "downloadurl", "not-complete"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("history output contains %q", bad)
 		}
@@ -60,7 +64,7 @@ func TestHistoryDetailsAreAnAllowlist(t *testing.T) {
 func TestHistoryFiltersAndSanitizing(t *testing.T) {
 	cs := newRig(t, nil).session(t)
 	m := structured(t, call(t, cs, "get_history", map[string]any{"limit": 2}))
-	if m["total"].(float64) != 10 || m["count"].(float64) != 2 {
+	if m["total"].(float64) != 11 || m["count"].(float64) != 2 {
 		t.Fatalf("paging: %v", m)
 	}
 	m = structured(t, call(t, cs, "get_history", map[string]any{"event_type": "failed"}))
@@ -71,6 +75,47 @@ func TestHistoryFiltersAndSanitizing(t *testing.T) {
 	m = structured(t, call(t, cs, "get_history", map[string]any{"download_id": fake.HistDL}))
 	if m["total"].(float64) != 2 {
 		t.Fatalf("download filter: %v", m)
+	}
+	// imported covers both import kinds (Sonarr's eventType 2 and 3).
+	m = structured(t, call(t, cs, "get_history", map[string]any{"event_type": "imported", "limit": 50}))
+	kinds := map[float64]bool{}
+	for _, e := range m["events"].([]any) {
+		em := e.(map[string]any)
+		if em["event_type"] != "imported" {
+			t.Fatalf("not mapped: %v", em)
+		}
+		kinds[em["history_id"].(float64)] = true
+	}
+	if !kinds[9007] || !kinds[9002] || len(kinds) != 3 {
+		t.Fatalf("imported events: %v", kinds)
+	}
+}
+
+// Sonarr answers a series filter for an unknown id with an empty page; the
+// tools say unknown_series instead (design §5.4).
+func TestSeriesFiltersUnknownSeries(t *testing.T) {
+	cs := newRig(t, nil).session(t)
+	wantCode(t, call(t, cs, "get_history", map[string]any{"series_id": 99}), CodeUnknownSeries)
+	wantCode(t, call(t, cs, "list_blocklist", map[string]any{"series_id": 99}), CodeUnknownSeries)
+	// A real series with nothing to show is still an empty page.
+	m := structured(t, call(t, cs, "get_history", map[string]any{"series_id": 3}))
+	if m["total"].(float64) != 0 {
+		t.Fatalf("%v", m)
+	}
+}
+
+func TestEpisodesCap(t *testing.T) {
+	old := MaxEpisodes
+	t.Cleanup(func() { MaxEpisodes = old })
+	MaxEpisodes = 10
+	cs := newRig(t, nil).session(t)
+	m := structured(t, call(t, cs, "get_episodes", map[string]any{"series_id": 1}))
+	if m["count"].(float64) != 10 || m["total"].(float64) != 18 || m["truncated"] != true {
+		t.Fatalf("%v", m)
+	}
+	m = structured(t, call(t, cs, "get_episodes", map[string]any{"series_id": 1, "season_number": 2}))
+	if m["truncated"] != false || m["count"] != m["total"] {
+		t.Fatalf("one season: %v", m)
 	}
 }
 
@@ -95,6 +140,8 @@ func TestRelease2ReadInputErrors(t *testing.T) {
 		{"get_history", map[string]any{"series_id": 1, "download_id": "x"}, CodeInvalidInput},
 		{"get_history", map[string]any{"event_type": "bogus"}, CodeInvalidInput},
 		{"get_history", map[string]any{"limit": 51}, CodeInvalidInput},
+		{"get_history", map[string]any{"download_id": strings.Repeat("d", 201)}, CodeInvalidInput},
+		{"get_import_candidates", map[string]any{"download_id": strings.Repeat("d", 201)}, CodeInvalidInput},
 		{"get_episodes", map[string]any{"series_id": 0}, CodeInvalidInput},
 		{"get_episodes", map[string]any{"series_id": 1, "season_number": -1}, CodeInvalidInput},
 		{"get_episodes", map[string]any{"series_id": 99}, CodeUnknownSeries},
@@ -169,5 +216,14 @@ func TestBlocklistNoURLs(t *testing.T) {
 	}
 	if strings.Contains(text(res), "<i>") {
 		t.Fatal("not sanitized")
+	}
+	// The message's link keeps only its host: no user info, path or key.
+	if !strings.Contains(text(res), `cannot be completed - https://indexer.example.net/…`) {
+		t.Fatalf("message URL not cut to its host: %s", text(res))
+	}
+	for _, bad := range []string{fake.Marker, "apikey", "user:pw", "getnzb"} {
+		if strings.Contains(text(res), bad) {
+			t.Errorf("blocklist output contains %q", bad)
+		}
 	}
 }

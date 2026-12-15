@@ -150,13 +150,13 @@ func (c *Client) Wanted(ctx context.Context, cutoff bool, page, size int) (Wante
 type HistoryQuery struct {
 	SeriesID, EpisodeID int
 	DownloadID          string
-	EventType           string
+	EventTypes          []string
 	Size                int
 }
 
 // eventTypeIDs are Sonarr's EpisodeHistoryEventType values (the history
 // filter takes the number).
-var eventTypeIDs = map[string]int{"grabbed": 1, "downloadFolderImported": 3, "downloadFailed": 4,
+var eventTypeIDs = map[string]int{"grabbed": 1, "seriesFolderImported": 2, "downloadFolderImported": 3, "downloadFailed": 4,
 	"episodeFileDeleted": 5, "episodeFileRenamed": 6, "downloadIgnored": 7}
 
 // History is one page (the first) of GET /history, newest first.
@@ -172,8 +172,10 @@ func (c *Client) History(ctx context.Context, f HistoryQuery) (HistoryPage, erro
 	if f.DownloadID != "" {
 		q.Set("downloadId", f.DownloadID)
 	}
-	if id, ok := eventTypeIDs[f.EventType]; ok {
-		q.Set("eventType", strconv.Itoa(id))
+	for _, t := range f.EventTypes { // repeated keys: Sonarr answers the union
+		if id, ok := eventTypeIDs[t]; ok {
+			q.Add("eventType", strconv.Itoa(id))
+		}
 	}
 	var out HistoryPage
 	err := c.get(ctx, "/history", q, &out)

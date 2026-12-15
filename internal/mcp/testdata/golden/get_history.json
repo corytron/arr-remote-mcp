@@ -1,5 +1,5 @@
 {
-  "count": 10,
+  "count": 11,
   "events": [
     {
       "date": "2026-12-14T09:00:00Z",
@@ -150,7 +150,7 @@
       "details": {
         "download_client": "Grabber",
         "indexer": "Indexer Two",
-        "message": "Download failed: par2 repair failed",
+        "message": "Download failed: par2 repair failed - https://help.example.org/…",
         "protocol": "usenet",
         "release_group": "BAD",
         "size_bytes": 1073741824
@@ -215,7 +215,26 @@
       "series_id": 1,
       "series_title": "The Quiet Harbor",
       "source_title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL-EXAMPLE"
+    },
+    {
+      "date": "2026-12-01T08:00:00Z",
+      "details": {
+        "imported_path": "/tv/Lanterns of Vell/Season 01/lv.s01e01.mkv",
+        "size_bytes": 734003200
+      },
+      "episode_id": 119,
+      "episode_number": 1,
+      "event_type": "imported",
+      "history_id": 9007,
+      "languages": [
+        "English"
+      ],
+      "quality": "WEBDL-1080p",
+      "season_number": 1,
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "source_title": "Lanterns.of.Vell.S01E01.720p"
     }
   ],
-  "total": 10
+  "total": 11
 }

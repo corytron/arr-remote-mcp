@@ -111,5 +111,7 @@
     }
   ],
   "series_id": 1,
-  "series_title": "The Quiet Harbor"
+  "series_title": "The Quiet Harbor",
+  "total": 8,
+  "truncated": false
 }

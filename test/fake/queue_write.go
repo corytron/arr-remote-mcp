@@ -137,10 +137,12 @@ func (s *Server) seriesRef(id int) map[string]any {
 func (s *Server) historyRowRecords(r *http.Request) []map[string]any {
 	q := r.URL.Query()
 	rows := slices.Clone(s.qw.history)
-	if v := q.Get("eventType"); v != "" {
-		n := atoiOr(v, -1)
+	if v := q["eventType"]; len(v) > 0 {
 		rows = slices.DeleteFunc(rows, func(h historyRow) bool {
-			return n < 0 || n >= len(historyEventTypes) || h.Event != historyEventTypes[n]
+			return !slices.ContainsFunc(v, func(t string) bool {
+				n := atoiOr(t, -1)
+				return n >= 0 && n < len(historyEventTypes) && h.Event == historyEventTypes[n]
+			})
 		})
 	}
 	if v := q.Get("downloadId"); v != "" {

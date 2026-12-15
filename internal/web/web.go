@@ -236,7 +236,7 @@ type chip struct {
 
 var chipLabels = map[string]string{
 	"sonarr:read":    "Read",
-	"sonarr:write":   "Add, search, import",
+	"sonarr:write":   "Add, search, grab, import",
 	"sonarr:delete":  "Delete series",
 	"offline_access": "Stay connected",
 }

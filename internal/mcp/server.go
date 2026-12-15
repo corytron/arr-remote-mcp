@@ -117,9 +117,11 @@ func NewServer(o Options) *sdk.Server {
 	if o.CommandPoll <= 0 {
 		o.CommandPoll = 2 * time.Second
 	}
-	instr := "View of one Sonarr instance: the TV library, the download queue and downloads stuck on import, health, and quality profiles. "
+	instr := "View of one Sonarr instance: the TV library and every episode, the calendar, missing and below-cutoff episodes, the download " +
+		"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how Sonarr reads a release name. "
 	if o.Writes {
-		instr += "It can add series, run searches and scans, and import stuck downloads, only when the user asks (preview first). "
+		instr += "It can add series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
+			"rename files, only when the user asks (preview first). "
 	}
 	if o.Delete {
 		instr += "It can delete a series, only after the user says yes to the preview's question. "

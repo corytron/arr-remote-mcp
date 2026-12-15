@@ -28,7 +28,7 @@ func TestRelease2ReadsRequestOnePage(t *testing.T) {
 	if err != nil || w.TotalRecords != 12345 {
 		t.Fatalf("wanted: %v %+v", err, w)
 	}
-	if _, err := c.History(ctx, HistoryQuery{SeriesID: 4, EventType: "downloadFailed", Size: 10}); err != nil {
+	if _, err := c.History(ctx, HistoryQuery{SeriesID: 4, EventTypes: []string{"downloadFailed"}, Size: 10}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Blocklist(ctx, 0, 2, 50); err != nil {

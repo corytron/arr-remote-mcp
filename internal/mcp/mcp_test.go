@@ -305,7 +305,7 @@ func TestInstructionsFollowOptions(t *testing.T) {
 		want, not   []string
 	}{
 		{false, false, nil, []string{"add series", "delete a series"}},
-		{true, false, []string{"add series, run searches"}, []string{"delete a series"}},
+		{true, false, []string{"change monitoring, run searches, pick and grab releases"}, []string{"delete a series"}},
 		{true, true, []string{"add series", "delete a series"}, nil},
 	} {
 		r := newRig(t, func(o *Options) { o.Writes, o.Delete = tc.writes, tc.del })

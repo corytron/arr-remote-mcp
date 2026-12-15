@@ -71,3 +71,18 @@ func FuzzSanitize(f *testing.F) {
 		}
 	})
 }
+
+func TestRedactURLs(t *testing.T) {
+	for in, want := range map[string]string{
+		"Aborted - https://help.example.org/not-complete":            "Aborted - https://help.example.org/…",
+		"see http://a.example:8080/x?apikey=k#f and ftp://b.example": "see http://a.example:8080/… and ftp://b.example",
+		"https://u:p@c.example/?k=1 done":                            "https://c.example/… done",
+		"https://d.example/":                                         "https://d.example",
+		"no link here, just a://":                                    "no link here, just a://",
+		"weird https://%zz":                                          "weird [link]",
+	} {
+		if got := RedactURLs(in); got != want {
+			t.Errorf("RedactURLs(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

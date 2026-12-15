@@ -3,6 +3,7 @@ package fake
 import (
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ func (s *Server) registerRelease2Read(mux *http.ServeMux) {
 				"indexerFlags": "0", "releaseType": "singleEpisode"}},
 		{ID: 9003, SeriesID: 1, EpisodeID: s.episodeOf(1, 2, 5), Type: "downloadFailed", Date: "2026-12-10T05:00:00Z", DownloadID: "DL_history0002",
 			Source: "The.Quiet.Harbor.S02E05.1080p.WEB-DL-<b>BAD</b>", QualityID: 3, Data: map[string]string{
-				"indexer": "Indexer Two", "message": "Download failed: par2 repair failed", "downloadClient": "ClientImpl",
+				"indexer": "Indexer Two", "message": "Download failed: par2 repair failed - https://help.example.org/not-complete#par2", "downloadClient": "ClientImpl",
 				"downloadClientName": "Grabber", "releaseGroup": "BAD", "size": "1073741824", "protocol": "1",
 				"nzbInfoUrl": "https://indexer.example.net/details/" + Marker + "-info2", "guid": "https://indexer.example.net/details/" + Marker + "-guid2",
 				"downloadUrl": "https://indexer.example.net/getnzb/" + Marker + "-download2"}},
@@ -75,6 +76,9 @@ func (s *Server) registerRelease2Read(mux *http.ServeMux) {
 				"sourcePath": "/tv/Lanterns of Vell/Season 01/old.mkv", "path": "/tv/Lanterns of Vell/Season 01/new.mkv"}},
 		{ID: 9006, SeriesID: 2, EpisodeID: s.episodeOf(2, 1, 3), Type: "downloadIgnored", Date: "2026-12-13T08:00:00Z", DownloadID: "DL_history0003",
 			Source: "Lanterns.of.Vell.S01E03.1080p", QualityID: 3, Data: map[string]string{"message": "Ignored by hand", "downloadClient": "ClientImpl"}},
+		{ID: 9007, SeriesID: 2, EpisodeID: s.episodeOf(2, 1, 1), Type: "seriesFolderImported", Date: "2026-12-01T08:00:00Z",
+			Source: "Lanterns.of.Vell.S01E01.720p", QualityID: 3, Data: map[string]string{
+				"fileId": "5201", "importedPath": "/tv/Lanterns of Vell/Season 01/lv.s01e01.mkv", "size": "734003200"}},
 	}
 	s.blocked = []blockItem{
 		{ID: 7001, SeriesID: 1, EpisodeIDs: []int{s.episodeOf(1, 2, 5)}, Source: "The.Quiet.Harbor.S02E05.1080p.WEB-DL-BAD", QualityID: 3,
@@ -82,7 +86,8 @@ func (s *Server) registerRelease2Read(mux *http.ServeMux) {
 		{ID: 7002, SeriesID: 2, EpisodeIDs: []int{s.episodeOf(2, 1, 4), s.episodeOf(2, 1, 5)}, Source: "Lanterns.of.Vell.S01.1080p.BluRay-<i>X</i>", QualityID: 7,
 			Date: "2026-12-12T09:00:00Z", Protocol: "torrent", Indexer: "Indexer One", Message: "Manually blocklisted"},
 		{ID: 7003, SeriesID: 2, EpisodeIDs: []int{s.episodeOf(2, 1, 1)}, Source: "Lanterns.of.Vell.S01E01.720p", QualityID: 3,
-			Date: "2026-11-01T09:00:00Z", Protocol: "usenet", Indexer: "Indexer One"},
+			Date: "2026-11-01T09:00:00Z", Protocol: "usenet", Indexer: "Indexer One",
+			Message: "Aborted, cannot be completed - https://user:pw@indexer.example.net/getnzb/" + Marker + "?apikey=" + Marker},
 	}
 }
 
@@ -235,7 +240,7 @@ func (s *Server) histEventRecords(r *http.Request) []map[string]any {
 		if v := q.Get("downloadId"); v != "" && v != h.DownloadID {
 			continue
 		}
-		if v := q.Get("eventType"); v != "" && historyTypeIDs[atoiOr(v, -1)] != h.Type {
+		if v := q["eventType"]; len(v) > 0 && !slices.ContainsFunc(v, func(t string) bool { return historyTypeIDs[atoiOr(t, -1)] == h.Type }) {
 			continue
 		}
 		list = append(list, h)

@@ -585,6 +585,9 @@ func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in 
 		return fail(err)
 	}
 	in.DownloadID, in.Folder = strings.TrimSpace(in.DownloadID), strings.TrimSpace(in.Folder)
+	if err := checkDownloadID(in.DownloadID); err != nil {
+		return fail(err)
+	}
 	if (in.DownloadID == "") == (in.Folder == "") {
 		return fail(&toolError{CodeInvalidInput, "Give exactly one of download_id or folder."})
 	}
