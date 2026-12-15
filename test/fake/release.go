@@ -37,6 +37,7 @@ type releaseState struct {
 func (s *Server) registerReleases(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v3/release", s.getReleases)
 	mux.HandleFunc("POST /api/v3/release", s.postRelease)
+	mux.HandleFunc("GET /api/v3/episode/{id}", s.getEpisode)
 }
 
 // ExpireReleases forgets every handed-out release, as Sonarr's cache does
@@ -53,7 +54,7 @@ func (s *Server) getReleases(w http.ResponseWriter, r *http.Request) {
 	if id, err := strconv.Atoi(q.Get("episodeId")); err == nil {
 		e := s.findEpisode(id)
 		if e == nil {
-			http.Error(w, `{"message":"NotFound"}`, http.StatusNotFound)
+			releaseError(w) // real Sonarr: 500, not 404
 			return
 		}
 		sr := s.findSeries(e.SeriesID)
@@ -62,7 +63,7 @@ func (s *Server) getReleases(w http.ResponseWriter, r *http.Request) {
 		sr := s.findSeries(sid)
 		n, _ := strconv.Atoi(q.Get("seasonNumber"))
 		if sr == nil {
-			http.Error(w, `{"message":"NotFound"}`, http.StatusNotFound)
+			releaseError(w)
 			return
 		}
 		season, title, full = n, strings.ReplaceAll(sr.Title, " ", "."), true
@@ -130,5 +131,28 @@ func (s *Server) postRelease(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"Unable to find matching release"}`, http.StatusNotFound)
 		return
 	}
-	s.writeJSON(w, map[string]any{"guid": body.GUID, "indexerId": body.IndexerID, "downloadClient": "Grabber", "downloadClientId": 1})
+	// Real Sonarr returns the posted ReleaseResource unchanged.
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(b)
+}
+
+// releaseError is how GET /release answers an unknown id: the controller
+// catches the ModelNotFoundException and returns 500 with its message.
+func releaseError(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusInternalServerError)
+	_, _ = w.Write([]byte(`{"message":"Episode or series not found"}`))
+}
+
+func (s *Server) getEpisode(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	e := s.findEpisode(id)
+	if e == nil {
+		http.Error(w, `{"message":"NotFound"}`, http.StatusNotFound)
+		return
+	}
+	s.writeJSON(w, map[string]any{"id": e.ID, "seriesId": e.SeriesID, "seasonNumber": e.Season, "episodeNumber": e.Number,
+		"title": e.Title, "hasFile": e.HasFile, "monitored": true, "episodeFileId": 0})
 }

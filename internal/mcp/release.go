@@ -193,10 +193,24 @@ func (w *writes) searchReleases(ctx context.Context, req *sdk.CallToolRequest, i
 	}
 	var rs []sonarr.Release
 	var err error
+	// Sonarr answers an unknown id on GET /release with 500, so check first
+	// (a cheap read that touches no indexer).
 	switch {
 	case in.EpisodeID > 0 && in.SeriesID == 0 && in.SeasonNumber == nil:
+		if _, e := w.c.EpisodeForRelease(ctx, in.EpisodeID); e != nil {
+			if sonarr.KindOf(e) == sonarr.KindNotFound {
+				return fail(&toolError{CodeUnknownEpisode, "No episode has episode_id " + strconv.Itoa(in.EpisodeID) + "."})
+			}
+			return fail(sonarrErr(w.log, "search_releases", "", e))
+		}
 		rs, err = w.c.SearchReleasesForEpisode(ctx, in.EpisodeID)
 	case in.EpisodeID == 0 && in.SeriesID > 0 && in.SeasonNumber != nil && *in.SeasonNumber >= 0:
+		if _, e := w.c.SeriesByID(ctx, in.SeriesID); e != nil {
+			if sonarr.KindOf(e) == sonarr.KindNotFound {
+				return fail(&toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(in.SeriesID) + "."})
+			}
+			return fail(sonarrErr(w.log, "search_releases", "", e))
+		}
 		rs, err = w.c.SearchReleasesForSeason(ctx, in.SeriesID, *in.SeasonNumber)
 	case in.EpisodeID == 0 && in.SeriesID > 0 && in.SeasonNumber == nil:
 		return fail(&toolError{CodeInvalidInput, "A whole-series search is too slow for one call. Give season_number too, or an episode_id."})
@@ -274,7 +288,7 @@ func (w *writes) grabRelease(ctx context.Context, req *sdk.CallToolRequest, in G
 	defer w.locks.unlock(lock)
 	client := clientOf(req)
 	w.log.Warn("grab_release start", "title", short(e.sum.Title), "indexer_id", e.indexerID, "allow_rejected", in.AllowRejected, "client_id", client)
-	dc, err := w.c.GrabRelease(ctx, e.guid, e.indexerID)
+	err := w.c.GrabRelease(ctx, e.guid, e.indexerID)
 	if err != nil {
 		w.log.Warn("grab_release finish", "title", short(e.sum.Title), "indexer_id", e.indexerID, "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
 		if sonarr.KindOf(err) == sonarr.KindNotFound { // Sonarr's own cache expired
@@ -284,7 +298,8 @@ func (w *writes) grabRelease(ctx context.Context, req *sdk.CallToolRequest, in G
 		return fail(sonarrErr(w.log, "grab_release", "", err))
 	}
 	w.log.Warn("grab_release finish", "title", short(e.sum.Title), "indexer_id", e.indexerID, "outcome", "grabbed", "client_id", client)
-	out.Confirmed, out.Title, out.DownloadClient = true, e.sum.Title, Sanitize(dc)
+	w.cache().drop(in.ReleaseKey) // a key grabs once; a retry is release_expired
+	out.Confirmed, out.Title, out.DownloadClient = true, e.sum.Title, e.client
 	return nil, out, nil
 }
 

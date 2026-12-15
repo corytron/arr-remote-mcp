@@ -62,16 +62,20 @@ func (c *Client) searchReleases(ctx context.Context, q url.Values) ([]Release, e
 	return out, err
 }
 
+// EpisodeForRelease is GET /episode/{id}, used to tell an unknown episode id
+// from a failed search: Sonarr answers an unknown id on GET /release with 500.
+func (c *Client) EpisodeForRelease(ctx context.Context, id int) (Episode, error) {
+	var e Episode
+	err := c.get(ctx, "/episode/"+strconv.Itoa(id), nil, &e)
+	return e, err
+}
+
 // GrabRelease is POST /release {guid, indexerId}: Sonarr grabs from its own
-// 30-minute cache of search results and answers 404 once it has expired. It
-// returns the download client's name when Sonarr names one.
-func (c *Client) GrabRelease(ctx context.Context, guid string, indexerID int) (string, error) {
+// 30-minute cache of search results and answers 404 once it has expired. The
+// reply only echoes the posted body (research §9), so nothing is read from it.
+func (c *Client) GrabRelease(ctx context.Context, guid string, indexerID int) error {
 	if guid == "" || indexerID <= 0 {
-		return "", errors.New("sonarr: guid and indexer id are required")
+		return errors.New("sonarr: guid and indexer id are required")
 	}
-	var out struct {
-		DownloadClient string `json:"downloadClient"`
-	}
-	err := c.do(ctx, http.MethodPost, "/release", nil, map[string]any{"guid": guid, "indexerId": indexerID}, &out, RequestTimeout)
-	return out.DownloadClient, err
+	return c.do(ctx, http.MethodPost, "/release", nil, map[string]any{"guid": guid, "indexerId": indexerID}, nil, RequestTimeout)
 }

@@ -117,7 +117,8 @@ func TestSearchReleasesInputs(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) { wantCode(t, call(t, cs, "search_releases", args), CodeInvalidInput) })
 	}
-	wantCode(t, call(t, cs, "search_releases", map[string]any{"episode_id": 99999}), CodeNotFound)
+	wantCode(t, call(t, cs, "search_releases", map[string]any{"episode_id": 99999}), CodeUnknownEpisode)
+	wantCode(t, call(t, cs, "search_releases", map[string]any{"series_id": 99999, "season_number": 1}), CodeUnknownSeries)
 	// Season 0 (specials) is a valid season.
 	structured(t, call(t, cs, "search_releases", map[string]any{"series_id": 1, "season_number": 0}))
 }
@@ -179,6 +180,11 @@ func TestGrabReleasePreviewThenConfirm(t *testing.T) {
 	_ = json.Unmarshal(w[0].Body, &body)
 	if len(body) != 2 || body["guid"] != fake.ReleaseGUIDApproved || body["indexerId"] != float64(1) {
 		t.Fatalf("body: %s", w[0].Body)
+	}
+	// A key grabs once: a retry is release_expired and posts nothing.
+	wantCode(t, call(t, cs, "grab_release", map[string]any{"release_key": key, "confirm": true}), CodeReleaseExpired)
+	if len(r.fake.Writes()) != 1 {
+		t.Fatalf("a retry wrote: %+v", r.fake.Writes())
 	}
 	l := logs.String()
 	if !strings.Contains(l, "grab_release start") || !strings.Contains(l, "grab_release finish") || !strings.Contains(l, "indexer_id=1") || strings.Contains(l, fake.ReleaseGUIDApproved) {

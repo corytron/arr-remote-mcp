@@ -1,6 +1,5 @@
 {
   "confirmed": true,
-  "download_client": "Grabber",
   "effects": [
     "Sonarr sends this release to the download client"
   ],
