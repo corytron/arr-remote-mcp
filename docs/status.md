@@ -2,7 +2,7 @@
 
 The single page of the present. Updated by the PR that changes it.
 
-- **Released:** 1.0 beta 2 "Stitch" (2026-12-15), which fixes manual import on a real Sonarr; beta 1 came out on 2026-12-14. Images: `ghcr.io/corytron/sonarr-remote-mcp`, signed; the release notes give the tag and digest.
+- **Released:** 1.0 beta 3 "Stitch" (2026-12-15), with the release 2 tools; beta 2 (2026-12-15) fixed manual import on a real Sonarr, and beta 1 came out on 2026-12-14. Images: `ghcr.io/corytron/sonarr-remote-mcp`, signed; the release notes give the tag and digest.
 - **Contract:** [design.md](design.md), built on the owner's answers of 2026-12-14 (#1).
-- **Built:** release 1 (design §5): library, health, quality profiles, queue and manual-import triage, add series, commands; delete series (off by default). Tested against the fake Sonarr and running against the owner's Sonarr 5.
-- **Next:** the review follow-ups (#6, #9, #17).
+- **Built:** release 1 (design §5): library, health, quality profiles, queue and manual-import triage, add series, commands; delete series (off by default). Release 2 (D16–D18, #31): calendar, wanted, history, episodes, blocklist and release-name parsing; monitoring, renames, release search and grab, and queue and blocklist management. Tested against the fake Sonarr and running against the owner's Sonarr 5; the release 2 writes have not yet been run against a real Sonarr.
+- **Next:** the review follow-ups (#6, #9, #17, #44).
