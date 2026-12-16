@@ -77,6 +77,11 @@ func TestEditSeriesSendsOnlyWhatDiffers(t *testing.T) {
 	if got["monitored"] != true || got["series_type"] != "standard" {
 		t.Fatalf("an unrelated field changed: %v", got)
 	}
+	// And back on.
+	back := structured(t, call(t, cs, "edit_series", map[string]any{"series_id": 1, "season_folder": true, "confirm": true}))
+	if ch := back["changes"].([]any); len(ch) != 1 || ch[0] != "season_folder: off → on" {
+		t.Fatalf("back on: %v", back)
+	}
 }
 
 func TestEditSeriesRefusals(t *testing.T) {
@@ -87,6 +92,7 @@ func TestEditSeriesRefusals(t *testing.T) {
 		code string
 	}{
 		"no setting":      {map[string]any{"series_id": 1}, CodeInvalidInput},
+		"blank profile":   {map[string]any{"series_id": 1, "quality_profile": "  "}, CodeInvalidInput},
 		"series id 0":     {map[string]any{"series_id": 0, "series_type": "anime"}, CodeInvalidInput},
 		"bad type":        {map[string]any{"series_id": 1, "series_type": "movie"}, CodeInvalidInput},
 		"unknown series":  {map[string]any{"series_id": 999, "series_type": "anime"}, CodeUnknownSeries},

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
 	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
@@ -51,6 +52,7 @@ func (w *writes) editSeries(ctx context.Context, req *sdk.CallToolRequest, in Ed
 	if in.SeriesID <= 0 {
 		return fail(&toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."})
 	}
+	in.QualityProfile = strings.TrimSpace(in.QualityProfile)
 	if in.SeriesType == "" && in.QualityProfile == "" && in.SeasonFolder == nil {
 		return fail(&toolError{CodeInvalidInput, "Give at least one of series_type, quality_profile or season_folder."})
 	}
@@ -85,7 +87,11 @@ func (w *writes) editSeries(ctx context.Context, req *sdk.CallToolRequest, in Ed
 	var check []func(sonarr.Series) bool
 	if in.SeriesType != "" && in.SeriesType != s.SeriesType {
 		edit.SeriesType = in.SeriesType
-		changes = append(changes, "series_type: "+Sanitize(s.SeriesType)+" → "+in.SeriesType)
+		from := Sanitize(s.SeriesType)
+		if from == "" {
+			from = "unknown"
+		}
+		changes = append(changes, "series_type: "+from+" → "+in.SeriesType)
 		check = append(check, func(x sonarr.Series) bool { return x.SeriesType == in.SeriesType })
 	}
 	if in.QualityProfile != "" {
