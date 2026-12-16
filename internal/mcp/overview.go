@@ -31,8 +31,8 @@ type OverviewHealth struct {
 
 // OverviewQueue is the queue part of get_overview.
 type OverviewQueue struct {
-	Total    int            `json:"total" jsonschema:"downloads, merged as in list_queue"`
-	Stuck    int            `json:"stuck"`
+	Total    int           `json:"total" jsonschema:"downloads, merged as in list_queue"`
+	Stuck    int           `json:"stuck"`
 	ByStatus []StatusCount `json:"by_status" jsonschema:"downloads per status"`
 }
 
