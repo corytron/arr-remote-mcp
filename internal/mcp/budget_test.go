@@ -10,7 +10,7 @@ import (
 // ToolListBudget is the most bytes the tool list's descriptions plus input
 // schemas may take with every tool on (design §5.1 and §8, D19): the model
 // carries them through every turn of every chat.
-const ToolListBudget = 22 << 10
+const ToolListBudget = 23 << 10
 
 func TestToolListBudget(t *testing.T) {
 	cs := newRig(t, func(o *Options) { o.Writes, o.Delete = true, true }).session(t)

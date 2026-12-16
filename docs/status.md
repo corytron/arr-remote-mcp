@@ -6,4 +6,5 @@ The single page of the present. Updated by the PR that changes it.
 - **Contract:** [design.md](design.md), built on the owner's answers of 2026-12-14 (#1).
 - **Built:** release 1 (design §5): library, health, quality profiles, queue and manual-import triage, add series, commands; delete series (off by default). Release 2 (D16–D18, #31): calendar, wanted, history, episodes, blocklist and release-name parsing; monitoring, renames, release search and grab, and queue and blocklist management. Tested against the fake Sonarr and running against the owner's Sonarr 5; the release 2 writes have not yet been run against a real Sonarr.
 - **Speed (D19, D20, #47):** in beta 4: `get_overview`, several downloads per call, grouped stuck imports, smaller answers and tool list, a cache, a retry for reads, a per-call deadline and panic recovery. Tested against the fake Sonarr only.
+- **Unreleased:** `get_overview` shows up in claude.ai (#53); `edit_series` (D21, #55), tested against the fake Sonarr only.
 - **Next:** the review follow-ups (#6, #9, #17, #44, #49).

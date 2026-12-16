@@ -83,7 +83,7 @@ Summary:
 | Scope | Gives | Offered | Consent page |
 |---|---|---|---|
 | `sonarr:read` | every read tool | always | a plain line: "Read your Sonarr library, queue and health" |
-| `sonarr:write` | `add_series`, `run_command`, `manual_import`, and from release 2 `set_monitored`, `rename_files`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release` (§5.3) | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
+| `sonarr:write` | `add_series`, `run_command`, `manual_import`, and from release 2 `set_monitored`, `edit_series` (D21), `rename_files`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release` (§5.3) | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
 | `sonarr:delete` | `delete_series` | only when deleting is on (default **off**) | its own checkbox, **unticked by default**: "Delete series (and, when asked, their files)" |
 | `offline_access` | refresh tokens | always | "Stay connected" |
 
@@ -289,6 +289,11 @@ The lock is held until the command ends or 30 min pass: a command still running 
   - Preview: `{confirmed: false, series_id, title, target, changes[]}`, where `changes` lists only what differs, as `"season 2: unmonitored → monitored"` or `"S02E04 Title: monitored → unmonitored"`. When nothing differs, the confirm returns `nothing_to_change` and posts nothing.
   - Confirm: series → `PUT /series/editor {seriesIds:[id], monitored, monitorNewItems?}`; seasons → `POST /seasonpass {series:[{id, seasons:[{seasonNumber, monitored}]}]}`; episodes → `PUT /episode/monitor {episodeIds, monitored}`. **Never `PUT /series/{id}`**, which replaces the whole resource (research §9). Then it re-reads and returns `{confirmed: true, ..., changes[]}` as now stored.
   - Changing a season's flag does not change its episodes' flags; the description says so, and suggests `episode_ids` for that.
+- `edit_series(series_id, series_type?, quality_profile?, season_folder?, confirm?)` (D21):
+  - At least one of the three, else `invalid_input`. `series_type` is `standard`, `daily` or `anime`; `quality_profile` is a profile's name or id as in `add_series` (`choose_profile` when no profile matches); `season_folder` is true or false.
+  - Preview: `{confirmed: false, series_id, title, changes[], not_applied: [], note?}`, where `changes` lists only what differs, as `"series_type: anime → standard"`, `"quality_profile: Any → HD-1080p"` or `"season_folder: on → off"`. `note` goes with a type change: the type decides how Sonarr searches for and names episodes, and the edit starts no search and renames nothing. When nothing differs, the confirm returns `nothing_to_change` and sends nothing.
+  - Confirm: `PUT /series/editor {seriesIds:[id], seriesType?, qualityProfileId?, seasonFolder?}` with only the fields that differ, under the `series:<id>` lock; the editor leaves alone what it is not sent (research §9). **Never `PUT /series/{id}`** (D18). Then it re-reads the series and returns `{confirmed: true, ..., changes[], not_applied[]}` as now stored.
+  - Not offered: the root folder or path (a move of files), tags, and monitoring (`set_monitored`).
 - `rename_files(series_id, season_number?, plan_id?, confirm?)`:
   - Preview: `GET /rename?seriesId&seasonNumber` → `{confirmed: false, series_id, title, count, plan_id, truncated, files[{episode_file_id, season_number, episode_numbers[], existing_path, new_path}]}`, at most 500 (paths as Sonarr gives them, relative to the series folder, sanitized). `plan_id` is the first 16 hex characters of SHA-256 over the series id, the season and the sorted `(episode_file_id, existing_path, new_path)` of every file Sonarr lists. An empty list is `nothing_to_rename` on confirm.
   - Confirm: the `RenameFiles` command `{seriesId, files:[episode_file_id…]}` with exactly the previewed ids, awaited as above. A confirm needs the preview's `plan_id` (without it, `invalid_input`). Under the lock it re-reads `/rename` and recomputes the id; on a mismatch it posts nothing and returns `preview_changed`. Why: a rename moves files on disk and cannot be undone, and a list or naming format that changed since the preview (an edited format, an import, a different 500 of a longer list) would otherwise rename files or to names the user never saw. `RenameFiles` is added to the client's command allowlist but **not** to `run_command`'s names.
@@ -340,7 +345,7 @@ Input that fails the schema is rejected by the SDK as a protocol error.
 
 The instructions name the tool groups:
 - reads always
-- "can add series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or rename files, only when the user asks (preview first)" when writes are on
+- "can add and edit series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or rename files, only when the user asks (preview first)" when writes are on
 - "can delete a series, only after the user says yes to the preview's question" when deleting is on
 
 They also carry the untrusted-text note in full (§5.1), and say to start with `get_overview` for a general "what is going on" question and to pass several downloads in one call where a tool takes them (D19).
@@ -387,7 +392,7 @@ Flags: `--listen`, `--dev-insecure-owner`. Subcommands: `healthcheck`, `revoke -
 |---|---|---|
 | Unit | Tools, output shaping, sanitizer, config, Sonarr client (`httptest`) | `go test`, CI |
 | Golden | `tools/list` and every tool's output on the fake, pinned in `internal/mcp/testdata/golden/` | `go test`, CI |
-| Size budget (D19) | `tools/list` descriptions plus input schemas stay under 22 KB with every tool on | `go test`, CI |
+| Size budget (D19) | `tools/list` descriptions plus input schemas stay under 23 KB with every tool on (22 KB until `edit_series`, the 28th tool, D21) | `go test`, CI |
 | Fake Sonarr | `test/fake`: an in-memory Sonarr v3 API. It covers the endpoints of research §2–§7, with seeded series (made-up titles), a stuck queue item with each kind of status message, manual-import candidates with rejections that the reprocess clears or keeps, commands that move from queued to started to completed (or failed) over a few polls, a wrong-key mode, slow and garbage responses | `go test`, CI |
 | OAuth end-to-end | The lifted flow with a virtual authenticator | `go test`, CI |
 | Fuzz | CIMD and `/authorize` and `/token` parameters (lifted), Sonarr response decoding, manual-import input resolution | Go native fuzzing |
@@ -453,9 +458,10 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 | D18 | Monitoring changes use the editor, season-pass and episode-monitor endpoints, never `PUT /series/{id}` (a full replace) | 2026-12-15 |
 | D19 | Speed (owner, #47): a measured run showed the server answering in milliseconds while a routine took minutes, so the work goes into fewer round trips (`get_overview`, several downloads per call, grouped stuck imports), smaller answers and tool list, and the few slow server paths (lookup, command wait, id scans), plus a retry for reads, panic recovery, a per-call deadline and parallel reads, as the mature MCP servers do | 2026-12-15 |
 | D20 | A short in-memory cache for what rarely changes (§4). Accepted cost: a change made in Sonarr's own pages can be up to 5 minutes late for profiles, 60 s for providers, 30 s for the series list. The server's own writes empty the cache | 2026-12-15 |
+| D21 | `edit_series` (#55): a series' type, quality profile and season folders can be changed, through the editor endpoint and with a preview, so that a wrong type (a show added as `anime` that then finds no releases) does not need a delete and a new add. Moving a series and tags stay out. The tool list budget goes from 22 KB to 23 KB for this 28th tool | 2026-12-16 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.
-- **O2:** monitoring is settled by D16 and D18 (`set_monitored`); changing a series' quality profile, root folder or type is still open.
+- **O2:** monitoring is settled by D16 and D18 (`set_monitored`), and a series' type, quality profile and season folders by D21 (`edit_series`); moving a series to another root folder and tags are still open.
 - **O3:** whether to add `/api/v5` once Sonarr 5 is released and v3 is marked deprecated.
 - **O4:** Radarr support, as a sibling project or a shared core.

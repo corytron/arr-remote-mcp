@@ -122,7 +122,7 @@ func NewServer(o Options) *sdk.Server {
 		"For a general \"what is going on\" question start with get_overview: one call covers health, the queue, stuck imports, upcoming " +
 		"episodes and wanted counts. Where a tool takes several downloads (download_ids, downloads), pass them in one call instead of one call each. "
 	if o.Writes {
-		instr += "It can add series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
+		instr += "It can add and edit series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
 			"rename files, only when the user asks (preview first). "
 	}
 	if o.Delete {

@@ -1,0 +1,12 @@
+{
+  "changes": [
+    "series_type: daily → standard",
+    "quality_profile: HD-1080p → Ultra-HD",
+    "season_folder: on → off"
+  ],
+  "confirmed": false,
+  "not_applied": [],
+  "note": "The type decides how Sonarr searches for and names episodes. This starts no search and renames nothing: run_command searches, rename_files shows names that would change.",
+  "series_id": 3,
+  "title": "Kitchen Patrol"
+}

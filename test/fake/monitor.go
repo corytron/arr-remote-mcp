@@ -85,9 +85,12 @@ func (s *Server) seriesEditor(w http.ResponseWriter, r *http.Request) {
 	b, _ := readAll(r)
 	s.record(r, b)
 	var body struct {
-		SeriesIDs       []int  `json:"seriesIds"`
-		Monitored       *bool  `json:"monitored"`
-		MonitorNewItems string `json:"monitorNewItems"`
+		SeriesIDs        []int  `json:"seriesIds"`
+		Monitored        *bool  `json:"monitored"`
+		MonitorNewItems  string `json:"monitorNewItems"`
+		SeriesType       string `json:"seriesType"`
+		QualityProfileID *int   `json:"qualityProfileId"`
+		SeasonFolder     *bool  `json:"seasonFolder"`
 	}
 	if json.Unmarshal(b, &body) != nil || len(body.SeriesIDs) == 0 {
 		http.Error(w, "bad json", http.StatusBadRequest)
@@ -105,6 +108,16 @@ func (s *Server) seriesEditor(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.MonitorNewItems != "" {
 			x.NewItems = body.MonitorNewItems
+		}
+		// Only the fields sent are applied (research §9).
+		if body.SeriesType != "" {
+			x.SeriesType = body.SeriesType
+		}
+		if body.QualityProfileID != nil {
+			x.ProfileID = *body.QualityProfileID
+		}
+		if body.SeasonFolder != nil {
+			x.NoSeasonFolder = !*body.SeasonFolder
 		}
 		out = append(out, s.seriesJSON(x))
 	}

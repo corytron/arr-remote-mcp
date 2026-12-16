@@ -21,6 +21,30 @@ func (c *Client) SetSeriesMonitored(ctx context.Context, id int, monitored bool,
 	return c.do(ctx, http.MethodPut, "/series/editor", nil, body, nil, RequestTimeout)
 }
 
+// SeriesEdit holds the settings edit_series may change (design §5.3, D21).
+// A zero field is left out of the request, and the editor leaves alone what
+// it is not sent.
+type SeriesEdit struct {
+	SeriesType       string // standard, daily or anime
+	QualityProfileID int
+	SeasonFolder     *bool
+}
+
+// EditSeries is PUT /series/editor for one series, with only the set fields.
+func (c *Client) EditSeries(ctx context.Context, id int, e SeriesEdit) error {
+	body := map[string]any{"seriesIds": []int{id}}
+	if e.SeriesType != "" {
+		body["seriesType"] = e.SeriesType
+	}
+	if e.QualityProfileID > 0 {
+		body["qualityProfileId"] = e.QualityProfileID
+	}
+	if e.SeasonFolder != nil {
+		body["seasonFolder"] = *e.SeasonFolder
+	}
+	return c.do(ctx, http.MethodPut, "/series/editor", nil, body, nil, RequestTimeout)
+}
+
 // SeasonFlag is one season's monitored flag in a season-pass update.
 type SeasonFlag struct {
 	SeasonNumber int  `json:"seasonNumber"`
