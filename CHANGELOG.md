@@ -9,6 +9,8 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 1.0 beta 4 (2026-12-15)
+
 Speed: fewer calls for the same job, smaller answers, and no waiting where Sonarr has already answered.
 
 ### Added
