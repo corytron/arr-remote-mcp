@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 1.0 beta 5 (2026-12-16)
+
+`get_overview` now shows up in claude.ai, and a series' type, quality profile and season folders can be changed without deleting the show.
+
 ### Added
 - `edit_series`: change a series' type (standard, daily or anime), quality profile or season folders, with a preview first. A show added with the wrong type no longer has to be deleted and added again. The consent page's write line now reads "Add and edit series, …"; an existing connection with write access gets the tool without signing in again (#55).
 
