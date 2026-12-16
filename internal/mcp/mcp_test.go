@@ -304,9 +304,9 @@ func TestInstructionsFollowOptions(t *testing.T) {
 		writes, del bool
 		want, not   []string
 	}{
-		{false, false, nil, []string{"add series", "delete a series"}},
+		{false, false, nil, []string{"add and edit series", "delete a series"}},
 		{true, false, []string{"change monitoring, run searches, pick and grab releases"}, []string{"delete a series"}},
-		{true, true, []string{"add series", "delete a series"}, nil},
+		{true, true, []string{"add and edit series", "delete a series"}, nil},
 	} {
 		r := newRig(t, func(o *Options) { o.Writes, o.Delete = tc.writes, tc.del })
 		cs := r.session(t)

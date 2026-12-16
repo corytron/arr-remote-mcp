@@ -32,7 +32,7 @@ func TestWriteScope(t *testing.T) {
 	e.login()
 	f, page := e.consent(e.authParams(map[string]string{"scope": ""}))
 	if !strings.Contains(page, `<input type="checkbox" name="allow_write" value="1" checked>`) ||
-		!strings.Contains(page, "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files") {
+		!strings.Contains(page, "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files") {
 		t.Fatalf("consent page lacks the unticked update checkbox: %s", page)
 	}
 	// Approve without ticking it: read only.
