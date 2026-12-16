@@ -42,12 +42,24 @@
   "queue": {
     "total": 6,
     "stuck": 3,
-    "by_status": {
-      "completed": 2,
-      "delay": 1,
-      "downloading": 2,
-      "failed": 1
-    }
+    "by_status": [
+      {
+        "status": "completed",
+        "count": 2
+      },
+      {
+        "status": "delay",
+        "count": 1
+      },
+      {
+        "status": "downloading",
+        "count": 2
+      },
+      {
+        "status": "failed",
+        "count": 1
+      }
+    ]
   },
   "stuck": {
     "total": 3,

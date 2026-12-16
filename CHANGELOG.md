@@ -9,6 +9,9 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Fixed
+- `get_overview` now shows up in claude.ai. claude.ai leaves out a tool whose schema has a map, and `queue.by_status` was one; it is now a list of `{status, count}`. A test keeps maps out of every tool's schema (#53).
+
 ## 1.0 beta 4 (2026-12-15)
 
 Speed: fewer calls for the same job, smaller answers, and no waiting where Sonarr has already answered.
