@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
@@ -31,7 +33,14 @@ type OverviewHealth struct {
 type OverviewQueue struct {
 	Total    int            `json:"total" jsonschema:"downloads, merged as in list_queue"`
 	Stuck    int            `json:"stuck"`
-	ByStatus map[string]int `json:"by_status" jsonschema:"downloads per status"`
+	ByStatus []StatusCount `json:"by_status" jsonschema:"downloads per status"`
+}
+
+// StatusCount is the number of downloads in one queue status. A list and
+// not a map: claude.ai leaves out a tool whose schema has a map (§5.1).
+type StatusCount struct {
+	Status string `json:"status"`
+	Count  int    `json:"count"`
 }
 
 // OverviewStuck is the stuck part of get_overview.
@@ -78,7 +87,7 @@ type OverviewOut struct {
 }
 
 func emptyOverview() OverviewOut {
-	return OverviewOut{Health: OverviewHealth{Issues: []HealthIssue{}}, Queue: OverviewQueue{ByStatus: map[string]int{}},
+	return OverviewOut{Health: OverviewHealth{Issues: []HealthIssue{}}, Queue: OverviewQueue{ByStatus: []StatusCount{}},
 		Stuck: OverviewStuck{Groups: []StuckGroup{}}, Upcoming: OverviewUpcoming{Days: OverviewDays, Episodes: []UpcomingEpisode{}},
 		Commands: []CommandOut{}}
 }
@@ -135,8 +144,12 @@ func (r *reads) getOverview(ctx context.Context, _ *sdk.CallToolRequest, _ struc
 
 	items := queueItems(page)
 	out.Queue.Total = len(items)
+	byStatus := map[string]int{}
 	for _, it := range items {
-		out.Queue.ByStatus[it.Status]++
+		byStatus[it.Status]++
+	}
+	for _, st := range slices.Sorted(maps.Keys(byStatus)) {
+		out.Queue.ByStatus = append(out.Queue.ByStatus, StatusCount{Status: st, Count: byStatus[st]})
 	}
 	groups, stuckTotal := stuckGroups(items)
 	out.Queue.Stuck, out.Stuck.Total = stuckTotal, stuckTotal

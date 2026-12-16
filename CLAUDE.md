@@ -20,6 +20,7 @@ Remote MCP server for Sonarr (Go, public, Apache-2.0). Sister of `corytron/truen
 
 ## Gotchas
 - claude.ai caches a connector's tool list: a new chat picks up new tools.
+- claude.ai silently leaves out a tool whose input or output schema has a map (`additionalProperties` as a schema): use a list of `{key, value}` objects. `TestNoMapSchemas` guards it (#53).
 - The registry `server.json` needs a concrete transport URL with a scheme.
 - gitleaks flags secret-looking test fixtures: build them from parts.
 

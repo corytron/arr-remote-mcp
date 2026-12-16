@@ -1917,11 +1917,27 @@
           "additionalProperties": false,
           "properties": {
             "by_status": {
-              "additionalProperties": {
-                "type": "integer"
-              },
               "description": "downloads per status",
-              "type": "object"
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "count": {
+                    "type": "integer"
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "count"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
             },
             "stuck": {
               "type": "integer"
