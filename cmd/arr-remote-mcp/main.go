@@ -46,6 +46,11 @@ func main() {
 	}
 	cfg, err := config.Load(os.Args[1:], os.Getenv, nil, nil)
 	if err != nil {
+		// The warnings map a setting's old name to its new one (D22), and
+		// the error names only the new one.
+		for _, w := range cfg.Warnings {
+			fmt.Fprintln(os.Stderr, "warning:", w)
+		}
 		fmt.Fprintln(os.Stderr, "configuration error:", err)
 		os.Exit(2)
 	}

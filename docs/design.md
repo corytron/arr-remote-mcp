@@ -366,7 +366,7 @@ The image, runtime hardening and data handling follow the sister contract §7 an
 
 The image is `ghcr.io/corytron/arr-remote-mcp`, pinned to version and digest, cosign-verified (D15 of the sister project).
 
-**Variables** (`internal/config`, all prefixed `ARR_MCP_`). Before 2.0 the prefix was `SONARR_MCP_` (D22): every old name is still read through the 2.0 line, the new name wins, and each old name in use logs one WARN line at startup that names its replacement (multi-app.md §3):
+**Variables** (`internal/config`, all prefixed `ARR_MCP_`). Before 2.0 the prefix was `SONARR_MCP_` (D22): every old name is still read through the 2.0 line, a new name that is set and not empty wins, and each old name in use logs one WARN line at startup that names its replacement (multi-app.md §3). The image also keeps `/sonarr-remote-mcp`, a link to the binary, through the 2.0 line, for a health check or command that names the old path:
 
 | Variable | Default | Meaning |
 |---|---|---|

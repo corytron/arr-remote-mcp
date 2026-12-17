@@ -132,7 +132,7 @@ The server keeps its state (connected clients, your passkey, owner sessions, and
 
 Open the [Releases page](https://github.com/corytron/arr-remote-mcp/releases) and note, for the release you want:
 
-- the **version tag**, for example `v1.0-beta.1`
+- the **version tag**, for example `v2.0-beta.1`
 - the **image digest**, a `sha256:` followed by 64 hexadecimal characters, printed in the release notes
 
 The digest is a fingerprint of the exact image. Pinning both means you can never be handed a different image under the same name (D15). Checking the signature is optional; see [Updating](#10-updating).
@@ -162,7 +162,7 @@ The digest is a fingerprint of the exact image. Pinning both means you can never
 services:
   mcp:
     # CHANGE ME: version tag and digest from the release notes
-    image: ghcr.io/corytron/arr-remote-mcp:v1.0-beta.1@sha256:<digest>
+    image: ghcr.io/corytron/arr-remote-mcp:v2.0-beta.1@sha256:<digest>
     user: "568:568"
     restart: unless-stopped
     read_only: true
@@ -628,15 +628,16 @@ You should now see, in the log, `"msg":"listening"` with the new `"version"`. Yo
 The project was called `sonarr-remote-mcp` until 2.0. Only the names changed: the tools, your passkey, your connected Claude clients and the data folder carry over.
 
 1. **Change the image name** from `ghcr.io/corytron/sonarr-remote-mcp` to `ghcr.io/corytron/arr-remote-mcp`, with the new tag and digest. The old image name gets no new versions.
-2. **Keep your settings as they are, or rename them.** Every `SONARR_MCP_...` setting is still read, as `ARR_MCP_...` with the same ending (`SONARR_MCP_SONARR_URL` is now `ARR_MCP_SONARR_URL`). For each old name still in use, the log has one line at start: `"level":"WARN"` with `SONARR_MCP_... is the old name of ARR_MCP_...`. When both names are set, the new one is used.
-   - With Docker Compose, either keep your `compose.yaml` and `.env` and change only the `image:` line, or take the new `compose.yaml` and rename the variables in `.env`: `sed -i 's/^SONARR_MCP_/ARR_MCP_/' .env`.
-   - On TrueNAS, edit the app's `image:` line and click **Update**.
+2. **Keep your settings as they are, or rename them.** Every `SONARR_MCP_...` setting is still read, as `ARR_MCP_...` with the same ending (`SONARR_MCP_SONARR_URL` is now `ARR_MCP_SONARR_URL`). For each old name still in use, the log has one line at start: `"level":"WARN"` with `SONARR_MCP_... is the old name of ARR_MCP_...`. When both names are set and the new one is not empty, the new one is used.
+   - **Docker Compose, the short way:** keep your `compose.yaml` and `.env`. In the `image:` line of `compose.yaml`, change `sonarr-remote-mcp` to `arr-remote-mcp`. In `.env`, set the new version and digest. Then `docker compose pull && docker compose up -d`.
+   - **Docker Compose, with the new `compose.yaml`:** the new file names its project `arr-remote-mcp`, so Compose treats it as a second server. Stop the old one first, or the new one cannot take port 8921 or open the data folder: `docker compose down` with the old file (or `docker compose -p sonarr-remote-mcp down`). Then take the new `compose.yaml`, rename the variables in `.env` (`sed -i 's/^SONARR_MCP_/ARR_MCP_/' .env`), set the new version and digest, and `docker compose up -d`. The network is now `arr-remote-mcp_mcp`: if a `cloudflared` from another Compose project joined the old network by name, change that name there.
+   - **TrueNAS:** edit the app's `image:` line and click **Update**. The app keeps the name you gave it: where this guide says the `arr-remote-mcp` row, that is yours.
 3. **Keep the public address.** The passkey is tied to it, and Claude stores the connector by its URL.
 4. **Verify the signature** with the new repository name in `--certificate-identity-regexp`, as shown above. An image of 1.0 is verified with the old name.
 
 In claude.ai the connector keeps the name you gave it. The page you sign in on now reads "Arr Remote MCP", and so does the passkey prompt for a passkey enrolled from now on.
 
-To roll back, put the old image name, tag and digest back. The data format did not change, so a 1.0 release reads the data again.
+To roll back, put the old image name, tag and digest back. If you renamed the settings, put the old names back too, because a 1.0 release reads only `SONARR_MCP_...` (`sed -i 's/^ARR_MCP_/SONARR_MCP_/' .env`, with your old `compose.yaml`). The data format did not change, so a 1.0 release reads the data again.
 
 ### Roll back
 

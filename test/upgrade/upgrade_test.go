@@ -381,6 +381,9 @@ func TestUpgrade(t *testing.T) {
 	if !strings.Contains(e.logs(), `"msg":"data format"`) {
 		t.Errorf("no data format line in the log:\n%s", e.logs())
 	}
+	if !strings.Contains(e.logs(), "SONARR_MCP_PUBLIC_URL is the old name of ARR_MCP_PUBLIC_URL") {
+		t.Errorf("no warning for a setting given under its old name (D22):\n%s", e.logs())
+	}
 	if n := e.listSeries(access); n != 3 {
 		t.Errorf("old access token: list_series count %d, want 3", n)
 	}
