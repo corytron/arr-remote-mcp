@@ -9,7 +9,7 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
-- **Planned, nothing changes yet:** a design note for covering Radarr, Prowlarr, Bazarr and Profilarr with this connector and renaming the project to `arr-remote-mcp` ([docs/multi-app.md](docs/multi-app.md)). Existing settings, connections and tool names keep working when it is built (#59).
+- **Planned, nothing changes yet:** a design note for covering Radarr, Prowlarr, Bazarr and Profilarr with this connector and renaming the project to `arr-remote-mcp` ([docs/multi-app.md](docs/multi-app.md)). It will ship as the 2.0 line. Existing settings, connections and tool names keep working when it is built (#59).
 
 ## 1.0 beta 5 (2026-12-16)
 

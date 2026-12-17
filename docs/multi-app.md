@@ -1,6 +1,6 @@
 # Design note: five apps, one connector (and the rename to arr-remote-mcp)
 
-Status: **target contract, not built** (issue #59, owner's decisions of 2026-12-17: D22–D25 in [design.md](design.md) §10). The server today is Sonarr only, and [design.md](design.md) stays the contract for what is built. Each build step in §10 moves its part of this note into `design.md` in the same PR that builds it. Where this note and `design.md` disagree about the present, `design.md` and the code win.
+Status: **target contract, not built** (issue #59, owner's decisions of 2026-12-17: D22–D26 in [design.md](design.md) §10). The server today is Sonarr only, and [design.md](design.md) stays the contract for what is built. Each build step in §10 moves its part of this note into `design.md` in the same PR that builds it. Where this note and `design.md` disagree about the present, `design.md` and the code win.
 
 Research behind it: the published API of each app at the version the owner runs (Radarr 7.1, Bazarr 1.6, Profilarr 2.3, Prowlarr 3.2) and read-only calls to live instances. The per-app research record is written with each build step, as `docs/research/<app>-api.md`.
 
@@ -31,11 +31,11 @@ The project becomes **`arr-remote-mcp`**, shown as "Arr Remote MCP".
 | Settings (§3) | Tool names that exist today |
 | Owner pages and artwork (§8) | |
 
-The rename ships alone, with the Sonarr tools unchanged, before any new app (§10 step 1), so a fault in the rename is never mixed with a new feature.
+The rename ships alone as **2.0 beta 1** (D26), with the Sonarr tools unchanged, before any new app (§10 step 1), so a fault in the rename is never mixed with a new feature.
 
 ## 3. Settings
 
-The prefix becomes `ARR_MCP_`. Every `SONARR_MCP_*` name of today is still read through the 1.0 line: the new name wins, and each old name in use logs one WARN line at startup that names its replacement.
+The prefix becomes `ARR_MCP_`. Every `SONARR_MCP_*` name of today is still read through the 2.0 line: the new name wins, and each old name in use logs one WARN line at startup that names its replacement.
 
 | Setting | Meaning |
 |---|---|
@@ -113,7 +113,7 @@ Rules:
 | `lookup_movie(term)` | read | The metadata provider, for a movie to add. Keyed by `tmdb_id` |
 | `list_collections(query?, missing_only?, limit?)` | read | Collections with how many of their movies are in the library |
 | `add_movie(tmdb_id, quality_profile?, root_folder?, minimum_availability?, monitor?, search?, confirm?)` | write | Preview shows the profile, root folder, folder and availability it would use |
-| `edit_movie(movie_id, quality_profile?, minimum_availability?, confirm?)` | write | Through the editor endpoint, sending only what differs (as D21). `minimum_availability` is `tba`, `announced`, `in_cinemas` or `released` |
+| `edit_movie(movie_id, quality_profile?, minimum_availability?, confirm?)` | write | Through the editor endpoint, sending only what differs (as D21): tested, the editor leaves a field that is not sent as it is. `minimum_availability` is `tba`, `announced`, `in_cinemas` or `released` |
 | `delete_movie(movie_id, delete_files?, add_import_exclusion?, confirm?)` | delete | As `delete_series` (D8) |
 
 **Prowlarr only (6):**
@@ -123,7 +123,7 @@ Rules:
 | `list_indexers` | read | Name, protocol, privacy, enabled, priority, and for a failing one the failure time and disabled-until time. A fixed list of fields, never the indexer's settings |
 | `get_indexer_stats(days?)` | read | Per indexer: queries, grabs, failures of each kind, average response time. Also the split by calling app |
 | `list_indexer_apps` | read | The apps Prowlarr syncs to, with sync level, and for each indexer whether it is present in the configured Sonarr and Radarr (matched by the Prowlarr id in the synced indexer's address) |
-| `search_indexers(query, kind?, indexer_ids?, limit?)` | read | A search across indexers. Slow, and it counts against indexer limits: the description says so. Returns titles, size, age, seeders and indexer; never a link |
+| `search_indexers(query, kind?, indexer_ids?, limit?)` | read | A search across indexers. It takes seconds and counts against indexer limits: the description says so. `limit` is ours, applied after the answer (Prowlarr's limit is per indexer and not every indexer obeys it). Returns titles, size, age, seeders, categories and indexer; never a link, guid or hash |
 | `set_indexer_enabled(indexer_ids, enabled, confirm?)` | write | Through the bulk endpoint, which changes only what is sent |
 | `get_indexer(indexer_id)` | read | One indexer's capabilities and categories, for "can this indexer serve anime or 4K" |
 
@@ -136,8 +136,8 @@ Rules:
 | `get_subtitle_history(series_id?, episode_id?, movie_id?, limit?)` | read | What was downloaded, upgraded or failed: provider, language, score, what matched |
 | `list_subtitle_profiles` | read | Language profiles and the enabled languages, to name a profile before a write |
 | `list_subtitle_jobs(status, limit?)` | read | `status` is required (`running`, `failed`, `pending`, `completed`) and the list is capped; the answer always carries the counts by status |
-| `download_subtitles(episode_id? \| movie_id?, language, hearing_impaired?, forced?, confirm?)` | write | The best match for one item |
-| `search_missing_subtitles(series_id? \| movie_id?, confirm?)` | write | Every missing subtitle of one series or movie |
+| `download_subtitles(episode_id? \| movie_id?, language, hearing_impaired?, forced?, confirm?)` | write | The best match for one item. Bazarr queues the work and answers at once without a job id, so the tool answers `queued` and points to `get_subtitles` and `get_subtitle_history` for the result |
+| `search_missing_subtitles(series_id? \| movie_id?, confirm?)` | write | Every missing subtitle of one series or movie. Answers `queued`, as above |
 | `set_subtitle_profile(series_id? \| movie_id?, profile, confirm?)` | write | Preview shows the old and new profile names |
 
 **Profilarr only (3):**
@@ -146,7 +146,7 @@ Rules:
 |---|---|---|
 | `list_profile_databases` | read | Linked databases: counts, sync strategy, last pull. Never a token |
 | `get_profilarr_job(job_id)` | read | The result of one job. Profilarr has no job list, so this serves the jobs this server started |
-| `sync_profile_database(database_id, confirm?)` | write | Pulls the linked repository. Returns the job id |
+| `sync_profile_database(database_id, confirm?)` | write | Pulls the linked repository. Profilarr answers with a job id at once; the tool waits briefly for the job and returns its result, or the job id if it is still running |
 
 ### 5.3 Size budget
 
@@ -203,9 +203,9 @@ Each step is its own issue, PR and release, and moves its part of this note into
 
 ## 11. Open
 
-- **Version line:** whether these releases stay 1.0 betas or start a new line (the owner's pick).
-- **Radarr editor:** whether an omitted `minimumAvailability` resets the value. Settled by a test on a throwaway movie before `edit_movie` is built; until then the tool always sends the current value.
-- **Blocking calls:** whether Bazarr's download and search-missing calls return before the work is done, which decides whether those tools report a result or a job.
-- **Profilarr pull:** whether a database pull also pushes to the linked apps. The preview text depends on it.
+- **Profilarr pull with changes:** a pull with nothing new pushes nothing to the linked apps (tested). Whether a pull that brings changes then pushes them is unseen; until it is, the preview says that it may.
 - **Sonarr's `/api/v5`:** design.md O3 stands. Other tools already report Sonarr 5 as a v5 API.
+- **Not seen live, for lack of a case:** a failing indexer's status row in Prowlarr, a private Cardigann tracker's settings, and a stuck import in Radarr. The fakes are built from the published shapes and checked against a real case when one turns up.
 - **Later, by rank in the research:** Radarr credits and files; Bazarr provider search, picking a candidate and sync; a change feed across apps (design.md O1).
+
+Settled by tests on the owner's apps (2026-12-17): the Radarr editor is partial; Radarr release rows and Prowlarr search rows carry links with Prowlarr's key, which are dropped; Bazarr's download call queues and returns at once.

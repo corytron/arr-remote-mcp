@@ -463,6 +463,7 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 | D23 | One connector for Sonarr, Radarr, Prowlarr, Bazarr and Profilarr (owner, #59). Tools with the same shape in Sonarr and Radarr take a required `app` argument; ids are typed and must match the app; the rest are per-app tools. Every app is optional, and scopes are per app ([multi-app.md](multi-app.md) §4, §5) | 2026-12-17 |
 | D24 | The public address of an existing deployment does not change with the rename: a passkey is bound to the host name and a client stores the connector by URL. A move is a separate later step (owner, #59) | 2026-12-17 |
 | D25 | Limits for the new apps (#59): no indexer is added, edited or deleted and no link is returned through Prowlarr; Bazarr's settings routes are never called; Profilarr is used through its public API only, so profiles and custom formats are not edited ([multi-app.md](multi-app.md) §6) | 2026-12-17 |
+| D26 | The rename starts the **2.0** line (owner, #59; the codename is in `.github/codenames.json`). 1.0 ends at beta 5 and gets no further releases; the rename alone is 2.0 beta 1 | 2026-12-17 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.
