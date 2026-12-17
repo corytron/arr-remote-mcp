@@ -15,21 +15,23 @@ COPY internal ./internal
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
-      -o /out/sonarr-remote-mcp ./cmd/sonarr-remote-mcp
+      -o /out/arr-remote-mcp ./cmd/arr-remote-mcp
+# The binary's path before 2.0 (D22), for a health check or command that names it.
+RUN ln -s /arr-remote-mcp /out/sonarr-remote-mcp
 
 FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG VERSION=dev
 ARG COMMIT=unknown
 ARG DATE=unknown
-LABEL io.modelcontextprotocol.server.name="io.github.corytron/sonarr-remote-mcp" \
-      org.opencontainers.image.title="sonarr-remote-mcp" \
-      org.opencontainers.image.source="https://github.com/corytron/sonarr-remote-mcp" \
+LABEL io.modelcontextprotocol.server.name="io.github.corytron/arr-remote-mcp" \
+      org.opencontainers.image.title="arr-remote-mcp" \
+      org.opencontainers.image.source="https://github.com/corytron/arr-remote-mcp" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${DATE}"
-COPY --from=build /out/sonarr-remote-mcp /sonarr-remote-mcp
+COPY --from=build /out/ /
 USER 65532:65532
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/sonarr-remote-mcp", "healthcheck"]
-ENTRYPOINT ["/sonarr-remote-mcp"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/arr-remote-mcp", "healthcheck"]
+ENTRYPOINT ["/arr-remote-mcp"]

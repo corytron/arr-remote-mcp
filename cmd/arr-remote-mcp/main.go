@@ -1,4 +1,4 @@
-// Command sonarr-remote-mcp is the remote MCP server for Sonarr (design §1).
+// Command arr-remote-mcp is the remote MCP server for Sonarr (design §1); more apps follow (multi-app.md).
 // The contract is docs/design.md. One http.Server carries /mcp, the OAuth endpoints and
 // the loopback health check.
 package main
@@ -21,15 +21,15 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/cli"
-	"github.com/corytron/sonarr-remote-mcp/internal/config"
-	"github.com/corytron/sonarr-remote-mcp/internal/datafmt"
-	"github.com/corytron/sonarr-remote-mcp/internal/mcp"
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/passkey"
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/cli"
+	"github.com/corytron/arr-remote-mcp/internal/config"
+	"github.com/corytron/arr-remote-mcp/internal/datafmt"
+	"github.com/corytron/arr-remote-mcp/internal/mcp"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/passkey"
+	"github.com/corytron/arr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 )
 
 // version, commit and date are set at build time
@@ -46,6 +46,11 @@ func main() {
 	}
 	cfg, err := config.Load(os.Args[1:], os.Getenv, nil, nil)
 	if err != nil {
+		// The warnings map a setting's old name to its new one (D22), and
+		// the error names only the new one.
+		for _, w := range cfg.Warnings {
+			fmt.Fprintln(os.Stderr, "warning:", w)
+		}
 		fmt.Fprintln(os.Stderr, "configuration error:", err)
 		os.Exit(2)
 	}

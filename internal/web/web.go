@@ -36,8 +36,8 @@ type Site struct {
 	Host    string // public hostname, shown in the top bar
 	// Sonarr reports the last link check; nil hides the tile.
 	Sonarr func() SonarrLink
-	Writes bool // SONARR_MCP_ENABLE_WRITES (D7)
-	Delete bool // SONARR_MCP_ENABLE_DELETE (D8)
+	Writes bool // ARR_MCP_ENABLE_WRITES (D7)
+	Delete bool // ARR_MCP_ENABLE_DELETE (D8)
 }
 
 // SonarrLink is what the pages show about the Sonarr connection.

@@ -1,6 +1,6 @@
 # Changelog
 
-Every release of sonarr-remote-mcp, newest first, with what changed since
+Every release of arr-remote-mcp (sonarr-remote-mcp before 2.0), newest first, with what changed since
 the one before it, written for the people who run it. A version X.Y is the
 GitHub release tagged `vX.Y` (a prerelease for testers is `vX.Y-beta.N`) and
 has its own codename, which every build of it keeps. `## Unreleased` collects
@@ -9,7 +9,16 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
-- **Planned, nothing changes yet:** a design note for covering Radarr, Prowlarr, Bazarr and Profilarr with this connector and renaming the project to `arr-remote-mcp` ([docs/multi-app.md](docs/multi-app.md)). It will ship as the 2.0 line. Existing settings, connections and tool names keep working when it is built (#59).
+The project is renamed `arr-remote-mcp`. Only names change: the tools, passkeys, connections and data carry over.
+
+### Changed
+- **The project is now `arr-remote-mcp`**, and the image is `ghcr.io/corytron/arr-remote-mcp`. The old image name gets no new versions. To upgrade, change the image name, tag and digest; nothing else has to change ([install guide](docs/install.md#coming-from-sonarr-remote-mcp-a-release-before-20)). The public address stays the same, and so do your passkey, your connected Claude clients and the data folder (#62).
+- **Settings start with `ARR_MCP_`** instead of `SONARR_MCP_`, with the same endings. Every old name is still read through the 2.0 line. The log has one WARN line at start for each old name in use, and a new name wins over an old one (#62).
+- The server reports itself to MCP clients as `arr-remote-mcp` with the title "Arr". The sign-in and owner pages read "Arr Remote MCP", and there is a new icon. A passkey enrolled from now on shows the new name in its prompt; one enrolled earlier keeps working (#62).
+- Not changed: every tool's name, input and output, the scopes `sonarr:read`, `sonarr:write` and `sonarr:delete`, and the data format (#62).
+
+### Planned
+- Radarr, Prowlarr, Bazarr and Profilarr on this connector, in later 2.0 betas ([docs/multi-app.md](docs/multi-app.md), #59).
 
 ## 1.0 beta 5 (2026-12-16)
 

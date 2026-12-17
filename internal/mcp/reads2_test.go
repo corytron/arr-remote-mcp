@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 // Release 2 read tools (design §5.2).

@@ -19,20 +19,51 @@ import (
 
 // Environment variable names (design §7).
 const (
-	EnvListen         = "SONARR_MCP_LISTEN"               // default :8080
-	EnvPublicURL      = "SONARR_MCP_PUBLIC_URL"           // required: https origin, e.g. https://sonarr-mcp.example.net
-	EnvSonarrURL      = "SONARR_MCP_SONARR_URL"           // required: http(s)://host:port[/urlbase]
-	EnvSonarrKeyFile  = "SONARR_MCP_SONARR_API_KEY_FILE"  // file holding the API key (or use SONARR_MCP_SONARR_API_KEY)
-	EnvSonarrKey      = "SONARR_MCP_SONARR_API_KEY"       // alternative to the file; the file wins; cleared from the environment after reading
-	EnvDataDir        = "SONARR_MCP_DATA_DIR"             // default /data
-	EnvSessionKeyFile = "SONARR_MCP_SESSION_KEY_FILE"     // optional: file, >= 32 bytes; default <data>/session_key, generated
-	EnvClients        = "SONARR_MCP_CLIENT_IDS"           // optional: extra CIMD client_id URLs, comma separated
-	EnvProxyHeader    = "SONARR_MCP_TRUSTED_PROXY_HEADER" // optional, e.g. X-Forwarded-For
-	EnvProxyCIDRs     = "SONARR_MCP_TRUSTED_PROXY_CIDRS"  // required with the header, comma separated
-	EnvLogLevel       = "SONARR_MCP_LOG_LEVEL"            // debug|info|warn|error, default info
-	EnvWrites         = "SONARR_MCP_ENABLE_WRITES"        // default true: add_series, run_command, manual_import (D7)
-	EnvDelete         = "SONARR_MCP_ENABLE_DELETE"        // default false: delete_series (D8)
+	EnvListen         = "ARR_MCP_LISTEN"               // default :8080
+	EnvPublicURL      = "ARR_MCP_PUBLIC_URL"           // required: https origin, e.g. https://arr-mcp.example.net
+	EnvSonarrURL      = "ARR_MCP_SONARR_URL"           // required: http(s)://host:port[/urlbase]
+	EnvSonarrKeyFile  = "ARR_MCP_SONARR_API_KEY_FILE"  // file holding the API key (or use ARR_MCP_SONARR_API_KEY)
+	EnvSonarrKey      = "ARR_MCP_SONARR_API_KEY"       // alternative to the file; the file wins; cleared from the environment after reading
+	EnvDataDir        = "ARR_MCP_DATA_DIR"             // default /data
+	EnvSessionKeyFile = "ARR_MCP_SESSION_KEY_FILE"     // optional: file, >= 32 bytes; default <data>/session_key, generated
+	EnvClients        = "ARR_MCP_CLIENT_IDS"           // optional: extra CIMD client_id URLs, comma separated
+	EnvProxyHeader    = "ARR_MCP_TRUSTED_PROXY_HEADER" // optional, e.g. X-Forwarded-For
+	EnvProxyCIDRs     = "ARR_MCP_TRUSTED_PROXY_CIDRS"  // required with the header, comma separated
+	EnvLogLevel       = "ARR_MCP_LOG_LEVEL"            // debug|info|warn|error, default info
+	EnvWrites         = "ARR_MCP_ENABLE_WRITES"        // default true: add_series, run_command, manual_import (D7)
+	EnvDelete         = "ARR_MCP_ENABLE_DELETE"        // default false: delete_series (D8)
 )
+
+// LegacyName is the name a setting had before the project was renamed (D22):
+// ARR_MCP_X was SONARR_MCP_X. It is "" for a name without the prefix.
+func LegacyName(name string) string {
+	if rest, ok := strings.CutPrefix(name, "ARR_MCP_"); ok {
+		return "SONARR_MCP_" + rest
+	}
+	return ""
+}
+
+// withLegacy wraps getenv so that a setting still given under its old name is
+// read (multi-app.md §3). The new name wins. Each old name in use is reported
+// once through warn, which may be nil.
+func withLegacy(getenv func(string) string, warn func(string)) func(string) string {
+	seen := map[string]bool{}
+	return func(name string) string {
+		if v := getenv(name); v != "" {
+			return v
+		}
+		old := LegacyName(name)
+		if old == "" {
+			return ""
+		}
+		v := getenv(old)
+		if v != "" && warn != nil && !seen[old] {
+			seen[old] = true
+			warn(old + " is the old name of " + name + ": it still works, rename it when convenient")
+		}
+		return v
+	}
+}
 
 // Config is the validated configuration.
 type Config struct {
@@ -65,7 +96,7 @@ type Config struct {
 // DataDirFrom returns the data directory per the environment (offline
 // admin commands use it without loading the full configuration).
 func DataDirFrom(getenv func(string) string) string {
-	return orDefault(getenv(EnvDataDir), "/data")
+	return orDefault(withLegacy(getenv, nil)(EnvDataDir), "/data")
 }
 
 // Issuer is the OAuth issuer (the public origin).
@@ -84,12 +115,13 @@ func Load(args []string, getenv func(string) string, readFile func(string) ([]by
 		stat = os.Stat
 	}
 	var c Config
+	getenv = withLegacy(getenv, func(w string) { c.Warnings = append(c.Warnings, w) })
 	if len(args) > 0 && args[0] == "healthcheck" {
 		c.Healthcheck = true
 		c.Listen = orDefault(getenv(EnvListen), ":8080")
 		return c, nil
 	}
-	fs := flag.NewFlagSet("sonarr-remote-mcp", flag.ContinueOnError)
+	fs := flag.NewFlagSet("arr-remote-mcp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	listen := fs.String("listen", "", "listen address (overrides "+EnvListen+")")
 	dev := fs.Bool("dev-insecure-owner", false, "development only: run without the passkey authenticator; loopback only; no DNS-rebinding Host check on the OAuth routes")
@@ -180,6 +212,7 @@ func Load(args []string, getenv func(string) string, readFile func(string) ([]by
 	rawEnvKey := getenv(EnvSonarrKey)
 	if rawEnvKey != "" {
 		os.Unsetenv(EnvSonarrKey) // also when it is only whitespace
+		os.Unsetenv(LegacyName(EnvSonarrKey))
 	}
 	envKey := strings.TrimSpace(rawEnvKey)
 	switch {

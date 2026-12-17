@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 // proxied is a reads over a fake Sonarr behind a proxy, which can fail or

@@ -10,9 +10,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -32,7 +32,7 @@ type Options struct {
 	Sonarr *sonarr.Client
 	// Verify checks an access token (oauth.Server.Verify).
 	Verify func(token string) (oauth.TokenInfo, error)
-	// Resource is the exact MCP URL, e.g. https://sonarr-mcp.example.net/mcp.
+	// Resource is the exact MCP URL, e.g. https://arr-mcp.example.net/mcp.
 	// A token whose audience differs is refused here as well as in Verify.
 	Resource string
 	// MetadataURL is the RFC 9728 document named in the 401 challenge.
@@ -128,8 +128,8 @@ func NewServer(o Options) *sdk.Server {
 	if o.Delete {
 		instr += "It can delete a series, only after the user says yes to the preview's question. "
 	}
-	s := sdk.NewServer(&sdk.Implementation{Name: "sonarr-remote-mcp", Title: "Sonarr", Version: o.Version,
-		WebsiteURL: "https://github.com/corytron/sonarr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
+	s := sdk.NewServer(&sdk.Implementation{Name: "arr-remote-mcp", Title: "Arr", Version: o.Version,
+		WebsiteURL: "https://github.com/corytron/arr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
 		Instructions: instr + untrustedNote,
 	})
 	// The first is outermost: timing, then the deadline, then the recovery.

@@ -1,4 +1,4 @@
-# sonarr-remote-mcp
+# arr-remote-mcp
 
 Remote MCP server for Sonarr (Go, public, Apache-2.0). Sister of `corytron/truenas-remote-mcp` (local: `~/projects/truenas-duet-mcp`), whose code, tooling and ways of working it reuses. Spec-driven, with GitHub as the extended context.
 
@@ -24,4 +24,4 @@ Remote MCP server for Sonarr (Go, public, Apache-2.0). Sister of `corytron/truen
 - The registry `server.json` needs a concrete transport URL with a scheme.
 - gitleaks flags secret-looking test fixtures: build them from parts.
 
-Layout: `cmd/sonarr-remote-mcp/`, `internal/{sonarr,mcp,oauth,passkey,session,config,datafmt,web,cli,termqr}/`, `test/fake/`, `deploy/` (templates with placeholders), `tools/`, `docs/`, `local/`.
+Layout: `cmd/arr-remote-mcp/`, `internal/{sonarr,mcp,oauth,passkey,session,config,datafmt,web,cli,termqr}/`, `test/fake/`, `deploy/` (templates with placeholders), `tools/`, `docs/`, `local/`.

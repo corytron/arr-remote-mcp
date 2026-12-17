@@ -1,9 +1,11 @@
-# Design contract: sonarr-remote-mcp
+# Design contract: arr-remote-mcp
 
 Status: **built on the owner's answers of 2026-12-14** (issue #1). This is the text every change builds against. A change that departs from it updates this file in the same PR. It records current decisions only: history lives in issues.
 
+The project was named `sonarr-remote-mcp` until 2.0 (D22, D26). The rename changed names only. Radarr, Prowlarr, Bazarr and Profilarr are not built yet: their target is [multi-app.md](multi-app.md), and each build step moves its part here.
+
 Placeholders (the repository is public):
-- public hostname `sonarr-mcp.example.net`, zone `example.net`
+- public hostname `arr-mcp.example.net`, zone `example.net`
 - NAS `192.0.2.8`, with Sonarr at `http://192.0.2.8:8989`
 - VPS public address `198.51.100.10`, VPS tunnel address `192.0.2.1`
 
@@ -35,7 +37,7 @@ A **remote MCP server for Sonarr** that cloud MCP clients (claude.ai custom conn
 ## 2. Request path and network
 
 ```
-MCP client (Anthropic egress IPs) ──HTTPS──> Cloudflare edge: sonarr-mcp.example.net (proxied)
+MCP client (Anthropic egress IPs) ──HTTPS──> Cloudflare edge: arr-mcp.example.net (proxied)
    │   WAF: API paths only from Anthropic egress ranges; login paths open, rate-limited
    ▼   Authenticated Origin Pull: Cloudflare presents a client cert
 VPS (198.51.100.10): Caddy, 443 accepts Cloudflare ranges only and requires the AOP cert
@@ -58,8 +60,8 @@ Path classes, the same as the sister project:
 ## 3. Front door: OAuth 2.1 and passkey
 
 The code in `internal/oauth`, `internal/passkey` and `internal/session` is lifted from truenas-remote-mcp, and the sister contract's §3 applies with these substitutions:
-- names: `truenas:*` → `sonarr:*`, `TRUENAS_MCP_*` → `SONARR_MCP_*`
-- the CLI: `truenas-remote-mcp` → `sonarr-remote-mcp`
+- names: `truenas:*` → `sonarr:*`, `TRUENAS_MCP_*` → `ARR_MCP_*`
+- the CLI: `truenas-remote-mcp` → `arr-remote-mcp`
 - the footer: "not affiliated with iXsystems" → "not affiliated with Sonarr"
 
 Summary:
@@ -107,7 +109,7 @@ The same templates and routes as the sister project:
 
 They are re-themed to feel at home next to Sonarr:
 - **Look:** a dark navy frame (a sidebar-style left band on wide screens, a top bar on narrow ones), Sonarr's light-blue accent for primary buttons and links, and the system UI font stack Sonarr uses ("Roboto", "open sans", "Helvetica Neue", Helvetica, Arial, sans-serif). It is dark by default and follows `prefers-color-scheme`, with a light variant.
-- **Brand:** our own mark, a TV screen with a link spark. It never uses Sonarr's logo, name-as-brand or artwork. The footer reads "Unofficial · not affiliated with Sonarr" with the version. The product name is "Sonarr Remote MCP", which describes what it works with.
+- **Brand:** our own mark, five linked points around a spark (the mark is provisional until the owner picks one, multi-app.md §8). It never uses Sonarr's logo, name-as-brand or artwork. The footer reads "Unofficial · not affiliated with Sonarr" with the version. The product name is "Arr Remote MCP", which describes what it works with.
 - **Connected apps** shows a status strip with:
   - the version
   - Sonarr's link state ("Reachable", with Sonarr's version, or "Not connected")
@@ -159,7 +161,7 @@ They are re-themed to feel at home next to Sonarr:
 
 ## 5. MCP tools and output contract
 
-Official MCP Go SDK (`modelcontextprotocol/go-sdk`, pinned v1.9.x), stateless streamable HTTP with JSON responses, behind `auth.RequireBearerToken` (scope `sonarr:read`). The request body is capped at 64 KiB, and the HTTP write timeout is 90 s. Server info is `{name: "sonarr-remote-mcp", title: "Sonarr", version, websiteUrl, icons}`.
+Official MCP Go SDK (`modelcontextprotocol/go-sdk`, pinned v1.9.x), stateless streamable HTTP with JSON responses, behind `auth.RequireBearerToken` (scope `sonarr:read`). The request body is capped at 64 KiB, and the HTTP write timeout is 90 s. Server info is `{name: "arr-remote-mcp", title: "Arr", version, websiteUrl, icons}`.
 
 Kept from the sister project as they are:
 - the client log (`mcp client` lines)
@@ -271,7 +273,7 @@ The lock is held until the command ends or 30 min pass: a command still running 
     - The remaining files go into one `ManualImport` command, awaited as above.
     - The result is `{confirmed: true, command{command_id, name, state, result?, ...}, imported_count, skipped[{path, error, reasons[]}], files[]}`. When no file is left the call returns `nothing_to_import` and posts nothing.
   - The description says to call `get_import_candidates` first, explain each rejection in plain words, propose a correction, preview it, show the preview, and confirm only when the user agrees.
-- `delete_series(series_id, delete_files?, add_import_exclusion?, confirm?)` (`sonarr:delete`, D8), registered only when deleting is on (`SONARR_MCP_ENABLE_DELETE=true`):
+- `delete_series(series_id, delete_files?, add_import_exclusion?, confirm?)` (`sonarr:delete`, D8), registered only when deleting is on (`ARR_MCP_ENABLE_DELETE=true`):
   - Preview (`confirm` false or absent) returns:
     - `{confirmed: false, series_id, title, year, path, size_bytes, episode_file_count, delete_files, recycle_bin, add_import_exclusion}`. `recycle_bin` is `"set"` or `"not set"`. When it is not set and `delete_files` is true, the preview adds `warning: "files will be permanently deleted"`.
     - `question`: a ready-made "Are you sure?" sentence naming the title, and with files the path and size, for the client to put to the user.
@@ -362,9 +364,9 @@ The image, runtime hardening and data handling follow the sister contract §7 an
 - one `/data` volume, a tmpfs `/tmp`
 - a binary `healthcheck` subcommand, a 15 s stop grace
 
-The image is `ghcr.io/corytron/sonarr-remote-mcp`, pinned to version and digest, cosign-verified (D15 of the sister project).
+The image is `ghcr.io/corytron/arr-remote-mcp`, pinned to version and digest, cosign-verified (D15 of the sister project).
 
-**Variables** (`internal/config`, all prefixed `SONARR_MCP_`):
+**Variables** (`internal/config`, all prefixed `ARR_MCP_`). Before 2.0 the prefix was `SONARR_MCP_` (D22): every old name is still read through the 2.0 line, a new name that is set and not empty wins, and each old name in use logs one WARN line at startup that names its replacement (multi-app.md §3). The image also keeps `/sonarr-remote-mcp`, a link to the binary, through the 2.0 line, for a health check or command that names the old path:
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -421,7 +423,7 @@ Actions are pinned by SHA, with least `permissions:`. Also kept: Dependabot, lab
 Kept from the sister project:
 - `vX.Y` and `vX.Y-beta.N` tags, never moved
 - the scan, then the multi-arch GHCR push with SBOM and cosign keyless signature
-- the MCP Registry publish via GitHub OIDC (`io.github.corytron/sonarr-remote-mcp`, `server.json` with a concrete `https` URL example)
+- the MCP Registry publish via GitHub OIDC (`io.github.corytron/arr-remote-mcp`, `server.json` with a concrete `https` URL example)
 - the GitHub release with notes generated from `CHANGELOG.md` by `tools/changelog`
 
 Codenames per X.Y come from `.github/codenames.json`. The release notes open with the name's note from `.github/codename-notes.json`, and every beta of X.Y carries X.Y's name. The GHCR package is made public once by the owner.

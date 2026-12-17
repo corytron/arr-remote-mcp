@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 )
 
 type page struct {
@@ -41,7 +41,7 @@ func main() {
 }
 
 func run(out string) error {
-	site := &web.Site{Version: "1.0 beta 1", Host: "sonarr-mcp.example.net", Writes: true, Sonarr: func() web.SonarrLink { return web.SonarrLink{OK: true, Version: "4.0.17.2952"} }}
+	site := &web.Site{Version: "1.0 beta 1", Host: "arr-mcp.example.net", Writes: true, Sonarr: func() web.SonarrLink { return web.SonarrLink{OK: true, Version: "4.0.17.2952"} }}
 	at := func(s string) time.Time { t, _ := time.Parse("2006-01-02 15:04", s); return t }
 	type scope struct{ Name, Text string }
 	type opt struct {
@@ -54,7 +54,7 @@ func run(out string) error {
 		{"signin", "login", map[string]string{"Mode": "login", "ReturnTo": "/sessions"}, true, nil},
 		{"add-passkey", "login", map[string]string{"Mode": "add", "ReturnTo": "/sessions", "CSRF": "csrf"}, true, nil},
 		{"authorize", "consent", map[string]any{
-			"Origin": "claude.ai", "Issuer": "https://sonarr-mcp.example.net", "CSRF": "csrf",
+			"Origin": "claude.ai", "Issuer": "https://arr-mcp.example.net", "CSRF": "csrf",
 			"Scopes": []scope{{oauth.ScopeRead, "Read your Sonarr library, queue and health"}},
 			"Optional": []opt{
 				{oauth.ScopeWrite, "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files", "allow_write", "i-refresh", "Lets Claude add series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},

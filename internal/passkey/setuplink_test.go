@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/passkey"
-	"github.com/corytron/sonarr-remote-mcp/internal/termqr"
+	"github.com/corytron/arr-remote-mcp/internal/passkey"
+	"github.com/corytron/arr-remote-mcp/internal/termqr"
 )
 
 // Flow A (design §3.5): the plain line, then the link with the code in the

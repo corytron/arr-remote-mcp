@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 func lastWrite(t *testing.T, f *fake.Server) (method, path string, body map[string]any) {

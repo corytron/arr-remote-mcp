@@ -7,7 +7,7 @@ handled in good faith, on a best-effort basis.
 ## Supported versions
 
 Only the **latest release** on the
-[Releases page](https://github.com/corytron/sonarr-remote-mcp/releases) is
+[Releases page](https://github.com/corytron/arr-remote-mcp/releases) is
 supported, identified by its image tag (`vX.Y`) and digest. Older versions
 get no fixes: update the app to the newest image. Prereleases for testers
 (`vX.Y-beta.N`) are not supported versions: what you find in one goes to an
@@ -18,7 +18,7 @@ issue, or privately as below when it is security-sensitive.
 Please do not open a public issue for anything security-sensitive. Use
 GitHub's private vulnerability reporting on this repository (**Security >
 Report a vulnerability**, or
-<https://github.com/corytron/sonarr-remote-mcp/security/advisories/new>). If
+<https://github.com/corytron/arr-remote-mcp/security/advisories/new>). If
 that is not available to you, contact the author privately through his
 GitHub profile, [@corytron](https://github.com/corytron), instead of posting
 details anywhere public.
