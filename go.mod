@@ -1,4 +1,4 @@
-module github.com/corytron/sonarr-remote-mcp
+module github.com/corytron/arr-remote-mcp
 
 go 1.26.0
 

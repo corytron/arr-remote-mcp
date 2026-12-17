@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 // Series 3 is daily, on profile 1, with season folders: all three settings

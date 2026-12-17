@@ -216,7 +216,7 @@ Today's list is 28 tools in 23 KB. The budget for all five apps with every write
 
 | Step | Content |
 |---|---|
-| 1 | The rename alone: names, settings with the old names still read, pages and artwork, image and registry. Sonarr tools unchanged |
+| 1 | The rename alone: names, settings with the old names still read, pages and artwork, image and registry. Sonarr tools unchanged. **Built** (#62, 2.0 beta 1); the mark is provisional until the owner picks one |
 | 2 | The shared core, `app` on the shared tools, scopes and consent per app, Radarr reads |
 | 3 | Radarr writes |
 | 4 | Bazarr: reads, then the three writes |

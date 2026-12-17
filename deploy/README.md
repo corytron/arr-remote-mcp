@@ -1,11 +1,11 @@
-# Deploying sonarr-remote-mcp
+# Deploying arr-remote-mcp
 
 The install guide is [docs/install.md](../docs/install.md). `compose.yaml` and `.env.example` here are the templates for **Docker Compose on any host**; the guide also has a ready-to-paste YAML for TrueNAS SCALE ("Install via YAML"). All values are placeholders.
 
 ## Docker Compose in short
 
-1. Copy `.env.example` to `.env` and fill it in: the version tag and digest from the [Releases](https://github.com/corytron/sonarr-remote-mcp/releases) page, the public URL, the address to bind port 8921 on, Sonarr's URL as the container sees it, and the data path.
-2. Put Sonarr's API key (Sonarr web UI, **Settings > General > Security > API Key**) in a file that holds only the key, and point `SONARR_MCP_API_KEY_PATH` at it:
+1. Copy `.env.example` to `.env` and fill it in: the version tag and digest from the [Releases](https://github.com/corytron/arr-remote-mcp/releases) page, the public URL, the address to bind port 8921 on, Sonarr's URL as the container sees it, and the data path.
+2. Put Sonarr's API key (Sonarr web UI, **Settings > General > Security > API Key**) in a file that holds only the key, and point `ARR_MCP_API_KEY_PATH` at it:
 
    ```sh
    umask 077; printf '%s' 'PASTE-THE-KEY-HERE' > sonarr_api_key
@@ -18,7 +18,7 @@ The install guide is [docs/install.md](../docs/install.md). `compose.yaml` and `
 
 ## How the container reaches Sonarr
 
-`SONARR_MCP_SONARR_URL` is resolved **inside** the container, so `localhost` is the container itself. Pick one:
+`ARR_MCP_SONARR_URL` is resolved **inside** the container, so `localhost` is the container itself. Pick one:
 
 - **Sonarr's LAN address and port**, for example `http://192.0.2.8:8989`: works when Sonarr publishes its port on the host.
 - **The Docker host from the container**: add `extra_hosts: ["host.docker.internal:host-gateway"]` to the service and use `http://host.docker.internal:8989`.

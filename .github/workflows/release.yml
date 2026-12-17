@@ -7,7 +7,7 @@ on:
     tags: ["v*"]
 permissions: {}
 env:
-  IMAGE: ghcr.io/corytron/sonarr-remote-mcp
+  IMAGE: ghcr.io/corytron/arr-remote-mcp
 jobs:
   scan:
     name: Scan

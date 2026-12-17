@@ -1,14 +1,14 @@
-# sonarr-remote-mcp on any Docker host (Docker Compose). Placeholders only:
+# arr-remote-mcp on any Docker host (Docker Compose). Placeholders only:
 # copy .env.example to .env, fill it in, and see docs/install.md (Part 3) and docs/design.md §7.
-name: sonarr-remote-mcp
+name: arr-remote-mcp
 services:
   mcp:
     # Pin the version tag AND the digest (D15). Verify the cosign signature first
     # (docs/install.md, "Updating"). Both values come from the release notes.
-    image: ghcr.io/corytron/sonarr-remote-mcp:${SONARR_MCP_VERSION}@${SONARR_MCP_DIGEST}
+    image: ghcr.io/corytron/arr-remote-mcp:${ARR_MCP_VERSION}@${ARR_MCP_DIGEST}
     # The image runs as 65532:65532. On TrueNAS the guide uses 568:568 instead, so the
     # Apps dataset preset has the right owner; any uid works if /data is writable by it.
-    user: "${SONARR_MCP_UID:-65532}:${SONARR_MCP_GID:-65532}"
+    user: "${ARR_MCP_UID:-65532}:${ARR_MCP_GID:-65532}"
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -21,35 +21,35 @@ services:
       - /tmp:size=16m,mode=1777
     ports:
       # Host 8921 -> container 8080. Bind to the address your edge reaches, never 0.0.0.0.
-      - "${SONARR_MCP_BIND_ADDR}:8921:8080"
+      - "${ARR_MCP_BIND_ADDR}:8921:8080"
     environment:
-      SONARR_MCP_PUBLIC_URL: ${SONARR_MCP_PUBLIC_URL}
+      ARR_MCP_PUBLIC_URL: ${ARR_MCP_PUBLIC_URL}
       # Sonarr's address as THIS CONTAINER sees it (docs/install.md, Part 1, Step 2).
-      SONARR_MCP_SONARR_URL: ${SONARR_MCP_SONARR_URL}
+      ARR_MCP_SONARR_URL: ${ARR_MCP_SONARR_URL}
       # The key comes from a file (the secret below). The file wins over an env value.
-      SONARR_MCP_SONARR_API_KEY_FILE: /run/secrets/sonarr_api_key
+      ARR_MCP_SONARR_API_KEY_FILE: /run/secrets/sonarr_api_key
       # To use an environment value instead, delete the line above and the "secrets" parts,
       # and uncomment the next line (put the key in .env, never in a tracked file):
-      # SONARR_MCP_SONARR_API_KEY: ${SONARR_MCP_SONARR_API_KEY}
-      SONARR_MCP_TRUSTED_PROXY_HEADER: ${SONARR_MCP_TRUSTED_PROXY_HEADER:-}
-      SONARR_MCP_TRUSTED_PROXY_CIDRS: ${SONARR_MCP_TRUSTED_PROXY_CIDRS:-}
-      SONARR_MCP_LOG_LEVEL: ${SONARR_MCP_LOG_LEVEL:-info}
+      # ARR_MCP_SONARR_API_KEY: ${ARR_MCP_SONARR_API_KEY}
+      ARR_MCP_TRUSTED_PROXY_HEADER: ${ARR_MCP_TRUSTED_PROXY_HEADER:-}
+      ARR_MCP_TRUSTED_PROXY_CIDRS: ${ARR_MCP_TRUSTED_PROXY_CIDRS:-}
+      ARR_MCP_LOG_LEVEL: ${ARR_MCP_LOG_LEVEL:-info}
       # Writes (add_series, run_command, manual_import) are on by default; "false" = read only (D7).
-      SONARR_MCP_ENABLE_WRITES: ${SONARR_MCP_ENABLE_WRITES:-true}
+      ARR_MCP_ENABLE_WRITES: ${ARR_MCP_ENABLE_WRITES:-true}
       # Deleting a series is off by default; "true" turns on delete_series (D8).
-      SONARR_MCP_ENABLE_DELETE: ${SONARR_MCP_ENABLE_DELETE:-false}
+      ARR_MCP_ENABLE_DELETE: ${ARR_MCP_ENABLE_DELETE:-false}
     secrets:
       - sonarr_api_key
     volumes:
       # A host folder or a named volume; it holds the passkey, sessions and grants.
-      - ${SONARR_MCP_DATA_PATH}:/data
+      - ${ARR_MCP_DATA_PATH}:/data
     networks: [mcp]
     # If Sonarr runs in another compose project, join its network instead and use its
-    # container name in SONARR_MCP_SONARR_URL (see deploy/README.md).
+    # container name in ARR_MCP_SONARR_URL (see deploy/README.md).
 secrets:
   sonarr_api_key:
     # A file holding only the key, readable by the container's user. Keep it out of git.
-    file: ${SONARR_MCP_API_KEY_PATH:-./sonarr_api_key}
+    file: ${ARR_MCP_API_KEY_PATH:-./sonarr_api_key}
 networks:
   mcp:
     driver: bridge

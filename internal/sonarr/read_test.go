@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 func TestReadEndpointsDecode(t *testing.T) {

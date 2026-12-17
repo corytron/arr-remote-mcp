@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 // ---- tools/list and every read tool's output, pinned (design §8) ----

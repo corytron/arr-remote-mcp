@@ -1,14 +1,14 @@
-# Installing and using sonarr-remote-mcp
+# Installing and using arr-remote-mcp
 
 This guide takes you from a running Sonarr and a domain name to Claude answering "what is stuck in my Sonarr queue, and why?" through a custom connector. Everything is done in web pages, a compose file or a YAML paste: Sonarr's web interface, your edge provider's dashboard, the server's own sign-in page and claude.ai.
 
-It is written for the version in the [latest release](https://github.com/corytron/sonarr-remote-mcp/releases). The contract behind every statement here is [docs/design.md](design.md); section numbers in brackets (§5) point into it.
+It is written for the version in the [latest release](https://github.com/corytron/arr-remote-mcp/releases). The contract behind every statement here is [docs/design.md](design.md); section numbers in brackets (§5) point into it.
 
 > **Important:** this is an independent personal project, offered as is, with no support obligation. It is in beta. Try it on a Sonarr whose library you can afford to have read by a cloud assistant, and keep the uninstall steps at hand.
 
 A note on accuracy. The server was tested against a fake Sonarr and read-only against a real Sonarr 5. The edge and passkey parts (Parts 5 and 6) come from the sister project, [truenas-remote-mcp](https://github.com/corytron/truenas-remote-mcp), which shares that code and was checked on live systems; the Sonarr-specific steps here have not yet been followed end to end by a tester. Where a step is unchecked, it says so. If your screen differs, please open an issue with what you saw.
 
-Every name and address in this guide is a placeholder: `192.0.2.8` stands for the machine that runs Sonarr (with Sonarr on port 8989), `sonarr-mcp.example.net` for the public name you give the server, and `198.51.100.10` for a VPS. Use your own values.
+Every name and address in this guide is a placeholder: `192.0.2.8` stands for the machine that runs Sonarr (with Sonarr on port 8989), `arr-mcp.example.net` for the public name you give the server, and `198.51.100.10` for a VPS. Use your own values.
 
 ## Contents
 
@@ -34,13 +34,13 @@ Every name and address in this guide is a placeholder: `192.0.2.8` stands for th
 
 ### What it does
 
-sonarr-remote-mcp is a small server that runs as a container next to your Sonarr. It lets Claude read your TV library, Sonarr's health and its download queue, and, unless you turn writes off, add a series, run searches and fix downloads that are stuck on import. It has 13 tools (Part 8):
+arr-remote-mcp is a small server that runs as a container next to your Sonarr. It lets Claude read your TV library, Sonarr's health and its download queue, and, unless you turn writes off, add a series, run searches and fix downloads that are stuck on import. It has 13 tools (Part 8):
 
 - **Library:** the series list, one series in full with its seasons, and a title search of Sonarr's metadata source.
 - **Health and quality:** Sonarr's version and health issues, its download clients, indexers, import lists, notifications, root folders and disks, and the quality profiles.
 - **Queue and stuck imports:** the download queue, the downloads Sonarr will not import by itself with its reasons, and what a manual import would do.
 - **Writes (on by default):** add a series, change monitoring, run a scan or search command, search for releases and grab one, import a stuck download with corrections, rename files, and manage the queue and blocklist (remove a download, mark a grab failed, unblock a release). Each has a preview first (commands and release searches excepted), and the consent page has a box for them, ticked by default.
-- **Delete (off by default):** `delete_series`, only if you set `SONARR_MCP_ENABLE_DELETE=true`, and then only after a plain "Are you sure?".
+- **Delete (off by default):** `delete_series`, only if you set `ARR_MCP_ENABLE_DELETE=true`, and then only after a plain "Are you sure?".
 
 It speaks **MCP** (Model Context Protocol, the standard way an assistant such as Claude calls tools on another system). Unlike most Sonarr MCP servers, which run on your own computer, this one is a **remote** MCP server: claude.ai's servers reach it over the internet. That is why it has its own sign-in with a **passkey** (a login stored on your phone, laptop or security key, unlocked by your fingerprint, face or PIN; there is no password to steal).
 
@@ -60,12 +60,12 @@ Claude never sees the Sonarr API key, and the tokens Claude holds are never pass
 
 ```
 Claude (Anthropic's servers, fixed outbound addresses)
-   │  HTTPS to https://sonarr-mcp.example.net/mcp
+   │  HTTPS to https://arr-mcp.example.net/mcp
    ▼
 Edge: Cloudflare Tunnel (Part 5 A) or your own reverse proxy (Part 5 B)
    │  the API paths are accepted only from Anthropic's addresses
    ▼
-sonarr-remote-mcp container (host port 8921 → container port 8080)
+arr-remote-mcp container (host port 8921 → container port 8080)
    │  checks Claude's token; you approved it once with your passkey
    ▼
 Sonarr  http://192.0.2.8:8989/api/v3   (X-Api-Key)
@@ -77,7 +77,7 @@ Your own browser takes the same route when you sign in with your passkey, to app
 
 - **Sonarr v4 or v5**, running, with its web interface open to you. The server uses `/api/v3`, which both serve; Sonarr v3 is untested (D5).
 - **A host that can run the container:** any machine with **Docker Compose**, or **TrueNAS SCALE** (the guide's second path, "Install via YAML"). The container must be able to reach Sonarr over the network.
-- **A domain name you control**, for example `example.net`, so the server can have a public name such as `sonarr-mcp.example.net`. A passkey is tied to that name, so choose it once and keep it.
+- **A domain name you control**, for example `example.net`, so the server can have a public name such as `arr-mcp.example.net`. A passkey is tied to that name, so choose it once and keep it.
 - **An edge**: something that gives the server a public HTTPS address. Either:
   - **A) a free Cloudflare account** with your domain on Cloudflare (recommended for most people; no VPS, no open ports at home), or
   - **B) your own reverse proxy** (Caddy, nginx or Traefik) on a VPS or router with a public address and a certificate.
@@ -106,7 +106,7 @@ You should now have a 32-character string. Keep it somewhere safe (a password ma
 
 The server needs **Sonarr's URL as the container sees it**, in the form `http://host:port` (or `https://`, with a URL base after the port if you set one under **Settings > General > Host**). It is resolved **inside** the container, so `localhost` means the container itself, not your machine. Pick the case that fits:
 
-| Where Sonarr runs | `SONARR_MCP_SONARR_URL` | Notes |
+| Where Sonarr runs | `ARR_MCP_SONARR_URL` | Notes |
 |---|---|---|
 | On another machine, or on the same one with its port published | `http://192.0.2.8:8989` | The simplest. Use the machine's LAN address. |
 | In Docker on the same host as this container | `http://host.docker.internal:8989` | Add `extra_hosts: ["host.docker.internal:host-gateway"]` to the service. |
@@ -122,7 +122,7 @@ To check the URL from the host, run `curl -s -o /dev/null -w '%{http_code}\n' ht
 The server keeps its state (connected clients, your passkey, owner sessions, and an internal key it generates) in one folder, mounted at `/data`.
 
 - **Docker Compose:** make a folder next to the compose file and let the container's user (`65532:65532` by default) write to it: `mkdir -p data && sudo chown 65532:65532 data`.
-- **TrueNAS SCALE:** go to **Datasets**, select the parent dataset you keep app data under (for example `tank/apps`), click **Add Dataset**, name it `sonarr-remote-mcp` and choose the **Apps** preset. The preset gives TrueNAS's built-in `apps` user (568) the right to write there; the YAML below runs the container as that user. The path is `/mnt/` plus the pool and dataset, for example `/mnt/tank/apps/sonarr-remote-mcp`.
+- **TrueNAS SCALE:** go to **Datasets**, select the parent dataset you keep app data under (for example `tank/apps`), click **Add Dataset**, name it `arr-remote-mcp` and choose the **Apps** preset. The preset gives TrueNAS's built-in `apps` user (568) the right to write there; the YAML below runs the container as that user. The path is `/mnt/` plus the pool and dataset, for example `/mnt/tank/apps/arr-remote-mcp`.
 
 > **Important:** never empty or delete this folder to "reset" the server: it holds your passkey and Claude's connection. An empty one means enrolling and connecting again.
 
@@ -130,7 +130,7 @@ The server keeps its state (connected clients, your passkey, owner sessions, and
 
 ### Step 1: pick the release
 
-Open the [Releases page](https://github.com/corytron/sonarr-remote-mcp/releases) and note, for the release you want:
+Open the [Releases page](https://github.com/corytron/arr-remote-mcp/releases) and note, for the release you want:
 
 - the **version tag**, for example `v1.0-beta.1`
 - the **image digest**, a `sha256:` followed by 64 hexadecimal characters, printed in the release notes
@@ -154,7 +154,7 @@ The digest is a fingerprint of the exact image. Pinning both means you can never
 ### Path B: TrueNAS SCALE, "Install via YAML"
 
 1. Go to **Apps > Discover Apps**. On the **Custom App** entry, click the **⋮** (three-dot) icon and choose **Install via YAML**. The **Add Custom App** screen opens.
-2. **Name:** `sonarr-remote-mcp` (lower-case letters, digits and hyphens).
+2. **Name:** `arr-remote-mcp` (lower-case letters, digits and hyphens).
 3. In **Custom Config**, paste the YAML below and change every line marked `CHANGE ME`.
 4. Click **Save**.
 
@@ -162,7 +162,7 @@ The digest is a fingerprint of the exact image. Pinning both means you can never
 services:
   mcp:
     # CHANGE ME: version tag and digest from the release notes
-    image: ghcr.io/corytron/sonarr-remote-mcp:v1.0-beta.1@sha256:<digest>
+    image: ghcr.io/corytron/arr-remote-mcp:v1.0-beta.1@sha256:<digest>
     user: "568:568"
     restart: unless-stopped
     read_only: true
@@ -179,29 +179,29 @@ services:
       - "192.0.2.8:8921:8080"
     environment:
       # CHANGE ME: the public address, https and no path
-      SONARR_MCP_PUBLIC_URL: "https://sonarr-mcp.example.net"
+      ARR_MCP_PUBLIC_URL: "https://arr-mcp.example.net"
       # CHANGE ME: Sonarr as the container sees it (Part 1, Step 2)
-      SONARR_MCP_SONARR_URL: "http://192.0.2.8:8989"
+      ARR_MCP_SONARR_URL: "http://192.0.2.8:8989"
       # CHANGE ME: the API key from Part 1, Step 1
-      SONARR_MCP_SONARR_API_KEY: "paste-the-key-here"
+      ARR_MCP_SONARR_API_KEY: "paste-the-key-here"
       # Leave both empty until Part 5 tells you what to put here
-      SONARR_MCP_TRUSTED_PROXY_HEADER: ""
-      SONARR_MCP_TRUSTED_PROXY_CIDRS: ""
-      SONARR_MCP_LOG_LEVEL: "info"
+      ARR_MCP_TRUSTED_PROXY_HEADER: ""
+      ARR_MCP_TRUSTED_PROXY_CIDRS: ""
+      ARR_MCP_LOG_LEVEL: "info"
       # "false" gives a read-only server (no add_series, run_command, manual_import)
-      SONARR_MCP_ENABLE_WRITES: "true"
+      ARR_MCP_ENABLE_WRITES: "true"
       # "true" turns on delete_series (Part 8). Leave "false" unless you want it.
-      SONARR_MCP_ENABLE_DELETE: "false"
+      ARR_MCP_ENABLE_DELETE: "false"
     volumes:
       # CHANGE ME: the dataset path from Part 2
-      - /mnt/tank/apps/sonarr-remote-mcp:/data
+      - /mnt/tank/apps/arr-remote-mcp:/data
     networks: [mcp]
 networks:
   mcp:
     driver: bridge
 ```
 
-You should now see `sonarr-remote-mcp` under **Apps > Installed**, first `Deploying`, then `Running` within a minute or two (the image is pulled first).
+You should now see `arr-remote-mcp` under **Apps > Installed**, first `Deploying`, then `Running` within a minute or two (the image is pulled first).
 
 *Path from the TrueNAS 25.10 docs (Install Custom App screens); not checked on a live system with this image.*
 
@@ -211,22 +211,22 @@ You should now see `sonarr-remote-mcp` under **Apps > Installed**, first `Deploy
 |---|---|---|
 | image tag and digest | the tag and `@sha256:…` from the release notes | Tags are never moved, so the tag alone always gets the same image; the digest is a stricter pin. |
 | the published port | `<address>:8921:8080`, for example `192.0.2.8:8921:8080` | Publishes the server on port 8921 of that address only. With Cloudflare Tunnel on the same host, use its LAN address; with a VPN to a VPS (Part 5 B), the address on that VPN. Avoid `0.0.0.0` (every address). |
-| `SONARR_MCP_PUBLIC_URL` | `https://` plus the public name, nothing after it | The address Claude and your browser use. It is the OAuth issuer and the passkey's site name: changing it later means enrolling a new passkey and reconnecting Claude. |
-| `SONARR_MCP_SONARR_URL` | Sonarr as the container sees it (Part 1, Step 2) | Required. |
-| `SONARR_MCP_SONARR_API_KEY` or `SONARR_MCP_SONARR_API_KEY_FILE` | the key, or the path of a file holding it | One is required. The file wins when both are set. The server never logs the key and removes an environment value from its own environment once read. A blank key, or one with spaces or control characters, stops the server at start. |
-| `SONARR_MCP_ENABLE_WRITES` | `true` (default) | `false` turns off `add_series`, `run_command` and `manual_import` and the `sonarr:write` scope. |
-| `SONARR_MCP_ENABLE_DELETE` | `false` (default) | `true` turns on `delete_series` and the `sonarr:delete` scope (Part 8). The log says at start, at WARN, when it is on. |
-| `SONARR_MCP_TRUSTED_PROXY_HEADER`, `SONARR_MCP_TRUSTED_PROXY_CIDRS` | empty for now | Filled in Part 5. |
+| `ARR_MCP_PUBLIC_URL` | `https://` plus the public name, nothing after it | The address Claude and your browser use. It is the OAuth issuer and the passkey's site name: changing it later means enrolling a new passkey and reconnecting Claude. |
+| `ARR_MCP_SONARR_URL` | Sonarr as the container sees it (Part 1, Step 2) | Required. |
+| `ARR_MCP_SONARR_API_KEY` or `ARR_MCP_SONARR_API_KEY_FILE` | the key, or the path of a file holding it | One is required. The file wins when both are set. The server never logs the key and removes an environment value from its own environment once read. A blank key, or one with spaces or control characters, stops the server at start. |
+| `ARR_MCP_ENABLE_WRITES` | `true` (default) | `false` turns off `add_series`, `run_command` and `manual_import` and the `sonarr:write` scope. |
+| `ARR_MCP_ENABLE_DELETE` | `false` (default) | `true` turns on `delete_series` and the `sonarr:delete` scope (Part 8). The log says at start, at WARN, when it is on. |
+| `ARR_MCP_TRUSTED_PROXY_HEADER`, `ARR_MCP_TRUSTED_PROXY_CIDRS` | empty for now | Filled in Part 5. |
 | data folder | `<folder>:/data` | The folder from Part 2. |
 
-Optional lines (§7): `SONARR_MCP_CLIENT_IDS` (extra OAuth client_id addresses, comma separated, for MCP clients other than claude.ai and Claude Code, which are built in), `SONARR_MCP_DATA_DIR` (default `/data`), `SONARR_MCP_SESSION_KEY_FILE` (the session key from a file instead of generating one) and `SONARR_MCP_LISTEN` (default `:8080`).
+Optional lines (§7): `ARR_MCP_CLIENT_IDS` (extra OAuth client_id addresses, comma separated, for MCP clients other than claude.ai and Claude Code, which are built in), `ARR_MCP_DATA_DIR` (default `/data`), `ARR_MCP_SESSION_KEY_FILE` (the session key from a file instead of generating one) and `ARR_MCP_LISTEN` (default `:8080`).
 
 Leave the other lines as they are: they lock the container down (read-only filesystem, no Linux capabilities, a 128 MiB memory cap, its own network; §7).
 
 ### Changing a value later
 
 - **Docker Compose:** edit `.env` or `compose.yaml` and run `docker compose up -d`.
-- **TrueNAS:** go to **Apps > Installed**, click the `sonarr-remote-mcp` row, click **Edit** in **Application Info**, change the value and click **Update**.
+- **TrueNAS:** go to **Apps > Installed**, click the `arr-remote-mcp` row, click **Edit** in **Application Info**, change the value and click **Update**.
 
 The server restarts with the new settings.
 
@@ -235,7 +235,7 @@ The server restarts with the new settings.
 Several steps ask you to read the log.
 
 - **Docker Compose:** `docker compose logs mcp` (add `-f` to follow it).
-- **TrueNAS:** **Apps > Installed**, the `sonarr-remote-mcp` row, then in the **Workloads** card click the **Logs** icon next to the `mcp` container and click **Connect**.
+- **TrueNAS:** **Apps > Installed**, the `arr-remote-mcp` row, then in the **Workloads** card click the **Logs** icon next to the `mcp` container and click **Connect**.
 
 Most lines are JSON (`{"time":…,"level":"INFO","msg":"listening",…}`); the one-time setup code (Part 6) is a plain line.
 
@@ -243,19 +243,19 @@ Most lines are JSON (`{"time":…,"level":"INFO","msg":"listening",…}`); the o
 
 Open the log. Within a few seconds of the start you should see:
 
-- `"msg":"listening"` with `"resource":"https://sonarr-mcp.example.net/mcp"` and the version
+- `"msg":"listening"` with `"resource":"https://arr-mcp.example.net/mcp"` and the version
 - an INFO line `writes enabled: add_series, run_command and manual_import (preview first)` (or `writes disabled … read-only tools only`)
-- an INFO line `delete disabled (set SONARR_MCP_ENABLE_DELETE=true to enable delete_series)`, or, if you turned deleting on, a WARN line `delete enabled: …`
+- an INFO line `delete disabled (set ARR_MCP_ENABLE_DELETE=true to enable delete_series)`, or, if you turned deleting on, a WARN line `delete enabled: …`
 - a WARN line `passkey: no passkey enrolled; a one-time setup code was written to stderr`, and the code itself (you need it in Part 6, not now)
 
 If the log instead shows `configuration error: …`, the lines after it list every mistake; see [Troubleshooting](#12-troubleshooting). Whether the server can actually talk to Sonarr is shown later, on the **Connected apps** page (Part 6), in the status strip: **Reachable**, with Sonarr's version, or **Not connected**.
 
 ## Part 5. The edge: a public HTTPS address
 
-Claude's servers must reach the server at `https://sonarr-mcp.example.net` with a valid certificate. The **edge** is whatever provides that. It also does two jobs for safety (§2):
+Claude's servers must reach the server at `https://arr-mcp.example.net` with a valid certificate. The **edge** is whatever provides that. It also does two jobs for safety (§2):
 
 - **Limits the API paths to Anthropic's addresses.** The paths Claude's servers call are refused from anywhere else. Your browser's pages stay open to the world, protected by your passkey and rate limits.
-- **Tells the server who the real visitor is.** The server sees every connection coming from the edge. The edge adds a header with the visitor's address; you tell the server which header (`SONARR_MCP_TRUSTED_PROXY_HEADER`) and from which address to believe it (`SONARR_MCP_TRUSTED_PROXY_CIDRS`). Without this, the per-visitor limit on sign-in attempts treats everyone as one visitor.
+- **Tells the server who the real visitor is.** The server sees every connection coming from the edge. The edge adds a header with the visitor's address; you tell the server which header (`ARR_MCP_TRUSTED_PROXY_HEADER`) and from which address to believe it (`ARR_MCP_TRUSTED_PROXY_CIDRS`). Without this, the per-visitor limit on sign-in attempts treats everyone as one visitor.
 
 The paths:
 
@@ -281,12 +281,12 @@ Pick one path:
 
 ### Path A: Cloudflare Tunnel
 
-A **Cloudflare Tunnel** is an outbound connection from a small program, `cloudflared`, on your network to Cloudflare. Cloudflare receives the visitors at `sonarr-mcp.example.net` and passes them down the tunnel. Your domain must use Cloudflare's name servers.
+A **Cloudflare Tunnel** is an outbound connection from a small program, `cloudflared`, on your network to Cloudflare. Cloudflare receives the visitors at `arr-mcp.example.net` and passes them down the tunnel. Your domain must use Cloudflare's name servers.
 
 #### A1. Create the tunnel
 
 1. In the Cloudflare dashboard, go to **Networking > Tunnels** and click **Create a tunnel**. Choose the **Cloudflared** type if asked.
-2. Name it `sonarr-remote-mcp` and click **Create Tunnel**.
+2. Name it `arr-remote-mcp` and click **Create Tunnel**.
 3. Cloudflare shows install commands containing a long **token** (the part after `--token` or `tunnel run --token`). Copy only the token.
 
 You should now see the tunnel listed as **Inactive** (or **Down**) until `cloudflared` runs.
@@ -311,20 +311,20 @@ You should now see the tunnel as **Healthy** in the Cloudflare dashboard.
 3. **Service URL:** `http://192.0.2.8:8921` (the host address and the port from the `ports` line), or `http://mcp:8080` when `cloudflared` shares the compose network.
 4. Save.
 
-You should now see `sonarr-mcp.example.net` in the tunnel's routes. Cloudflare creates the DNS record and the certificate by itself. Use a single-level name such as `sonarr-mcp.example.net`: deeper names need a paid certificate.
+You should now see `arr-mcp.example.net` in the tunnel's routes. Cloudflare creates the DNS record and the certificate by itself. Use a single-level name such as `arr-mcp.example.net`: deeper names need a paid certificate.
 
 #### A4. Limit the API paths (WAF rule)
 
 1. In the Cloudflare dashboard, open your domain and go to **Security rules** (older dashboards: **Security > WAF > Custom rules**). Click **Create rule > Custom rules**.
-2. **Rule name:** `sonarr-remote-mcp API from Anthropic only`.
+2. **Rule name:** `arr-remote-mcp API from Anthropic only`.
 3. Click **Edit expression** and paste:
 
    ```
-   (http.host eq "sonarr-mcp.example.net" and (
+   (http.host eq "arr-mcp.example.net" and (
      http.request.uri.path in {"/mcp" "/token" "/revoke" "/.well-known/oauth-authorization-server"}
      or starts_with(http.request.uri.path, "/.well-known/oauth-protected-resource")
    ) and not ip.src in {160.79.104.0/21 153.61.208.0/20})
-   or (http.host eq "sonarr-mcp.example.net" and http.request.uri.path eq "/healthz")
+   or (http.host eq "arr-mcp.example.net" and http.request.uri.path eq "/healthz")
    ```
 
 4. **Action:** **Block**. Click **Deploy**.
@@ -340,23 +340,23 @@ The free plan allows five custom rules; this uses one.
 Cloudflare puts the visitor's address in the `CF-Connecting-IP` header (one address, set by Cloudflare). The connection the server sees comes from the `cloudflared` container (or the Docker gateway).
 
 1. Leave both values empty for now (the server refuses to start with the header set and no addresses).
-2. Finish Parts 6 and 7 first (they work without this), then open `https://sonarr-mcp.example.net/sessions`. The **Last IP** column of the Claude row shows the address of the `cloudflared` container: that is the address the server sees the proxy connect from.
+2. Finish Parts 6 and 7 first (they work without this), then open `https://arr-mcp.example.net/sessions`. The **Last IP** column of the Claude row shows the address of the `cloudflared` container: that is the address the server sees the proxy connect from.
 3. Set both values and recreate the container (`docker compose up -d`, or **Update** on TrueNAS):
 
    ```yaml
-   SONARR_MCP_TRUSTED_PROXY_HEADER: "CF-Connecting-IP"
-   SONARR_MCP_TRUSTED_PROXY_CIDRS: "<that address>/32"
+   ARR_MCP_TRUSTED_PROXY_HEADER: "CF-Connecting-IP"
+   ARR_MCP_TRUSTED_PROXY_CIDRS: "<that address>/32"
    ```
 
 After the next connection from Claude, **Last IP** should show an address from Anthropic's ranges. If the `cloudflared` container's address changes after a restart (Docker can hand out a new one), use the whole Docker network instead, for example the `/16` that contains it; only containers on the host can use those addresses.
 
 ### Path B: your own reverse proxy
 
-A **reverse proxy** is a web server that holds the certificate for `sonarr-mcp.example.net` and forwards requests to the server. Any proxy works; the examples use **Caddy** because it gets certificates by itself.
+A **reverse proxy** is a web server that holds the certificate for `arr-mcp.example.net` and forwards requests to the server. Any proxy works; the examples use **Caddy** because it gets certificates by itself.
 
 #### B1. The public hostname
 
-1. At your DNS provider, create an `A` record for `sonarr-mcp.example.net` pointing to the proxy's public address, for example `198.51.100.10`.
+1. At your DNS provider, create an `A` record for `arr-mcp.example.net` pointing to the proxy's public address, for example `198.51.100.10`.
 2. Make sure the proxy can reach the server on port 8921: on the same network, or over a VPN such as WireGuard. The `ports` line must use the host address the proxy reaches.
 
 > **Important:** do not forward port 8921 on your router straight to the server. The server has no certificate of its own; it expects the proxy in front.
@@ -366,7 +366,7 @@ A **reverse proxy** is a web server that holds the certificate for `sonarr-mcp.e
 A Caddyfile for a proxy that faces the internet directly:
 
 ```
-sonarr-mcp.example.net {
+arr-mcp.example.net {
 	@api {
 		path /mcp /token /revoke /.well-known/oauth-authorization-server /.well-known/oauth-protected-resource*
 		not remote_ip 160.79.104.0/21 153.61.208.0/20
@@ -390,18 +390,18 @@ Caddy gets the certificate, refuses the API paths from anywhere but Anthropic's 
 2. Edit the configuration and set:
 
    ```yaml
-   SONARR_MCP_TRUSTED_PROXY_HEADER: "X-Forwarded-For"
-   SONARR_MCP_TRUSTED_PROXY_CIDRS: "192.0.2.1/32"
+   ARR_MCP_TRUSTED_PROXY_HEADER: "X-Forwarded-For"
+   ARR_MCP_TRUSTED_PROXY_CIDRS: "192.0.2.1/32"
    ```
 
-The server uses the **last** address in `X-Forwarded-For` (the one your proxy added), and only when the connection comes from an address in `SONARR_MCP_TRUSTED_PROXY_CIDRS`.
+The server uses the **last** address in `X-Forwarded-For` (the one your proxy added), and only when the connection comes from an address in `ARR_MCP_TRUSTED_PROXY_CIDRS`.
 
 ### Check the edge (both paths)
 
 From any computer, run (or open the first address in a browser):
 
 ```
-curl -s https://sonarr-mcp.example.net/.well-known/oauth-protected-resource
+curl -s https://arr-mcp.example.net/.well-known/oauth-protected-resource
 ```
 
 From your home connection this should be **blocked** (`403`, or Cloudflare's block page), because you are not Anthropic. That proves the rule works. To see the answer itself, temporarily look from the host side, or trust Part 7: if Claude connects, it is answered.
@@ -409,7 +409,7 @@ From your home connection this should be **blocked** (`403`, or Cloudflare's blo
 The owner pages are open, so this works from anywhere:
 
 ```
-curl -si https://sonarr-mcp.example.net/authorize | head -1
+curl -si https://arr-mcp.example.net/authorize | head -1
 ```
 
 You should now see `HTTP/2 400` (or `HTTP/1.1 400`): the server answered and refused a request without parameters. A `502` or `521` means the edge cannot reach the server.
@@ -417,11 +417,11 @@ You should now see `HTTP/2 400` (or `HTTP/1.1 400`): the server answered and ref
 To check the API answers themselves, run these from a machine whose address you add to the rule temporarily (or before you add the rule):
 
 ```
-curl -s https://sonarr-mcp.example.net/.well-known/oauth-protected-resource
-curl -si -X POST https://sonarr-mcp.example.net/mcp | grep -i -E '^HTTP|^www-authenticate'
+curl -s https://arr-mcp.example.net/.well-known/oauth-protected-resource
+curl -si -X POST https://arr-mcp.example.net/mcp | grep -i -E '^HTTP|^www-authenticate'
 ```
 
-You should see a JSON document containing `"resource":"https://sonarr-mcp.example.net/mcp"`, then `HTTP/2 401` and `www-authenticate: Bearer resource_metadata="https://sonarr-mcp.example.net/.well-known/oauth-protected-resource/mcp", scope="sonarr:read"`. Remove the temporary address afterwards.
+You should see a JSON document containing `"resource":"https://arr-mcp.example.net/mcp"`, then `HTTP/2 401` and `www-authenticate: Bearer resource_metadata="https://arr-mcp.example.net/.well-known/oauth-protected-resource/mcp", scope="sonarr:read"`. Remove the temporary address afterwards.
 
 ## Part 6. Enrol your passkey
 
@@ -448,16 +448,16 @@ There are two different things in this part. Do not mix them up:
 
    The 15 minutes start at that restart, so carry on straight away. Every restart prints a new code while no passkey exists.
 
-   Under it the log prints a link, `passkey: or open https://sonarr-mcp.example.net/sessions#code=ABCD-EFGH-IJKL-MNOP`, and a QR code of the same link drawn in block characters.
-2. **On the device that should hold the passkey** (your phone or computer), open `https://sonarr-mcp.example.net/sessions` in its normal browser (Safari, Chrome, Edge, Firefox).
+   Under it the log prints a link, `passkey: or open https://arr-mcp.example.net/sessions#code=ABCD-EFGH-IJKL-MNOP`, and a QR code of the same link drawn in block characters.
+2. **On the device that should hold the passkey** (your phone or computer), open `https://arr-mcp.example.net/sessions` in its normal browser (Safari, Chrome, Edge, Firefox).
 
    **Shortcut for a phone:** scan the QR code in the log with the phone's camera instead. It opens the same page with the code already filled in ("Code filled in from the QR"); check that it matches the log and go on to the **Create passkey** click in step 3. If the QR looks broken in the log viewer (gaps between the rows, for example), open the plain link instead: it does the same thing. The code travels after the `#` in the link, which browsers never send to a server, and the page removes it from the address bar at once.
 
    You should now see **Set up your passkey** and "No passkey is enrolled yet. Enter the one-time setup code from this server's log."
 3. **Type the code into that page** and click **Create passkey**.
-4. **Your device now offers to save a passkey** for `sonarr-mcp.example.net`. On a Mac or iPhone it says something like "Save a passkey for sonarr-mcp.example.net?"; on Windows, Windows Hello asks; with a security key, it asks you to touch the key. Confirm with Face ID, Touch ID, your PIN or a touch.
+4. **Your device now offers to save a passkey** for `arr-mcp.example.net`. On a Mac or iPhone it says something like "Save a passkey for arr-mcp.example.net?"; on Windows, Windows Hello asks; with a security key, it asks you to touch the key. Confirm with Face ID, Touch ID, your PIN or a touch.
 
-You should now see the **Connected apps** page with "No connected apps." and, under **Passkeys**, one row. The log shows `passkey: credential enrolled`. In Apple Passwords (or your password manager) you will find a new passkey for `sonarr-mcp.example.net`; you never need to open it.
+You should now see the **Connected apps** page with "No connected apps." and, under **Passkeys**, one row. The log shows `passkey: credential enrolled`. In Apple Passwords (or your password manager) you will find a new passkey for `arr-mcp.example.net`; you never need to open it.
 
 Enrolment is now closed: the setup code stops working, and no new code is printed at start. Further passkeys can only be added by someone already signed in (below).
 
@@ -480,9 +480,9 @@ Whenever the server needs you (approving Claude in Part 7, opening `/sessions`),
 ## Part 7. Connect Claude
 
 1. In claude.ai, go to **Customize > Connectors**, click **+ Add**, then **Add custom connector**. (Older versions of the help article say **Settings > Connectors**.)
-2. **Remote MCP server URL:** `https://sonarr-mcp.example.net/mcp` (with `/mcp`).
+2. **Remote MCP server URL:** `https://arr-mcp.example.net/mcp` (with `/mcp`).
 3. Click **Continue**. Check the name Claude suggests and that the sign-in method is **OAuth**. Do not enter a client ID or secret. Click **Add**, then **Connect**.
-4. Your browser opens `https://sonarr-mcp.example.net/authorize…` and asks for your passkey. Sign in.
+4. Your browser opens `https://arr-mcp.example.net/authorize…` and asks for your passkey. Sign in.
 5. You should now see **Authorize access**, with the warning **"Only approve if you just clicked Connect in your own claude.ai. Anyone can send you this link."**, the line "The application at **claude.ai** asks to:" and these lines (§3.1):
    - "Read your Sonarr library, queue and health" (`sonarr:read`), always.
    - "Stay connected" (`offline_access`).
@@ -525,7 +525,7 @@ All 13 tools. The reads need `sonarr:read`; the three writes need `sonarr:write`
 | `add_series` | Adds a series by `tvdb_id`. Without `confirm` it previews the profile, root folder, the folder Sonarr will create, free space and the monitoring. With `confirm: true` it adds it. |
 | `run_command` | Runs one allowlisted command and waits for it (up to 80 seconds; a longer one carries on in Sonarr and `get_command` reads it later): `RefreshSeries`, `RescanSeries`, `RssSync`, `DownloadedEpisodesScan`, `MissingEpisodeSearch`, `CutoffUnmetEpisodeSearch`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `RefreshMonitoredDownloads`, `CheckHealth`. |
 | `manual_import` | Imports the files of a stuck download (or a folder) with corrections. A preview first, then a confirm. See the next section. |
-| `delete_series` | Only with `SONARR_MCP_ENABLE_DELETE=true`. A preview, then a plain "Are you sure?". See "The delete guard". |
+| `delete_series` | Only with `ARR_MCP_ENABLE_DELETE=true`. A preview, then a plain "Are you sure?". See "The delete guard". |
 
 Series are always named by their numeric id, which `list_series` and `lookup_series` give.
 
@@ -546,7 +546,7 @@ Every confirmed write is logged at WARN in the server's log, with the tool, the 
 
 ### The delete guard
 
-`delete_series` is **off by default**. To use it, set `SONARR_MCP_ENABLE_DELETE` to `true` ([Changing a value later](#changing-a-value-later)), restart, and connect the connector again with the **Delete series** box ticked on the consent page (it is unticked by default). Then:
+`delete_series` is **off by default**. To use it, set `ARR_MCP_ENABLE_DELETE` to `true` ([Changing a value later](#changing-a-value-later)), restart, and connect the connector again with the **Delete series** box ticked on the consent page (it is unticked by default). Then:
 
 1. Claude first calls it without `confirm`. Nothing is deleted. The preview gives the title, year, path, size on disk, the number of episode files, whether Sonarr's recycle bin is set and, if files would be deleted with no recycle bin, a warning that they will be permanently deleted. It also gives a ready-made "Are you sure?" question.
 2. Claude puts that question to you in the chat, word for word, and waits for your yes. It is told never to confirm on its own initiative, from a scheduled routine, or for a series you did not name.
@@ -569,7 +569,7 @@ For a scheduled Claude task, set the read tools to **Always allow** in the conne
 
 ## Part 9. Sessions and revoking
 
-Open `https://sonarr-mcp.example.net/sessions` (sign in with your passkey). The **Connected apps** page shows (§3.2):
+Open `https://arr-mcp.example.net/sessions` (sign in with your passkey). The **Connected apps** page shows (§3.2):
 
 - **A status strip:** the version, Sonarr's link state (**Reachable**, with Sonarr's version, or **Not connected**), whether writes and deleting are on, and the public host.
 - **Connected apps:** every client you approved, with **Client** (its site, such as `claude.ai`), **Scope**, **Created**, **Last used** and **Last IP**. **Revoke** ends one; **Revoke all** ends every one. A revoked client must be connected again (Part 7).
@@ -602,26 +602,41 @@ In the log you should see `removed every passkey and signed out every owner sess
 
 An update keeps everything (your passkey and connected Claude clients) as long as the data folder mounted at `/data` and the public hostname stay the same. A release that changes the stored data format says so in its notes and migrates the data on its first start; rolling back past such a release is refused with a clear message (`data in /data was written by format N (app vX); this build reads up to M: use that version or newer`) instead of misreading the data.
 
-> **Important:** the passkey is tied to the public hostname. If you change `SONARR_MCP_PUBLIC_URL`, stop the server, run `passkey reset` (Part 9), enrol a passkey again with the new setup code, and reconnect Claude to the new address.
+> **Important:** the passkey is tied to the public hostname. If you change `ARR_MCP_PUBLIC_URL`, stop the server, run `passkey reset` (Part 9), enrol a passkey again with the new setup code, and reconnect Claude to the new address.
 
 ### Optional: verify the signature
 
 Every release image is signed by the project's release workflow (`release.yml`, on tags `v*`) with **cosign** (a tool that checks who built an image). On a computer with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) **3 or later** installed (cosign 2 looks for signatures in the old place and reports "no signatures found" even for a genuine image):
 
 ```
-cosign verify ghcr.io/corytron/sonarr-remote-mcp@sha256:<digest> \
-  --certificate-identity-regexp '^https://github.com/corytron/sonarr-remote-mcp/\.github/workflows/release\.yml@refs/tags/v' \
+cosign verify ghcr.io/corytron/arr-remote-mcp@sha256:<digest> \
+  --certificate-identity-regexp '^https://github.com/corytron/arr-remote-mcp/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-You should see `Verification for ghcr.io/corytron/sonarr-remote-mcp@sha256:… --` followed by "The cosign claims were validated" and "The code-signing certificate was verified". An image that fails was not built by the release workflow: do not install it, and report it ([SECURITY.md](../SECURITY.md)).
+You should see `Verification for ghcr.io/corytron/arr-remote-mcp@sha256:… --` followed by "The cosign claims were validated" and "The code-signing certificate was verified". An image that fails was not built by the release workflow: do not install it, and report it ([SECURITY.md](../SECURITY.md)).
 
 ### Update
 
-1. On the [Releases page](https://github.com/corytron/sonarr-remote-mcp/releases), note the new version tag and digest, and read the notes for anything to change.
-2. Change the image to the new tag **and** digest: in `.env` (`SONARR_MCP_VERSION`, `SONARR_MCP_DIGEST`) and run `docker compose pull && docker compose up -d`, or edit the TrueNAS app's `image:` line and click **Update**.
+1. On the [Releases page](https://github.com/corytron/arr-remote-mcp/releases), note the new version tag and digest, and read the notes for anything to change.
+2. Change the image to the new tag **and** digest: in `.env` (`ARR_MCP_VERSION`, `ARR_MCP_DIGEST`) and run `docker compose pull && docker compose up -d`, or edit the TrueNAS app's `image:` line and click **Update**.
 
 You should now see, in the log, `"msg":"listening"` with the new `"version"`. Your passkey and connected apps are kept: they are in the data folder. TrueNAS's own **Update** badge does not apply to this app: the pinned image is changed only by you.
+
+### Coming from sonarr-remote-mcp (a release before 2.0)
+
+The project was called `sonarr-remote-mcp` until 2.0. Only the names changed: the tools, your passkey, your connected Claude clients and the data folder carry over.
+
+1. **Change the image name** from `ghcr.io/corytron/sonarr-remote-mcp` to `ghcr.io/corytron/arr-remote-mcp`, with the new tag and digest. The old image name gets no new versions.
+2. **Keep your settings as they are, or rename them.** Every `SONARR_MCP_...` setting is still read, as `ARR_MCP_...` with the same ending (`SONARR_MCP_SONARR_URL` is now `ARR_MCP_SONARR_URL`). For each old name still in use, the log has one line at start: `"level":"WARN"` with `SONARR_MCP_... is the old name of ARR_MCP_...`. When both names are set, the new one is used.
+   - With Docker Compose, either keep your `compose.yaml` and `.env` and change only the `image:` line, or take the new `compose.yaml` and rename the variables in `.env`: `sed -i 's/^SONARR_MCP_/ARR_MCP_/' .env`.
+   - On TrueNAS, edit the app's `image:` line and click **Update**.
+3. **Keep the public address.** The passkey is tied to it, and Claude stores the connector by its URL.
+4. **Verify the signature** with the new repository name in `--certificate-identity-regexp`, as shown above. An image of 1.0 is verified with the old name.
+
+In claude.ai the connector keeps the name you gave it. The page you sign in on now reads "Arr Remote MCP", and so does the passkey prompt for a passkey enrolled from now on.
+
+To roll back, put the old image name, tag and digest back. The data format did not change, so a 1.0 release reads the data again.
 
 ### Roll back
 
@@ -632,9 +647,9 @@ Put back the previous tag and digest (keep a note of them before you update). Re
 1. **Claude:** in claude.ai, **Customize > Connectors**, open the Sonarr connector and remove it.
 2. **The server:** `docker compose down` (add `--rmi all` to remove the image), or on TrueNAS **Apps > Installed**, stop it and **Delete**.
 3. **The data folder:** delete it (on TrueNAS, the dataset). This erases the passkeys and connections.
-4. **The edge:** Path A: delete the `cloudflared` service or app (if nothing else uses it), the tunnel in **Networking > Tunnels**, the DNS record for `sonarr-mcp.example.net`, and the WAF rule. Path B: remove the site from the proxy and the DNS record.
+4. **The edge:** Path A: delete the `cloudflared` service or app (if nothing else uses it), the tunnel in **Networking > Tunnels**, the DNS record for `arr-mcp.example.net`, and the WAF rule. Path B: remove the site from the proxy and the DNS record.
 5. **Sonarr's API key:** if you want the server's copy dead, generate a new key in Sonarr (**Settings > General > Security**) and update anything else that uses it. Delete the `sonarr_api_key` file.
-6. **Your passkey:** in your device's password or passkey manager, delete the passkey for `sonarr-mcp.example.net`.
+6. **Your passkey:** in your device's password or passkey manager, delete the passkey for `arr-mcp.example.net`.
 
 ## 12. Troubleshooting
 
@@ -644,18 +659,18 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 |---|---|---|
 | Container | It starts and stops by itself, and the log shows nothing | Check the YAML or compose file for two settings on one line or a setting listed twice (the later one wins), and that the image tag exists. |
 | Siri, Apple Passwords or an authenticator app | It asks for a "setup key" or offers to add a verification code | Wrong place. The one-time setup code is typed into the server's **Set up your passkey** page only (Part 6). |
-| Log, at start | `configuration error: SONARR_MCP_PUBLIC_URL is required` (or `SONARR_MCP_SONARR_URL is required`) | The line is missing or empty. Fill it in (Part 3). |
-| Log, at start | `configuration error: SONARR_MCP_PUBLIC_URL must be an https origin without a path` | It must be exactly `https://sonarr-mcp.example.net`: `https`, no `/mcp`, no trailing path. |
-| Log, at start | `configuration error: SONARR_MCP_SONARR_URL must be an http(s) URL such as http://192.0.2.8:8989, with no query or credentials` | Use `http://host:port`, optionally with a URL base after it (Part 1, Step 2). |
-| Log, at start | `configuration error: SONARR_MCP_SONARR_API_KEY or SONARR_MCP_SONARR_API_KEY_FILE is required` | The key line is missing or empty. Paste the key from Part 1, Step 1, or point the file variable at a file. |
+| Log, at start | `configuration error: ARR_MCP_PUBLIC_URL is required` (or `ARR_MCP_SONARR_URL is required`) | The line is missing or empty. Fill it in (Part 3). |
+| Log, at start | `configuration error: ARR_MCP_PUBLIC_URL must be an https origin without a path` | It must be exactly `https://arr-mcp.example.net`: `https`, no `/mcp`, no trailing path. |
+| Log, at start | `configuration error: ARR_MCP_SONARR_URL must be an http(s) URL such as http://192.0.2.8:8989, with no query or credentials` | Use `http://host:port`, optionally with a URL base after it (Part 1, Step 2). |
+| Log, at start | `configuration error: ARR_MCP_SONARR_API_KEY or ARR_MCP_SONARR_API_KEY_FILE is required` | The key line is missing or empty. Paste the key from Part 1, Step 1, or point the file variable at a file. |
 | Log, at start | `configuration error: the Sonarr API key is empty or contains spaces or control characters (copy it from Sonarr's Settings > General)` | The key has a stray space or newline. Copy it again; with a file, write it with `printf '%s'`. |
-| Log, at start | `configuration error: SONARR_MCP_SONARR_API_KEY_FILE: …` | The file is missing, unreadable by the container's user, not a regular file, or writable by group or others. |
-| Log, WARN | `SONARR_MCP_SONARR_API_KEY and SONARR_MCP_SONARR_API_KEY_FILE are both set; using the file` | Remove one of them. |
-| Log, at start | `configuration error: SONARR_MCP_SESSION_KEY_FILE unset, internal key: … permission denied` | The container cannot write to `/data`. Check the data path, its owner and the `user:` line (Part 2). On TrueNAS the dataset needs the **Apps** preset and `user: "568:568"`. |
-| Log, at start | `configuration error: SONARR_MCP_TRUSTED_PROXY_HEADER requires SONARR_MCP_TRUSTED_PROXY_CIDRS` | You set the header but not the address it is believed from. Set both, or neither (Part 5). |
-| Log, at start | `configuration error: SONARR_MCP_TRUSTED_PROXY_CIDRS: netip.ParsePrefix("192.0.2.1"): no '/'` | Each address needs a size: `192.0.2.1/32`. Separate several with commas. |
-| Log, at start | `configuration error: SONARR_MCP_LOG_LEVEL must be debug, info, warn or error` | Fix the value; `info` is the default. |
-| Log, at start | `configuration error: config: SONARR_MCP_ENABLE_WRITES must be true or false, got "…"` (or `…_ENABLE_DELETE`) | Use `true` or `false`. |
+| Log, at start | `configuration error: ARR_MCP_SONARR_API_KEY_FILE: …` | The file is missing, unreadable by the container's user, not a regular file, or writable by group or others. |
+| Log, WARN | `ARR_MCP_SONARR_API_KEY and ARR_MCP_SONARR_API_KEY_FILE are both set; using the file` | Remove one of them. |
+| Log, at start | `configuration error: ARR_MCP_SESSION_KEY_FILE unset, internal key: … permission denied` | The container cannot write to `/data`. Check the data path, its owner and the `user:` line (Part 2). On TrueNAS the dataset needs the **Apps** preset and `user: "568:568"`. |
+| Log, at start | `configuration error: ARR_MCP_TRUSTED_PROXY_HEADER requires ARR_MCP_TRUSTED_PROXY_CIDRS` | You set the header but not the address it is believed from. Set both, or neither (Part 5). |
+| Log, at start | `configuration error: ARR_MCP_TRUSTED_PROXY_CIDRS: netip.ParsePrefix("192.0.2.1"): no '/'` | Each address needs a size: `192.0.2.1/32`. Separate several with commas. |
+| Log, at start | `configuration error: ARR_MCP_LOG_LEVEL must be debug, info, warn or error` | Fix the value; `info` is the default. |
+| Log, at start | `configuration error: config: ARR_MCP_ENABLE_WRITES must be true or false, got "…"` (or `…_ENABLE_DELETE`) | Use `true` or `false`. |
 | Log, ERROR | `exiting` with `"err":"oauth store: timeout"` | Another copy of the server is using the same data folder. Make sure only one does, then start again. |
 | Log, ERROR | `exiting` with `"err":"oauth store: open /data/oauth.db: permission denied"` | As for the `permission denied` row above. |
 | Log, WARN | `passkey: no passkey enrolled; a one-time setup code was written to stderr` | Expected until Part 6. The code is on the plain line just before or after it. |
@@ -663,11 +678,11 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 | Sign-in page | An error after **Create passkey** | The code was mistyped, already used, or older than 15 minutes, or the device declined to create the passkey. Restart and use the new code. |
 | Log, WARN | `passkey: credential enrolled` / `passkey: credential removed` | A passkey was added or removed. Expected after your own changes; if not, check `/sessions` at once. |
 | Log, ERROR | `passkey: sign count regression; credential may be cloned, sign-in refused` | A passkey reported a counter lower than before, which can mean it was copied. Sign in with another passkey and remove that one on `/sessions`; if you have no other, use `passkey reset` (Part 9). |
-| Log, INFO | `oauth: client rejected` with `"client_id":"https://…"` | A client tried to connect with an identity that is not on the allowlist, or with a callback that does not match. claude.ai and Claude Code are built in; for another MCP client add its client_id address to `SONARR_MCP_CLIENT_IDS`. If it was not you, nothing to do: the attempt was refused. |
+| Log, INFO | `oauth: client rejected` with `"client_id":"https://…"` | A client tried to connect with an identity that is not on the allowlist, or with a callback that does not match. claude.ai and Claude Code are built in; for another MCP client add its client_id address to `ARR_MCP_CLIENT_IDS`. If it was not you, nothing to do: the attempt was refused. |
 | Log, WARN | `oauth: refresh token reuse; family revoked` | A renewal token was used twice. That can be a network retry, or a stolen token. The connection was ended for safety: reconnect Claude (Part 7) and look at `/sessions` for anything you do not recognise. |
 | Log, WARN | `oauth: authorization code replayed; family revoked` | An approval was presented twice; the connection it created was ended. Reconnect Claude. |
 | Log, ERROR | `oauth: …` with a database error | The data folder could not be written: a full disk or a storage problem. |
-| Claude's answer | `sonarr_unreachable` | The server cannot reach Sonarr at `SONARR_MCP_SONARR_URL`. Remember the URL is resolved inside the container (Part 1, Step 2): `localhost` is wrong. Check Sonarr is running and the port is published, and that the container and Sonarr share a network. |
+| Claude's answer | `sonarr_unreachable` | The server cannot reach Sonarr at `ARR_MCP_SONARR_URL`. Remember the URL is resolved inside the container (Part 1, Step 2): `localhost` is wrong. Check Sonarr is running and the port is published, and that the container and Sonarr share a network. |
 | Claude's answer | `sonarr_unauthorized` | Sonarr refused the key: it is wrong, or was regenerated. Copy it again from Sonarr (Part 1, Step 1) and update the server (Part 3). |
 | Claude's answer | `sonarr_error` or `sonarr_rejected` | Sonarr answered with an error, or refused what was asked (for example, a series that is already added). The message carries Sonarr's reason. |
 | Claude's answer | `not_found` or `invalid_input` | The id, `download_id`, name or a value does not exist or does not fit. The message says which; ask Claude to list it again. |
@@ -675,18 +690,18 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 | Claude's answer | `busy` | Another write on the same series or download is still running (up to 30 minutes at most). Wait and try again; `get_command` shows it. |
 | Claude's answer | `already_added`, `choose_profile` or `choose_root_folder` | The series is in the library already; or Sonarr has several profiles or root folders and you must say which. The message lists the choices. |
 | Claude's answer | `nothing_to_import` | On a manual import confirm, no file was importable. Ask Claude to preview again and explain what is left. |
-| Claude | `delete_series` is not offered | Deleting is off. Set `SONARR_MCP_ENABLE_DELETE` to `true`, restart, and reconnect with the box ticked (Part 8). |
-| Claude | `add_series`, `run_command` and `manual_import` are not offered | Writes are off. Set `SONARR_MCP_ENABLE_WRITES` to `true` and restart. |
+| Claude | `delete_series` is not offered | Deleting is off. Set `ARR_MCP_ENABLE_DELETE` to `true`, restart, and reconnect with the box ticked (Part 8). |
+| Claude | `add_series`, `run_command` and `manual_import` are not offered | Writes are off. Set `ARR_MCP_ENABLE_WRITES` to `true` and restart. |
 | Claude | A new tool or a changed one does not show up | claude.ai keeps a connector's tool list. Start a new chat. |
 | claude.ai | "Couldn't connect" or a timeout when adding the connector | Claude's servers cannot reach the API paths: the edge is down, or the allow rule does not match Anthropic's current addresses. Check the [IP addresses page](https://platform.claude.com/docs/en/api/ip-addresses) for changes (D15) and the edge checks in Part 5. |
-| Browser | `502`, `521` or "Bad gateway" at `sonarr-mcp.example.net` | The edge cannot reach the server: check it is running, the `ports` line uses the address the edge reaches, and the edge points at port 8921. |
+| Browser | `502`, `521` or "Bad gateway" at `arr-mcp.example.net` | The edge cannot reach the server: check it is running, the `ports` line uses the address the edge reaches, and the edge points at port 8921. |
 | Browser | `403` on `/mcp` or `/.well-known/…` | Expected from anywhere but Anthropic's addresses: the edge rule works. |
 | Log, WARN | `DEV INSECURE OWNER: …` | A development flag is set. It must never appear on your server: remove any `--dev-insecure-owner`. |
 
 ## 13. Things that look wrong but are not
 
 - **`/healthz` returns `{"status":"ok"}` while Claude says `sonarr_unreachable`.** Health means "the server is running", not "Sonarr is reachable", so a Sonarr problem never makes the container restart over and over. Sonarr's link state is on `/sessions`.
-- **Opening `https://sonarr-mcp.example.net/mcp` in a browser is refused.** Only Claude's servers may call it (Part 5), and even they need a token.
+- **Opening `https://arr-mcp.example.net/mcp` in a browser is refused.** Only Claude's servers may call it (Part 5), and even they need a token.
 - **A season pack is one queue item.** It lists its episode numbers rather than one row per episode.
 - **A confirmed `manual_import` returns `state: running`.** The import is still going in Sonarr after the 80-second wait; `get_command` reads it later.
 - **A library search with no series is refused by Claude.** It hits every indexer, so Claude runs one only when you ask.

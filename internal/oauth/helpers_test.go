@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/session"
 )
 
 const testRedirect = "https://claude.ai/api/mcp/auth_callback"

@@ -18,10 +18,10 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/passkey"
-	"github.com/corytron/sonarr-remote-mcp/internal/passkey/passkeytest"
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/passkey"
+	"github.com/corytron/arr-remote-mcp/internal/passkey/passkeytest"
+	"github.com/corytron/arr-remote-mcp/internal/session"
 )
 
 const (

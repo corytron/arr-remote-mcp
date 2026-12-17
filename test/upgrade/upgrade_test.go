@@ -42,10 +42,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/datafmt"
-	"github.com/corytron/sonarr-remote-mcp/internal/passkey"
-	"github.com/corytron/sonarr-remote-mcp/internal/passkey/passkeytest"
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/internal/datafmt"
+	"github.com/corytron/arr-remote-mcp/internal/passkey"
+	"github.com/corytron/arr-remote-mcp/internal/passkey/passkeytest"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 const (
@@ -133,6 +133,9 @@ func (e *env) args(image, bin string, detach bool) []string {
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		"-v", filepath.Join(e.dir, "data") + ":/data", "-v", filepath.Join(e.dir, "ca.pem") + ":/ca.pem:ro",
 		"-e", "SSL_CERT_FILE=/ca.pem",
+		// The settings keep their names from before the rename (D22) on
+		// purpose: a 1.x image knows only these, and the new build must still
+		// read them (multi-app.md §3). The config tests cover the new names.
 		"-e", "SONARR_MCP_LISTEN=127.0.0.1:" + strconv.Itoa(e.port),
 		"-e", "SONARR_MCP_PUBLIC_URL=" + publicURL,
 		"-e", "SONARR_MCP_SONARR_URL=" + e.sonarr.URL,

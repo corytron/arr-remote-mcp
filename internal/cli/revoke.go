@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/passkey"
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/passkey"
+	"github.com/corytron/arr-remote-mcp/internal/session"
 )
 
 // RevokeAll opens the bbolt database at dbPath, revokes every authorization

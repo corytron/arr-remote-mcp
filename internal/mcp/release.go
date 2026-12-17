@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 

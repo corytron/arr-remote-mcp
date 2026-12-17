@@ -26,7 +26,7 @@ jobs:
   enable:
     name: Enable auto-merge for action-pin updates
     # The pull request's author, not the actor (which a re-run would change).
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'corytron/sonarr-remote-mcp'
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'corytron/arr-remote-mcp'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

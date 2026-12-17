@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 const releaseEpisode = 103 // series 1, season 1, episode 1 in the fake

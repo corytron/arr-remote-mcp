@@ -26,8 +26,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 )
 
 // OwnerAuthenticator is the seam for the owner's login (passkey, part 2).
