@@ -38,6 +38,10 @@ Optional, and done the same way: Bazarr's API key in its own file (`bazarr_api_k
 
 Optional, and done the same way: a key made for this server in its own file (`profilarr_api_key`), the Profilarr lines in `compose.yaml` and `.env`, and `ARR_MCP_PROFILARR_URL` (Profilarr's default port is 6868). Which areas the key needs, and the reconnect: [install guide, Adding Profilarr](../docs/install.md#adding-profilarr).
 
+## Adding Prowlarr
+
+Optional, and done the same way: Prowlarr's API key in its own file (`prowlarr_api_key`), the Prowlarr lines in `compose.yaml` and `.env`, and `ARR_MCP_PROWLARR_URL` (Prowlarr's default port is 9696). What it adds, and the reconnect: [install guide, Adding Prowlarr](../docs/install.md#adding-prowlarr).
+
 ## Hardening that is already on
 
 Read-only root filesystem, a tmpfs `/tmp`, non-root user, `cap_drop: ALL`, `no-new-privileges`, a 128 MiB memory limit, 100 processes, half a CPU, a 15 s stop grace and the binary's own `healthcheck`. The published port is bound to one address, never `0.0.0.0`: put an HTTPS edge in front (install guide, Part 5), and do not forward the port on your router.

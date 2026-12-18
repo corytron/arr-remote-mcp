@@ -57,6 +57,17 @@
           "isSecret": true
         },
         {
+          "name": "ARR_MCP_PROWLARR_URL",
+          "description": "Optional: Prowlarr's URL as this container reaches it, http://<host>:9696",
+          "isRequired": false
+        },
+        {
+          "name": "ARR_MCP_PROWLARR_API_KEY",
+          "description": "Prowlarr API key (Settings > General > Security); required with ARR_MCP_PROWLARR_URL",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
           "name": "ARR_MCP_PROFILARR_URL",
           "description": "Optional: Profilarr 2.x's URL as this container reaches it, http://<host>:6868",
           "isRequired": false

@@ -152,7 +152,12 @@ func prowlarrHealthIssues(hs []prowlarr.Health) ([]HealthIssue, HealthCounts) {
 		// No wiki address: no URL is ever in a Prowlarr answer.
 		conv[i] = sonarr.Health{Source: h.Source, Type: h.Type, Message: h.Message}
 	}
-	return healthIssues(conv)
+	issues, counts := healthIssues(conv)
+	for i := range issues {
+		// A proxy or indexer check can quote an address (#42).
+		issues[i].Message = RedactURLs(issues[i].Message)
+	}
+	return issues, counts
 }
 
 // ProwlarrOverview is the Prowlarr section of get_overview.

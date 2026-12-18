@@ -25,6 +25,7 @@ Every name and address in this guide is a placeholder: `192.0.2.8` stands for th
 - [Adding Radarr](#adding-radarr)
 - [Adding Bazarr](#adding-bazarr)
 - [Adding Profilarr](#adding-profilarr)
+- [Adding Prowlarr](#adding-prowlarr)
 - [Part 9. Sessions and revoking](#part-9-sessions-and-revoking)
 - [10. Updating](#10-updating)
 - [11. Uninstalling](#11-uninstalling)
@@ -220,6 +221,7 @@ You should now see `arr-remote-mcp` under **Apps > Installed**, first `Deploying
 | `ARR_MCP_RADARR_URL`, and `ARR_MCP_RADARR_API_KEY` or `ARR_MCP_RADARR_API_KEY_FILE` | optional: Radarr as the container sees it, and its key | Adds Radarr's tools ([Adding Radarr](#adding-radarr)). Give both or neither: a URL without a key, or a key without a URL, stops the server at start. |
 | `ARR_MCP_BAZARR_URL`, and `ARR_MCP_BAZARR_API_KEY` or `ARR_MCP_BAZARR_API_KEY_FILE` | optional: Bazarr as the container sees it, and its key | Adds Bazarr's tools ([Adding Bazarr](#adding-bazarr)). Give both or neither, as for Radarr. |
 | `ARR_MCP_PROFILARR_URL`, and `ARR_MCP_PROFILARR_API_KEY` or `ARR_MCP_PROFILARR_API_KEY_FILE` | optional: Profilarr 2.x as the container sees it, and a key made for this server | Adds Profilarr's tools ([Adding Profilarr](#adding-profilarr)). Give both or neither. |
+| `ARR_MCP_PROWLARR_URL`, and `ARR_MCP_PROWLARR_API_KEY` or `ARR_MCP_PROWLARR_API_KEY_FILE` | optional: Prowlarr as the container sees it, and its API key | Adds Prowlarr's tools ([Adding Prowlarr](#adding-prowlarr)). Give both or neither. |
 | `ARR_MCP_ENABLE_WRITES` | `true` (default) | `false` turns off `add_series`, `run_command` and `manual_import` and the `sonarr:write` scope. |
 | `ARR_MCP_ENABLE_DELETE` | `false` (default) | `true` turns on `delete_series` and the `sonarr:delete` scope (Part 8). The log says at start, at WARN, when it is on. |
 | `ARR_MCP_TRUSTED_PROXY_HEADER`, `ARR_MCP_TRUSTED_PROXY_CIDRS` | empty for now | Filled in Part 5. |
@@ -634,6 +636,25 @@ What to know:
 
 Profilarr's read tools were run against a real Profilarr 2.3. The pull was tested against a fake Profilarr.
 
+## Adding Prowlarr
+
+Optional. From 2.0 beta 7 the same server can also work with one Prowlarr: which indexers are up, failing or disabled, how each was used, what was queried and grabbed, and whether each indexer has reached your Sonarr and Radarr. With writes on it can also search across the indexers, run Prowlarr's app sync, health check and definition update, and, after a preview, switch an indexer on or off.
+
+1. **Copy Prowlarr's API key:** in Prowlarr, **Settings → General → Security → API Key**. Prowlarr has one key, with full power; what this server may do with it is limited by the server.
+2. **Add two settings** (Part 3, "Changing a value later"): `ARR_MCP_PROWLARR_URL`, Prowlarr as the container sees it (the rules of Part 1, Step 2 apply: `http://192.0.2.8:9696`, never `localhost`), and `ARR_MCP_PROWLARR_API_KEY_FILE` (or `ARR_MCP_PROWLARR_API_KEY`). In the Compose template they are the commented Prowlarr lines.
+3. **Restart the container.** The log says `prowlarr reachable` with its version, and the **Connected apps** page shows a tile for it.
+4. **Reconnect Claude** (Part 7): a connection made before keeps what it was granted and nothing more. The consent page has a block for Prowlarr with one checkbox, ticked by default ("Search across indexers, run sync and health commands, enable or disable an indexer", `prowlarr:write`): untick it to keep Prowlarr read only. Then start a new chat.
+
+What to know:
+
+- **Six tools are Prowlarr's own:** `list_indexers`, `get_indexer`, `get_indexer_stats`, `list_indexer_apps`, and the writes `search_indexers` and `set_indexer_enabled`. `get_health`, `get_command`, `get_history` and `run_command` take `app: "prowlarr"`, and `get_overview` has a `prowlarr` section.
+- **A search goes out to your indexers.** `search_indexers` takes seconds and counts against each indexer's limits, so it needs the write permission and Claude is told to use it only when you ask. Its results have no links, and nothing can be grabbed from them: grabbing stays with Sonarr and Radarr.
+- **Switching an indexer off** stops searches on it, and Prowlarr's app sync then takes it out of Sonarr and Radarr. The preview says so.
+- **`list_indexer_apps` reads Sonarr's and Radarr's indexer lists** to see whether each Prowlarr indexer arrived there. An app the connection may not read is named as not checked.
+- No indexer setting, address, cookie or key is ever shown.
+
+Prowlarr's read tools were run against a real Prowlarr 3.2. The search, the switch and the commands were tested against a fake Prowlarr.
+
 ## Part 9. Sessions and revoking
 
 Open `https://arr-mcp.example.net/sessions` (sign in with your passkey). The **Connected apps** page shows (§3.2):
@@ -757,6 +778,7 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 | Claude's answer | `radarr_unreachable`, `radarr_unauthorized`, `radarr_error` | The same three, for Radarr: check `ARR_MCP_RADARR_URL` and Radarr's key. |
 | Claude's answer | `bazarr_unreachable`, `bazarr_unauthorized`, `bazarr_error` | The same three, for Bazarr: check `ARR_MCP_BAZARR_URL` and Bazarr's key. |
 | Claude's answer | `profilarr_unreachable`, `profilarr_unauthorized`, `profilarr_error` | The same three, for Profilarr: check `ARR_MCP_PROFILARR_URL` and the key. `profilarr_error` with "unsupported version" means a Profilarr 1.x; a key that lacks an area (Part "Adding Profilarr", step 1) also gives `profilarr_error`. |
+| Claude's answer | `prowlarr_unreachable`, `prowlarr_unauthorized`, `prowlarr_error` | The same three, for Prowlarr: check `ARR_MCP_PROWLARR_URL` and Prowlarr's key. |
 | Claude's answer | `insufficient_scope`, "This connection was not granted radarr:read" | Claude was connected before Radarr was added, or Radarr was not approved. Disconnect and reconnect the connector in Claude and approve Radarr on the consent page ([Adding Radarr](#adding-radarr)). |
 | Claude's answer | `sonarr_error` or `sonarr_rejected` | Sonarr answered with an error, or refused what was asked (for example, a series that is already added). The message carries Sonarr's reason. |
 | Claude's answer | `not_found` or `invalid_input` | The id, `download_id`, name or a value does not exist or does not fit. The message says which; ask Claude to list it again. |
@@ -785,7 +807,8 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 ## 14. Limits
 
 - **One owner, and one of each app.** No multiple users and no several instances of an app.
-- **Sonarr, Radarr, Bazarr and Profilarr.** Prowlarr is a later step ([the plan](multi-app.md)). No Lidarr or Readarr.
+- **Sonarr, Radarr, Prowlarr, Bazarr and Profilarr.** No Lidarr or Readarr.
+- **Prowlarr: it can read indexers, search them and switch one on or off, nothing else.** It cannot add, edit or delete an indexer, an app or a download client, and it never shows or changes a settings value. Nothing is grabbed through Prowlarr.
 - **Profilarr: it can read the state and pull a database, nothing else.** It cannot link, change or delete a database, edit a profile or custom format, push to Sonarr or Radarr, or touch backups.
 - **Bazarr: no upload, delete, sync or translation of a subtitle, no manual pick among candidates, and none of Bazarr's settings.**
 - **No Sonarr settings.** It cannot edit series, quality profiles, indexers, download clients, import lists or Sonarr's UI settings, rename or move files, or run Sonarr updates or backups. Adding a series, running allowlisted commands, importing a stuck download and (when on) deleting a series are the only changes.

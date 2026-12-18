@@ -269,7 +269,6 @@ func (p *prowlarrTools) listIndexerApps(ctx context.Context, req *sdk.CallToolRe
 	type side struct {
 		name string
 		read func(context.Context) ([]int, error)
-		code func(error) string
 		ids  []int
 		skip string // why not checked
 		done bool
