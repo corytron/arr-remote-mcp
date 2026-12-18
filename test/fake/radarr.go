@@ -24,8 +24,9 @@ const RadarrKey = "fake" + "-radarr-" + "key-0123456789"
 // movies and two collections, a queue with each kind of stuck download,
 // import candidates, history and blocklist rows that carry download links
 // (marked with RadarrLeakMarker), and commands that go from queued to started
-// to completed over a few reads. Any request that is not a GET is recorded in
-// Posted and answered 405: this step has no write routes. Every field is
+// to completed over a few reads. Every request that is not a GET is recorded
+// in Posted (method, path, raw query, body); the write routes are in
+// radarr_write.go, and any other write is answered 405. Every field is
 // guarded by mu.
 type Radarr struct {
 	*httptest.Server
@@ -45,13 +46,14 @@ type Radarr struct {
 	history     []rdHistory
 	blocked     []rdBlock
 	commands    []*rdCommand
+	handed      map[string]bool    // "indexerId|guid" handed out by GET /release
+	renames     map[int][]rdRename // pending renames by movie id
 
 	// Requests records "METHOD /path" of every authorized request; Queries
 	// the same with the raw query ("GET /api/v3/queue?page=1").
 	Requests []string
 	Queries  []string
-	// Posted records every authorized request that is not a GET (the fake
-	// answers it 405).
+	// Posted records every authorized request that is not a GET.
 	Posted []Posted
 }
 
@@ -85,6 +87,7 @@ func NewRadarr() *Radarr {
 	mux.HandleFunc("GET /api/v3/history", s.listHistory)
 	mux.HandleFunc("GET /api/v3/blocklist", s.listBlocklist)
 	mux.HandleFunc("GET /api/v3/parse", s.parse)
+	s.registerWrites(mux)
 	s.Server = httptest.NewServer(s.wrap(mux))
 	return s
 }
@@ -135,7 +138,7 @@ func (s *Radarr) Set(f func(s *Radarr)) {
 // SetDown switches the outage mode.
 func (s *Radarr) SetDown(down bool) { s.Set(func(s *Radarr) { s.Down = down }) }
 
-// Writes returns the requests that were not GETs (none in this step).
+// Writes returns the requests that were not GETs, in order.
 func (s *Radarr) Writes() []Posted {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -350,14 +353,19 @@ func (s *Radarr) lookupMovies(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, l := range s.lookup {
 		if match(l.Title, l.TmdbID, l.ImdbID) {
-			out = append(out, map[string]any{"id": 0, "title": l.Title, "originalTitle": l.Title, "year": l.Year, "tmdbId": l.TmdbID, "imdbId": l.ImdbID,
-				"status": l.Status, "overview": l.Overview, "studio": l.Studio, "folder": l.Folder, "monitored": false, "hasFile": false, "qualityProfileId": 0,
-				"minimumAvailability": "tba", "isAvailable": false, "tags": []int{}, "genres": []string{"Drama"}, "alternateTitles": []any{},
-				"images":           []map[string]any{{"coverType": "poster", "remoteUrl": "https://images.example.net/" + RadarrLeakMarker + "/poster.jpg"}},
-				"youTubeTrailerId": RadarrLeakMarker, "runtime": 100, "digitalRelease": "2024-06-01T00:00:00Z"})
+			out = append(out, lookupRowJSON(l))
 		}
 	}
 	s.writeJSON(w, out)
+}
+
+// lookupRowJSON is a lookup result for a movie that is not in the library.
+func lookupRowJSON(l rdLookup) map[string]any {
+	return map[string]any{"id": 0, "title": l.Title, "originalTitle": l.Title, "year": l.Year, "tmdbId": l.TmdbID, "imdbId": l.ImdbID,
+		"status": l.Status, "overview": l.Overview, "studio": l.Studio, "folder": l.Folder, "monitored": false, "hasFile": false, "qualityProfileId": 0,
+		"minimumAvailability": "tba", "isAvailable": false, "tags": []int{}, "genres": []string{"Drama"}, "alternateTitles": []any{},
+		"images":           []map[string]any{{"coverType": "poster", "remoteUrl": "https://images.example.net/" + RadarrLeakMarker + "/poster.jpg"}},
+		"youTubeTrailerId": RadarrLeakMarker, "runtime": 100, "digitalRelease": "2024-06-01T00:00:00Z"}
 }
 
 func (s *Radarr) listCollections(w http.ResponseWriter, _ *http.Request) {

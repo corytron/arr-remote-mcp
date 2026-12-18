@@ -589,8 +589,8 @@ func TestOnlyReadsAndNoForbiddenRoutes(t *testing.T) {
 	if w := f.Writes(); len(w) != 0 {
 		t.Fatalf("writes: %+v", w)
 	}
-	// The fake refuses a write, as a check that Writes sees one.
-	if err := c.Do(ctx, http.MethodPost, "/command", nil, map[string]any{"name": "RssSync"}, nil, RequestTimeout); err == nil || len(f.Writes()) != 1 {
+	// A write to a route the fake does not serve is refused, and Writes sees it.
+	if err := c.Do(ctx, http.MethodPost, "/config/host", nil, map[string]any{"name": "x"}, nil, RequestTimeout); err == nil || len(f.Writes()) != 1 {
 		t.Fatalf("write probe: %v %d", err, len(f.Writes()))
 	}
 }
