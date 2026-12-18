@@ -226,8 +226,10 @@ func repoShown(r string) string {
 
 // pfText cleans a job's output or error: sanitised, every link cut to its
 // scheme and host (a failed pull quotes the repository URL, which can carry
-// a token; #42, design §5.1), and capped.
-func pfText(s string) string { return cutText(RedactURLs(Sanitize(s)), 1000) }
+// a token; #42, design §5.1), and capped. Links are cut on the whole text
+// first: Sanitize's own cut could otherwise split a URL inside its token,
+// and what is left of it would then read as a host.
+func pfText(s string) string { return cutText(RedactURLs(Sanitize(RedactURLs(s))), 1000) }
 
 func (p *profilarrTools) listDatabases(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, ListProfileDatabasesOut, error) {
 	st, err := p.c.Overview(ctx)
@@ -304,8 +306,17 @@ func (p *profilarrTools) getJob(ctx context.Context, _ *sdk.CallToolRequest, in 
 	if err != nil {
 		return nil, ProfilarrJobOut{}, p.err("get_profilarr_job", "job "+strconv.Itoa(in.JobID), err)
 	}
+	// Only a pull's job is shown. Profilarr's other jobs (an app sync, a
+	// backup) can quote a linked app's address in their result, which this
+	// server never returns (design §5.8).
+	if j.Type != pullJobType {
+		return nil, ProfilarrJobOut{}, &toolError{CodeNotFound, "Job " + strconv.Itoa(in.JobID) + " is not a database pull: get_profilarr_job shows only the jobs of sync_profile_database and Profilarr's scheduled pulls."}
+	}
 	return nil, jobOut(j), nil
 }
+
+// pullJobType is the type of the job Profilarr runs for a database pull.
+const pullJobType = "pcd.sync"
 
 // ---- sync_profile_database ----
 
@@ -417,9 +428,12 @@ func (p *profilarrTools) syncDatabase(ctx context.Context, req *sdk.CallToolRequ
 	}
 	out := SyncProfileDatabaseOut{DatabaseID: db.ID, Name: Sanitize(db.Name), Enabled: db.Enabled, SyncStrategy: Sanitize(db.SyncStrategy),
 		LastPull: sonarrTime(db.LastPull), Effects: []string{}}
-	if db.Enabled {
+	switch {
+	case db.Enabled && !db.AutoPull:
+		out.Effects = append(out.Effects, "Auto-pull is off for this database: Profilarr only checks the linked repository for updates and says whether there are any. It pulls nothing until auto-pull is on, or the pull is made in Profilarr.")
+	case db.Enabled:
 		out.Effects = append(out.Effects, "Profilarr pulls the linked repository of this database now. What it then pushes to the apps follows its own sync settings.")
-	} else {
+	default:
 		out.Effects = append(out.Effects, "This database is disabled in Profilarr: a pull is refused until it is enabled there.")
 	}
 	if !in.Confirm {
