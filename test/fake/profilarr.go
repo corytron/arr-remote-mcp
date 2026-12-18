@@ -20,6 +20,10 @@ const ProfilarrKey = "fake" + "-profilarr-" + "key-0123456789"
 // credential in a repository URL, the git user fields, an app's address.
 const ProfilarrLeakMarker = "LEAK-PROFILARR-MARKER"
 
+// ProfilarrScheduledJob is the id of a seeded scheduled job: queued, with
+// the result of its previous run.
+const ProfilarrScheduledJob = 1
+
 // Profilarr is a fake Profilarr 2.x public API (/api/v1) for tests
 // (multi-app.md §5.2, research profilarr-api.md §2a, §6, §8, §9). It has two
 // linked databases (one pulls by itself, one by hand and has an access token),
@@ -369,6 +373,14 @@ func (s *Profilarr) getJob(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id, _ := strconv.Atoi(r.PathValue("id"))
+	if id == ProfilarrScheduledJob {
+		// As seen on a real Profilarr 2.3: a scheduled job stays queued
+		// between runs and keeps the result of its last run.
+		s.writeJSON(w, 200, map[string]any{"id": id, "jobType": "pcd.sync", "source": "schedule", "status": "queued",
+			"createdAt": "2026-11-02T10:00:00.000Z", "startedAt": nil, "finishedAt": nil,
+			"result": map[string]any{"status": "skipped", "output": "Nothing to pull", "error": nil, "durationMs": 383}})
+		return
+	}
 	j := s.jobs[id]
 	if j == nil {
 		s.errorJSON(w, 404, "Job not found")
@@ -387,7 +399,7 @@ func (s *Profilarr) getJob(w http.ResponseWriter, r *http.Request) {
 		out["status"] = "failed"
 		out["startedAt"] = "2026-12-18T12:00:01.000Z"
 		out["finishedAt"] = "2026-12-18T12:00:02.000Z"
-		out["result"] = map[string]any{"status": "failure", "output": nil, "error": "fetch failed: repository unreachable", "durationMs": 12}
+		out["result"] = map[string]any{"status": "failure", "output": nil, "error": "fetch failed: unable to access 'https://" + ProfilarrLeakMarker + "@example.net/fake/database-one.git/': repository unreachable", "durationMs": 12}
 	default:
 		out["status"] = "success"
 		out["startedAt"] = "2026-12-18T12:00:01.000Z"

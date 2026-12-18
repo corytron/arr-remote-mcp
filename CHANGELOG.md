@@ -9,6 +9,36 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+- **Profilarr (#76).** Set `ARR_MCP_PROFILARR_URL` and a Profilarr API key and the server also works with one Profilarr 2.x ([Adding Profilarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-profilarr)). `list_profile_databases` shows the linked profile databases, `get_profilarr_job` how a job ended, `get_health` with `app: "profilarr"` whether each linked Sonarr and Radarr is in sync, and `get_overview` has a `profilarr` section. One write tool, with a preview first: `sync_profile_database` has Profilarr pull one database's repository. The key needs read on System, Databases and Jobs, and write on Databases for the pull. The read tools were run against a real Profilarr 2.3; the pull was tested against a fake one.
+- **Two new permissions, `profilarr:read` and `profilarr:write` (#76).** Profilarr has its own block on the consent page, with a checkbox for the pull (ticked by default). Reconnect Claude after adding Profilarr. It has no delete tool and no delete permission.
+
+## 2.0 beta 5 (2026-12-18)
+
+Bazarr joins: the server can now work with one Bazarr, to see which episodes and movies lack subtitles and what Bazarr did about it, and, with a preview first, to download a subtitle, search for the missing ones of a series or movie, or change a subtitle profile. Nothing changes for a server without Bazarr. After adding Bazarr, reconnect Claude to approve it.
+
+### Added
+- **Bazarr (#75).** Set `ARR_MCP_BAZARR_URL` and Bazarr's API key and the server also works with one Bazarr ([Adding Bazarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-bazarr)). Five read tools: `list_wanted_subtitles`, `get_subtitles`, `get_subtitle_history`, `list_subtitle_profiles` and `list_subtitle_jobs`; `get_health` takes `app: "bazarr"` and `get_overview` has a `bazarr` section. Three write tools, each with a preview first: `download_subtitles` (one language, one episode or movie), `search_missing_subtitles` (one series or movie) and `set_subtitle_profile`. They take Sonarr's and Radarr's ids. Tested against a fake Bazarr, and the read tools against a real Bazarr 1.6 as well; the write tools have not been run against a real one.
+- **Two new permissions, `bazarr:read` and `bazarr:write` (#75).** Bazarr has its own block on the consent page, with a checkbox for changes (ticked by default). Reconnect Claude after adding Bazarr: a connection made before gets none of its tools. Bazarr has no delete tool and no delete permission.
+
+### Changed
+- **A Bazarr write that takes longer than 20 seconds answers `queued` (#75)** and finishes in the background; the server never sends it twice, and a second change to the same item answers `busy` until the first has ended.
+- **`get_health` leaves out the lists an app does not have (#75).** For Sonarr and Radarr the answer is unchanged. In the tool's output schema the six lists (download clients, indexers, import lists, notifications, root folders, disks) are now optional. `get_overview`'s output schema lists only the apps that are configured.
+
+## 2.0 beta 4 (2026-12-18)
+
+Radarr's write tools: with a Radarr added, the server can now also change it, with a preview before every change. With Sonarr alone every call works as before; write answers now say which app they are from. To give a connection Radarr's write tools, reconnect Claude and approve them.
+
+### Added
+- **Radarr's write tools (#74).** With Radarr configured and writes on, the nine write tools that Sonarr and Radarr share also work for Radarr: `run_command` (`MoviesSearch`, `RefreshMovie`, `RescanMovie`, `RssSync`, `DownloadedMoviesScan`, `RefreshMonitoredDownloads`, `CheckHealth`), `manual_import`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release`, `set_monitored` (a movie or a collection) and `rename_files`. New tools `add_movie` and `edit_movie`, and `delete_movie` when deleting is on. Every one previews first. Tested against a fake Radarr, not yet against a real one.
+- **Two new permissions, `radarr:write` and `radarr:delete` (#74).** Radarr's block on the consent page has a checkbox for changes (ticked by default) and, when deleting is on, one for deleting (unticked). A connection made before this release can read Radarr and nothing more: reconnect Claude to approve the write tools, then start a new chat.
+
+### Changed
+- **With Sonarr and Radarr both configured, the shared write tools need `app` (#74):** `run_command`, `manual_import`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release`, `set_monitored` and `rename_files` take `app: "sonarr"` or `"radarr"`, as the read tools already do. With one app, `app` stays optional and every call works as before.
+- **Every write's preview and answer says which app it is for (#74),** in a top-level `app`, also on a Sonarr-only server.
+- **Monitoring a collection adds movies (#74).** `set_monitored` with a `collection_id` makes Radarr add the collection's movies that are missing from the library; the preview lists them. `add_movie` adds one movie and never its collection.
+- **The start-up log and the Connected apps page name each app's write and delete permissions (#74)** when more than Sonarr is configured. A Sonarr-only server logs the lines it always did.
+
 ## 2.0 beta 3 (2026-12-18)
 
 Radarr, read only: the same server can now also read one Radarr beside Sonarr. With Sonarr alone the tools and calls stay as they were; answers now say which app they are from, and `get_overview` groups Sonarr's parts under `sonarr`. When you add Radarr's address and key, reconnect Claude so it gets Radarr's permission.

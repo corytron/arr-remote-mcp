@@ -3,7 +3,9 @@ package mcp
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -26,7 +28,7 @@ func TestToolListBudget(t *testing.T) {
 // TwoAppToolListBudget is the same limit with Sonarr and Radarr on and
 // writes and delete enabled (multi-app.md §5, §7): the measured size, rounded
 // up to the next 512 bytes.
-const TwoAppToolListBudget = 33 << 10
+const TwoAppToolListBudget = 33280
 
 func TestTwoAppToolListBudget(t *testing.T) {
 	r, _ := twoApps(t)
@@ -34,6 +36,41 @@ func TestTwoAppToolListBudget(t *testing.T) {
 	t.Logf("%d bytes of %d", total, TwoAppToolListBudget)
 	if total > TwoAppToolListBudget {
 		t.Errorf("two-app tool list descriptions plus input schemas are %d bytes, over the %d budget: shorten a description", total, TwoAppToolListBudget)
+	}
+}
+
+// AllAppsToolListBudget is the limit with Sonarr, Radarr and Bazarr on and
+// writes and delete enabled (multi-app.md §5.5).
+const AllAppsToolListBudget = 48 << 10
+
+var bazarrToolNames = []string{"list_wanted_subtitles", "get_subtitles", "get_subtitle_history", "list_subtitle_profiles", "list_subtitle_jobs",
+	"download_subtitles", "search_missing_subtitles", "set_subtitle_profile"}
+
+func TestAllAppsToolListBudget(t *testing.T) {
+	r := allApps(t)
+	cs := r.session(t)
+	total := measureToolList(t, cs)
+	res, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bz := 0
+	for _, tl := range res.Tools {
+		if slices.Contains(bazarrToolNames, tl.Name) {
+			in, _ := json.Marshal(tl.InputSchema)
+			t.Logf("bazarr %-24s %d bytes", tl.Name, len(tl.Description)+len(in))
+			bz += len(tl.Description) + len(in)
+			if len(tl.Description) >= 330 {
+				t.Errorf("%s: description is %d characters, over 330", tl.Name, len(tl.Description))
+			}
+			if !strings.HasSuffix(tl.Description, untrustedBazarr) {
+				t.Errorf("%s: description does not end with the Bazarr warning", tl.Name)
+			}
+		}
+	}
+	t.Logf("%d bytes of %d; Bazarr's eight tools add %d bytes", total, AllAppsToolListBudget, bz)
+	if total > AllAppsToolListBudget {
+		t.Errorf("all-apps tool list descriptions plus input schemas are %d bytes, over the %d budget: shorten a description", total, AllAppsToolListBudget)
 	}
 }
 
@@ -73,11 +110,15 @@ func measureToolList(t *testing.T, cs *sdk.ClientSession) int {
 // says the same and is kept.
 func TestNoMapSchemas(t *testing.T) {
 	two, _ := twoApps(t)
+	three, _, _ := threeApps(t)
+	bazarrAlone, _ := bazarrOnly(t)
 	radarrAlone, _ := radarrOnly(t)
 	for name, cs := range map[string]*sdk.ClientSession{
-		"sonarr":   newRig(t, func(o *Options) { o.Writes, o.Delete = true, true }).session(t),
-		"two apps": two.session(t),
-		"radarr":   radarrAlone.session(t),
+		"sonarr":     newRig(t, func(o *Options) { o.Writes, o.Delete = true, true }).session(t),
+		"two apps":   two.session(t),
+		"three apps": three.session(t),
+		"bazarr":     bazarrAlone.session(t),
+		"radarr":     radarrAlone.session(t),
 	} {
 		t.Run(name, func(t *testing.T) { noMapSchemas(t, cs) })
 	}

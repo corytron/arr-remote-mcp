@@ -16,5 +16,7 @@ Outside this folder: the [README](../README.md) (what it does and why it is safe
 
 ## Research
 - [research/sonarr-api.md](research/sonarr-api.md) (record): the Sonarr v3 API as Sonarr 4 and 5 serve it (library, add, delete, health, commands, queue, manual import), with links to Sonarr's source. The facts behind §4 and §5 of the contract.
+- [research/bazarr-api.md](research/bazarr-api.md) (record): the Bazarr API as Bazarr 1.6 serves it and as this server uses it, with what was seen on a real Bazarr and what comes from its source alone.
+- [research/profilarr-api.md](research/profilarr-api.md) (record): the public API of Profilarr 2.3 as this server uses it, the key scopes it needs, and what was seen on a real Profilarr.
 
 Labels used above: **current** = kept true for the server as it is; **contract** = the specification a feature is built against; **record** = a dated note that stays as written.

@@ -2,7 +2,7 @@
 
 Status: **built on the owner's answers of 2026-12-14** (issue #1). This is the text every change builds against. A change that departs from it updates this file in the same PR. It records current decisions only: history lives in issues.
 
-The project was named `sonarr-remote-mcp` until 2.0 (D22, D26). The rename changed names only. Radarr, Prowlarr, Bazarr and Profilarr are not built yet: their target is [multi-app.md](multi-app.md), and each build step moves its part here.
+The project was named `sonarr-remote-mcp` until 2.0 (D22, D26). The rename changed names only. Radarr (§5.6), Bazarr (§5.7) and Profilarr (§5.8) are built. Prowlarr is not built yet: its target is [multi-app.md](multi-app.md), and its build step moves its part here.
 
 Placeholders (the repository is public):
 - public hostname `arr-mcp.example.net`, zone `example.net`
@@ -88,12 +88,18 @@ Summary:
 | `sonarr:write` | `add_series`, `run_command`, `manual_import`, and from release 2 `set_monitored`, `edit_series` (D21), `rename_files`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release` (§5.3) | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
 | `sonarr:delete` | `delete_series` | only when deleting is on (default **off**) | its own checkbox, **unticked by default**: "Delete series (and, when asked, their files)" |
 | `radarr:read` | Radarr's read tools and the Radarr side of the shared ones (§5.6) | always, when Radarr is configured | a plain line in Radarr's own block: "Read your Radarr library, queue and health" |
+| `radarr:write` | Radarr's side of the nine shared write tools, `add_movie`, `edit_movie` (§5.6) | when writes are on and Radarr is configured | a checkbox in Radarr's block, **ticked by default**: "Add and edit movies, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
+| `radarr:delete` | `delete_movie` | only when deleting is on and Radarr is configured | a checkbox in Radarr's block, **unticked by default**: "Delete movies (and, when asked, their files)" |
+| `bazarr:read` | Bazarr's five read tools and its side of `get_health` and `get_overview` (§5.7) | always, when Bazarr is configured | a plain line in Bazarr's own block: "Read Bazarr's subtitle state, history and health" |
+| `bazarr:write` | `download_subtitles`, `search_missing_subtitles`, `set_subtitle_profile` (§5.7) | when writes are on and Bazarr is configured | a checkbox in Bazarr's block, **ticked by default**: "Download subtitles, search for missing ones, change subtitle profiles" |
+| `profilarr:read` | `list_profile_databases`, `get_profilarr_job`, and Profilarr's side of `get_health` and `get_overview` (§5.8) | always, when Profilarr is configured | a plain line in Profilarr's own block: "Read Profilarr's databases and sync state" |
+| `profilarr:write` | `sync_profile_database` (§5.8) | when writes are on and Profilarr is configured | a checkbox in Profilarr's block, **ticked by default**: "Pull a profile database" |
 | `offline_access` | refresh tokens | always | "Stay connected" |
 
-**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Radarr has no write or delete scope until its write step.
+**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Sonarr's two boxes keep their form fields (`allow_write`, `allow_delete`); another app's are `allow_<app>_write` and `allow_<app>_delete`. An app with no delete tool (Bazarr, Profilarr) has no delete scope and no delete box, whatever the switch says. **An app's write or delete box is offered, and its scope granted, only in a request that holds that app's read scope** (D29): a connection that may not read Radarr cannot be given a way to change it.
 - `/mcp` accepts a token that holds **at least one** configured app's read scope; a token with none is refused with 403 `insufficient_scope`. The SDK's bearer check verifies the token, and the one-of-several rule and the challenge's `scope` are ours (the SDK's own check wants every listed scope).
 - Every tool call is checked against the app it is for, before the tool runs: an app's own tool against that app, a shared tool against its `app` argument. Without that app's read scope the answer is `insufficient_scope` with a message to reconnect, and nothing is asked of the app. `get_overview` answers for the apps the token may read and names the others in `not_granted`.
-- The consent page has one block per configured app, in the order Sonarr, Radarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
+- The consent page has one block per configured app, in the order Sonarr, Radarr, Bazarr, Profilarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
 - **A connection made before an app was added gains nothing** (a refresh never widens a grant): the owner reconnects to approve the new app.
 - **A requested scope that this server does not offer is left out of the grant, not refused** (D27): a client may ask for the scope of an app or feature that is off here. A request in which nothing is offered is still `invalid_scope`, and a refresh that names an unknown scope is refused as before.
 
@@ -335,7 +341,7 @@ Errors are tool errors (`isError: true`) with the text `{"error":{"code","messag
 
 | Codes | Meaning |
 |---|---|
-| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on. Each has a twin per app, with the app's name in the message: `radarr_unreachable`, `radarr_unauthorized`, `radarr_error`, and `radarr_rejected` beside `sonarr_rejected` |
+| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on. Each has a twin per app, with the app's name in the message: `radarr_unreachable`, `radarr_unauthorized`, `radarr_error`, and `radarr_rejected` beside `sonarr_rejected`; `bazarr_unreachable`, `bazarr_unauthorized`, `bazarr_error`, `bazarr_rejected`; and the same four for `profilarr` |
 | `app_not_configured` | An `app` value that this build knows but that is off in this deployment. A client can only send it by ignoring the tool's schema |
 | `sonarr_rejected` | Sonarr refused a write with a validation message (sanitized) |
 | `not_found` | Not found in Sonarr. Sonarr's error body for an unknown id (a .NET stack trace in `description`) is never passed on |
@@ -363,9 +369,9 @@ They also carry the untrusted-text note in full (§5.1), and say to start with `
 
 ### 5.6 Apps: the `app` argument and Radarr's tools (D23, D28)
 
-Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) hold; this is what is built.
+Built in steps 2 and 3 of [multi-app.md](multi-app.md) (#69, #74). The rules there (§5.1) hold; this is what is built.
 
-**Which tools exist.** A tool is registered only when one of its apps is configured. Sonarr's own tools (`list_series`, `get_series`, `lookup_series`, `get_episodes` and every write tool) need Sonarr; Radarr's own (`list_movies`, `get_movie`, `lookup_movie`, `list_collections`) need Radarr; `get_overview` is always there. The eleven **shared read tools** serve both: `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist`, `parse_release`.
+**Which tools exist.** A tool is registered only when one of its apps is configured. Sonarr's own tools (`list_series`, `get_series`, `lookup_series`, `get_episodes`, `add_series`, `edit_series`, `delete_series`) need Sonarr; Radarr's own (`list_movies`, `get_movie`, `lookup_movie`, `list_collections`, `add_movie`, `edit_movie`, `delete_movie`) need Radarr; `get_overview` is always there. The eleven **shared read tools** serve both: `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist`, `parse_release`. So do the nine **shared write tools** (#74): `run_command`, `manual_import`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release`, `set_monitored`, `rename_files`.
 
 **The `app` argument.** Every shared tool takes `app`. Its enum lists the configured apps that serve the tool. It is required when that is more than one and optional when it is one; there is no default among several. An id of an app that is not behind the tool in this deployment is not in the schema at all (a Sonarr-only server has no `movie_id`). A wrong id kind (`series_id` with `app: "radarr"`, `movie_id` with `app: "sonarr"`) is `invalid_input` before anything is asked. An `app` the build knows but that is off is `app_not_configured`.
 
@@ -375,7 +381,9 @@ Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) h
 
 **Locks and release keys** carry their app (multi-app.md §5.1): `sonarr:series:<id>`.
 
-**Row ids and writes (multi-app.md §5.1).** A history or blocklist id is a plain number in each app. With more than one app configured, `mark_failed` and `remove_blocklist` require `series_id` (in the schema, and again in the handler): a row that is not that series' is `not_found`, so an id read from Radarr is never acted on in Sonarr. Their previews and answers carry `app`. The other write tools get `app` in their answers when they become shared tools in step 3; until then they are Sonarr's alone, take typed ids or download ids, and say "Sonarr" in their effects.
+**Writes name their app (#74).** Every write tool's preview and confirmed answer has a top-level `app`, and the title of what it changes. A shared write tool checks the write scope of the app it is called for (`radarr:write` with `app: "radarr"`), and an app's own tool checks its app's: `delete_movie` needs `radarr:delete`. A release key works only in the app whose `search_releases` issued it; in the other app it is `release_expired` and nothing is sent.
+
+**Row ids and writes (multi-app.md §5.1).** A history or blocklist id is a plain number in each app. With Sonarr and Radarr both configured, `mark_failed` and `remove_blocklist` require the row's owner, `series_id` with `app: "sonarr"` and `movie_id` with `app: "radarr"`: a row that is not that series' or movie's is `not_found`, so an id read from one app is never acted on in the other.
 
 **Radarr's side of the shared tools** (`radarr:read`; limits, sanitising and errors as the Sonarr twin):
 
@@ -402,9 +410,100 @@ Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) h
 | `lookup_movie(term)` | The metadata provider, for a movie to add later: at most 20 of `{tmdb_id, imdb_id?, title, year, status, overview, in_library, movie_id?}`. `term` is a title, `tmdb:<id>` or `imdb:<id>`. Fails as `lookup_unavailable` like `lookup_series`; answers are kept 10 min |
 | `list_collections(query?, missing_only?, limit?)` | `{count, total, truncated, collections[]}`, each `{collection_id, title, tmdb_id, monitored, movie_count, in_library, missing, missing_movies[]}` (at most 10 missing movies each, with title and year). `limit` 1 to 100 (default 50) |
 
-**Size (multi-app.md §5.5, #61 n2):** with Sonarr and Radarr, writes and delete on, the list is 32 tools and 27,464 bytes of descriptions plus input schemas; the test holds it under 27,648. Sonarr alone is 28 tools and 23,873 bytes, under 24,576.
+**Radarr's side of the shared write tools** (`radarr:write`; the flow, locks, limits and waiting of the Sonarr twin in §5.3):
+
+| Tool | With `app: "radarr"` |
+|---|---|
+| `run_command` | `MoviesSearch` (needs `movie_ids`, 1 to 100), `RefreshMovie` (`movie_ids?`), `RescanMovie` (one `movie_ids` entry or none: Radarr's command names one movie), `RssSync`, `DownloadedMoviesScan` (`path?`), `RefreshMonitoredDownloads`, `CheckHealth`. Every movie id is checked first. Another name, Sonarr's included, is `invalid_command`. The library-wide missing and cutoff searches are not offered |
+| `manual_import` | A file is `{path, movie_id?, quality?, languages?, release_group?}`; a Sonarr field in a file is `invalid_input`. Both forms (one download or folder, and `downloads`), with Sonarr's limits. Radarr re-evaluates the corrected files for the preview; `importable` means no permanent rejection and a known movie |
+| `remove_from_queue` | As Sonarr, one record per movie. Shares the download's lock with `manual_import` |
+| `mark_failed`, `remove_blocklist` | `history_id` or `blocklist_id` with the row's `movie_id` (see above) |
+| `search_releases` | `movie_id`. Rows as Sonarr's plus `edition?`; the answer names the movie. No link or guid |
+| `grab_release` | As Sonarr; the key must be Radarr's |
+| `set_monitored` | `movie_id` or `collection_id` (exactly one) with `monitored`. A movie: what differs, then the editor endpoint with only that flag. **A collection:** the preview gives its `movie_count`, `in_library`, `missing_count` and `missing_movies[]` (at most 50) and says that monitoring it makes Radarr add the missing movies itself, with the collection's own profile and root folder. The confirm sends the collection's id and flag and nothing else; the answer repeats `missing_count` as it stood. The server never adds those movies itself and does not wait for Radarr to |
+| `rename_files` | `movie_id`. Preview with a `plan_id`, confirm with it, as Sonarr |
+
+**Radarr's own write tools** (registered only when Radarr is configured, and writes or deleting are on):
+
+| Tool | Scope | Rules |
+|---|---|---|
+| `add_movie(tmdb_id, quality_profile?, root_folder?, minimum_availability?, monitor?, search?, confirm?)` | `radarr:write` | As `add_series`: the profile and root folder by name, with `choose_quality_profile` and `choose_root_folder` listing the choices. `minimum_availability` is `tba`, `announced`, `in_cinemas` or `released` (default). `monitor` is `movie_only` (default) or `none`: Radarr's "movie and collection" is never sent, because it adds movies nobody previewed (a collection goes through `set_monitored`). `search` defaults to false. The preview gives the folder the movie would get and says Radarr may create it at once. A movie already in the library is `already_added` with its `movie_id`. The request body is Radarr's own lookup answer with our choices set |
+| `edit_movie(movie_id, quality_profile?, minimum_availability?, confirm?)` | `radarr:write` | As `edit_series` (D21): the preview lists what differs, the confirm sends only that through the editor endpoint, and nothing differing is `nothing_to_change` |
+| `delete_movie(movie_id, delete_files?, add_import_exclusion?, confirm?)` | `radarr:delete` | As `delete_series` (D8): the preview has the title, year, path, size, whether a recycle bin is set, and the question to put to the user. `add_import_exclusion` keeps Radarr's lists from adding the movie again |
+
+**Size (multi-app.md §5.5, #61 n2):** with Sonarr and Radarr, writes and delete on, the list is 35 tools and 32,667 bytes of descriptions plus input schemas; the test holds it under 33,280. Sonarr alone is 28 tools and 24,251 bytes, under 24,576. Before step 3 (#69) the two-app list was 32 tools and 27,464 bytes.
+
+**Radarr's writes have run against the fake Radarr only.** Not seen on a real Radarr: what Radarr does after a collection is monitored, its answer to a lookup of an unknown TMDB id, to a release search for an unknown movie and to an edit of an unknown id, and whether its re-evaluation of a manual import names the movie.
 
 **Checked against a real Radarr 7.1 (GET only, 2026-12-18):** the history filter by movie, the history event numbers (1, 3, 4, 6, 8 seen; Radarr's enum has 7 and 9 for the two with no rows there), and which wanted sort keys order the rows (title, year, the three release dates and last search do; no key for the added date was found). Every Radarr read tool was then run through the server against that Radarr (a library of several hundred movies): `get_overview` for both apps answers in well under a second, and the default `list_movies` answer is about 27 KB. A stuck Radarr import is still unseen live.
+
+### 5.7 Bazarr (D30)
+
+Built in step 4 of [multi-app.md](multi-app.md) (#75). The API facts are in [research/bazarr-api.md](research/bazarr-api.md).
+
+**What it is here.** One Bazarr, configured like any app (§7), with the scopes `bazarr:read` and `bazarr:write` and no delete scope. Its tools are registered only when Bazarr is configured, and a server may be for Bazarr alone. Bazarr names series, episodes and movies by Sonarr's and Radarr's own ids, so its tools take `series_id`, `episode_id` and `movie_id` as the other apps' tools return them. No Bazarr tool takes `app`: only `get_health` does, with `app: "bazarr"`.
+
+**Shared tools.**
+
+| Tool | For Bazarr |
+|---|---|
+| `get_health(app: "bazarr")` | `{app, bazarr{version, ...}, issues[], counts, subtitle_providers[], links[], errors[]}`. `issues` are Bazarr's own health rows (all of type warning). `subtitle_providers` lists the providers Bazarr has throttled, with the reason and when it retries; empty means none. `links` is Bazarr's own connection to Sonarr and Radarr. The Sonarr and Radarr lists (download clients, indexers, import lists, notifications, root folders, disks) are left out of the answer, and are optional in the output schema for that reason. A part that fails is named in `errors` |
+| `get_overview` | The `bazarr` section: `{status, wanted{episodes, movies}, health_issues, providers_throttled, jobs[{status, count}], errors[]}`, from Bazarr's badge counts and job counts: two requests |
+
+**Read tools** (`bazarr:read`):
+
+| Tool | Returns |
+|---|---|
+| `list_wanted_subtitles(kind, page?, limit?)` | `kind` is `episodes` or `movies`. `{kind, page, limit, total, has_more, episodes[] or movies[]}`: each row has the title, the Sonarr or Radarr id and the missing languages. `limit` 1 to 100 (default 25). A length is always sent: Bazarr returns the whole list without one |
+| `get_subtitles(series_id or movie_id, season_number?)` | The language profile, and per episode (at most 200, `truncated`) or for the movie the subtitles present and missing, each `{language, forced, hearing_impaired}`. A subtitle's file path is never returned |
+| `get_subtitle_history(series_id or movie_id, episode_id?, limit?)` | `{count, has_more, events[]}`, newest first: time, action, language, provider, score (a number), what matched and did not, and whether it can be upgraded or is blacklisted. Bazarr filters history by episode or movie only, so a series is found by scanning its latest 500 history rows (`scanned`). `has_more` for one episode or movie means the page came back full: Bazarr's own total counts the whole history. Bazarr's times carry no zone: they are converted with the time zone Bazarr reports, and `time_zone_assumed` says when that was not possible and UTC was assumed |
+| `list_subtitle_profiles` | `{profiles[], languages[]}`: each profile's languages, cutoff and audio rules, and the enabled languages. For naming a profile or a language before a write |
+| `list_subtitle_jobs(status, limit?)` | `status` is required (`running`, `failed`, `pending`, `completed`) and is sent to Bazarr as the filter: the unfiltered job list can be a megabyte. `{status, count, total, truncated, jobs[], counts[]}`; a failed job carries its message. Job names are untrusted text |
+
+**Write tools** (`bazarr:write`, registered only when writes are on; preview, then `confirm: true`, as §5.3):
+
+| Tool | Rules |
+|---|---|
+| `download_subtitles(series_id + episode_id, or movie_id; language, hearing_impaired?, forced?, confirm?)` | The best match in one language for one episode or movie. Bazarr's 404 to the download is reported as "no subtitle found". Bazarr's episode call needs the series id too, so both are required for an episode. `language` is the 2-letter code of an enabled language; another is `invalid_input` listing the enabled ones. The preview names the item and says whether that subtitle is `missing`, `present` (the download may replace it) or `not_in_profile` |
+| `search_missing_subtitles(series_id or movie_id, confirm?)` | Every missing subtitle of one series or movie, through Bazarr's `search-missing` action only. `search-wanted` is never sent: it ignores the id and searches the whole library. The preview says how many subtitles are missing; with nothing missing the confirm is `nothing_to_change` |
+| `set_subtitle_profile(series_id or movie_id, profile, confirm?)` | `profile` is a profile's name or id, or `none` to clear it. The preview shows the old and the new profile. The same profile is `nothing_to_change`. One id and one profile are sent |
+
+**The waiting rule** (multi-app.md §5.4). A Bazarr write may answer at once (a movie download is queued) or hold the connection until the work is done (`search-missing`). The server sends the call with a context of its own, not the tool call's, and waits `AppWait` (20 s) for it. Bazarr answered in time: `status` is `done` for the profile change and the search, and `queued` for a download, because Bazarr's answer does not say whether a subtitle was found. Not in time: `status: "queued"` with a message that Bazarr is still working, the call goes on in the background for at most 10 minutes, and its end is logged. The write's lock (`bazarr:episode:<id>`, `bazarr:series:<id>` or `bazarr:movie:<id>`) is held until the call ends, so a second write for the same item is `busy` meanwhile. A write is never retried. There is no job id to follow: `list_subtitle_jobs` and `get_subtitle_history` show the outcome.
+
+**Third-party text.** A provider's status, a health issue, a history description, a job's name and its failure message are text that Bazarr passes on from elsewhere. They are sanitised and every link in them is cut to its scheme and host, as for download-client text (§5.1, #42): a failed request quotes its URL, and a provider's key can be in the query.
+
+**Never called:** Bazarr's settings routes (they return every stored credential), uploads, subtitle deletion, translation and the subtitle-modifying tools, the blacklist writes, the provider reset, and `search-wanted`. The key goes in the `X-API-KEY` header only, never in the query string, which Bazarr also accepts.
+
+**Size (multi-app.md §5.5):** with Sonarr, Radarr and Bazarr, writes and delete on, the list is 43 tools and 37,697 bytes of descriptions plus input schemas, of the 48 KB (49,152 bytes) that the test holds for all five apps. Bazarr's eight tools are 5,021 bytes of it. `get_overview`'s output schema lists only the configured apps' sections.
+
+**Bazarr's write tools have run against the fake Bazarr only** (`test/fake`, made-up titles). Its read tools were also run through the server against a real Bazarr 1.6 with a transport that refuses anything but `GET` (2026-12-18); that run found that Bazarr's history `total` ignores the filter, which the client and the fake now follow. What was seen and what comes from Bazarr's source alone is in the research record §12: among the unseen are the episode download's answer and how long `search-missing` holds the connection.
+
+### 5.8 Profilarr (D31)
+
+Built in step 5 of [multi-app.md](multi-app.md) (#76). The API facts are in [research/profilarr-api.md](research/profilarr-api.md).
+
+**What it is here.** One Profilarr 2.x, configured like any app (§7), with the scopes `profilarr:read` and `profilarr:write` and no delete scope. Only its public `/api/v1` is called. The client reads the version at start and refuses a Profilarr whose major version is not 2 ("unsupported version"): 1.x is a different program with other routes. Profilarr's keys are scoped by area: the server needs read on System, Databases and Jobs, and write on Databases for the pull.
+
+**Shared tools.**
+
+| Tool | For Profilarr |
+|---|---|
+| `get_health(app: "profilarr")` | `{app, profilarr{reachable, version}, issues[], counts, linked_apps[]}`. `linked_apps` is each Sonarr or Radarr that Profilarr syncs to: `{name, type, state, profiles}`. A linked app whose sync failed is an issue of type `error`. An app's address is never returned. The databases are in `get_overview` and `list_profile_databases` |
+| `get_overview` | The `profilarr` section: `{status, databases[] (at most 20: id, name, enabled, sync strategy, last pull), apps[{name, type, state}], jobs{active, queued}}`, from one request |
+
+**Own tools:**
+
+| Tool | Scope | Rules |
+|---|---|---|
+| `list_profile_databases` | read | `{count, databases[]}`: name, enabled, sync strategy and interval, auto pull, last pull, conflict strategy, whether local changes are kept, and the counts of custom formats, quality profiles, regular expressions and delay profiles. `repository` is the host and path only, never a scheme, query, user or token, and is left out for a private database. Whether a database has an access token is not returned |
+| `get_profilarr_job(job_id)` | read | One job: type, status, `finished`, `ok` once finished, `result` and `error` (untrusted text, links cut to their host, at most 1,000 characters), times, `source`. Profilarr has no job list, so this serves the job ids `sync_profile_database` gave. A scheduled job stays queued between runs and keeps its last run's result (seen on a real Profilarr): the answer then has a `note` that the result is the previous run's |
+| `sync_profile_database(database_id, confirm?)` | write, registered only when writes are on | Has Profilarr pull the database's repository. The preview shows the database, whether it is enabled, its last pull, and that what Profilarr then pushes to the linked apps follows its own sync settings. A disabled database is refused before anything is sent. The confirm takes the lock `profilarr:database:<id>` (`busy` while another pull of it runs), sends one `POST` on a context the caller cannot cancel, and reads the job for at most `AppWait` (20 s): `status: "done"` with the job's result, or `status: "running"` with the `job_id` for `get_profilarr_job`. A job still running is followed in the background until it ends (at most 30 minutes), then the lock is freed and the end is logged. Never retried |
+
+**Never called:** any route outside `/api/v1`; linking, changing, unlinking or deleting a database; anything that pushes to Sonarr or Radarr; profile, custom format or regular-expression edits; backups (create, download, restore); settings and keys.
+
+**Size (multi-app.md §5.5):** with Sonarr, Radarr, Bazarr and Profilarr, writes and delete on, the list is 46 tools and 39,012 bytes of descriptions plus input schemas, of the 48 KB budget. Profilarr's three tools are 1,303 bytes of it.
+
+**Seen on a real Profilarr 2.3.** The read tools were run through the server with a transport that refuses anything but `GET` (2026-12-18): `get_health`, `get_overview`, `list_profile_databases` and `get_profilarr_job`. That run showed the scheduled job's shape above. The pull itself has run against the fake Profilarr only, apart from the one pull sent during the research (a database with nothing new: the job ended `success`, result `skipped`). Unseen: a pull that brings changes, a failed pull's texts, and a key that lacks an area.
 
 ## 6. Change tracking
 
@@ -425,7 +524,7 @@ The image is `ghcr.io/corytron/arr-remote-mcp`, pinned to version and digest, co
 | Variable | Default | Meaning |
 |---|---|---|
 | `PUBLIC_URL` | required | https origin, the OAuth issuer; the MCP URL is this plus `/mcp` |
-| `SONARR_URL`, `RADARR_URL` | at least one | `http(s)://host:port[/urlbase]`. An app is configured when its URL is set, and the server needs at least one app ([multi-app.md](multi-app.md) §3). `RADARR_*` has no pre-2.0 name |
+| `SONARR_URL`, `RADARR_URL`, `BAZARR_URL`, `PROFILARR_URL` | at least one | `http(s)://host:port[/urlbase]`. An app is configured when its URL is set, and the server needs at least one app ([multi-app.md](multi-app.md) §3). `RADARR_*`, `BAZARR_*` and `PROFILARR_*` have no pre-2.0 name |
 | `<APP>_API_KEY` or `<APP>_API_KEY_FILE` | one, for each configured app | The file wins. The env value is cleared from the process environment after reading and never logged. A URL without a key, or a key without a URL, stops the start with an error that names the app's setting |
 | `ENABLE_WRITES` | `true` | `false` turns off every write tool and every `<app>:write` scope |
 | `ENABLE_DELETE` | `false` | `true` turns on the delete tools and the `<app>:delete` scopes. Both switches are for the whole server: they cover every configured app that has such tools, also when set under the old `SONARR_MCP_` name (D27) |
@@ -448,7 +547,7 @@ Flags: `--listen`, `--dev-insecure-owner`. Subcommands: `healthcheck`, `revoke -
 |---|---|---|
 | Unit | Tools, output shaping, sanitizer, config, Sonarr client (`httptest`) | `go test`, CI |
 | Golden | `tools/list` and every tool's output on the fake, pinned in `internal/mcp/testdata/golden/` | `go test`, CI |
-| Size budget (D19) | `tools/list` descriptions plus input schemas stay under 24 KB with Sonarr alone and every tool on (23 KB before the `app` argument, D23), and under the two-app budget of §5.6 with Sonarr and Radarr | `go test`, CI |
+| Size budget (D19) | `tools/list` descriptions plus input schemas stay under 24 KB with Sonarr alone and every tool on (23 KB before the `app` argument, D23), under the two-app budget of §5.6 with Sonarr and Radarr, and under 48 KB with every app built so far (§5.7) | `go test`, CI |
 | Fake Sonarr | `test/fake`: an in-memory Sonarr v3 API. It covers the endpoints of research §2–§7, with seeded series (made-up titles), a stuck queue item with each kind of status message, manual-import candidates with rejections that the reprocess clears or keeps, commands that move from queued to started to completed (or failed) over a few polls, a wrong-key mode, slow and garbage responses | `go test`, CI |
 | OAuth end-to-end | The lifted flow with a virtual authenticator | `go test`, CI |
 | Fuzz | CIMD and `/authorize` and `/token` parameters (lifted), Sonarr response decoding, manual-import input resolution | Go native fuzzing |
@@ -522,6 +621,10 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 | D26 | The rename starts the **2.0** line (owner, #59; the codename is in `.github/codenames.json`). 1.0 ends at beta 5 and gets no further releases; the rename alone is 2.0 beta 1 | 2026-12-17 |
 | D27 | Two rules for a server with more than one app (#69, settling m9 and m10 of #61). **The switches are for the whole server:** `ENABLE_WRITES` and `ENABLE_DELETE` cover every configured app that has such tools, also when set under their old `SONARR_MCP_` names, and the startup warning for an old name says so. **A requested scope that is not offered is left out of the grant, not refused:** the 401 names every configured app's read scope, so a client may ask for one this server does not have (an app or feature that is off). A request with nothing offered is still `invalid_scope`; a refresh stays strict | 2026-12-18 |
 | D28 | How an answer names its app (#69, a change to [multi-app.md](multi-app.md) §5.1 as first written). **A shared tool's answer has one top-level `app`**, and its rows carry typed ids (`series_id`, `movie_id`): one call is for one app, so an `app` on every row only repeats it. **`get_overview` has one object per app** (`sonarr`, `radarr`), each with that app's status and parts, and `not_granted[]`; before 2.0 beta 3 the Sonarr parts were at the top level. Lock keys and release keys carry the app (`sonarr:series:12`), so one app's id never locks or names another's | 2026-12-18 |
+
+| D29 | Radarr's writes (#74). **The nine write tools that Sonarr and Radarr share take `app`**, as the read tools do; every write's preview and answer names its app and the title it changes. **An app's write and delete boxes are offered only with that app's read scope.** **A collection is monitored through its own endpoint with the id and the flag only**, previewed with the movies Radarr will add, and `add_movie` never asks Radarr to add a collection. **`RescanMovie` takes one movie**, as Radarr's command does. With two apps, a Sonarr write call now needs `app: "sonarr"` | 2026-12-18 |
+| D30 | Bazarr (#75). **Bazarr's tools take Sonarr's and Radarr's ids**, as Bazarr itself does, and none takes `app`. **No delete scope:** an app without a delete tool has no delete box. **Three writes, each for one item:** a subtitle download, the missing-subtitle search of one series or movie (`search-missing` only), and a profile change. **A Bazarr write that has not answered in 20 s is reported as `queued`** and finishes in the background under its lock; it is never retried. **`get_health`'s six Sonarr and Radarr lists became optional in the output schema**, so that an app without them leaves them out. `get_overview`'s output schema lists only the configured apps | 2026-12-18 |
+| D31 | Profilarr (#76). **Profilarr 2.x only, through its public `/api/v1`:** a 1.x is refused by its version. **One write, the pull of one database**, previewed, sent once, followed by its job id; nothing that links, changes or deletes a database, and nothing that pushes to Sonarr or Radarr, is offered. **A repository is shown as host and path**, and a private one not at all. `get_health` for Profilarr reports the linked apps' sync state; the databases are in `get_overview` and `list_profile_databases` (a change to multi-app.md §5.2 as first written, which also listed backups) | 2026-12-18 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.

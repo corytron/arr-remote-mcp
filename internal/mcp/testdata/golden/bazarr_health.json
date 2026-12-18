@@ -1,0 +1,42 @@
+{
+  "app": "bazarr",
+  "bazarr": {
+    "reachable": true,
+    "start_time": "2026-12-16T05:46:40Z",
+    "version": "1.6.3"
+  },
+  "counts": {
+    "error": 0,
+    "notice": 0,
+    "warning": 1
+  },
+  "issues": [
+    {
+      "message": "The folder /tv/Lanterns of Vell cannot be read by Bazarr (path mapping?)",
+      "source": "Series folder",
+      "type": "warning"
+    }
+  ],
+  "links": [
+    {
+      "app": "sonarr",
+      "state": "LIVE"
+    },
+    {
+      "app": "radarr",
+      "state": "LIVE"
+    }
+  ],
+  "subtitle_providers": [
+    {
+      "name": "Provider One",
+      "retry": "in 3 hours",
+      "status": "Daily limit reached"
+    },
+    {
+      "name": "Provider Two",
+      "retry": "in 10 minutes",
+      "status": "ConnectionError for url: https://subs.example/…"
+    }
+  ]
+}

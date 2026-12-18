@@ -238,7 +238,7 @@ func TestFailedJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	j, err := c.Job(ctx, s.JobID)
-	if err != nil || j.State != "failed" || !j.Done || j.Result != "failure" || j.Error != "fetch failed: repository unreachable" || j.ResultOutput != "" {
+	if err != nil || j.State != "failed" || !j.Done || j.Result != "failure" || !strings.HasSuffix(j.Error, "repository unreachable") || j.ResultOutput != "" {
 		t.Fatalf("failed job %+v %v", j, err)
 	}
 }

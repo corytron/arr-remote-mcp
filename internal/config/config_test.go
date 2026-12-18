@@ -404,6 +404,29 @@ func TestApps(t *testing.T) {
 		}
 	}
 
+	// Every other app is configured the same way, in the fixed order of
+	// AppNames, and may be the only app.
+	for _, app := range AppNames[2:] {
+		m := base()
+		m[EnvAppURL(app)] = "http://" + app + ":1234/"
+		m[EnvAppKey(app)] = "3-key"
+		c, err := Load(nil, env(m), files(f), stat600)
+		if err != nil || strings.Join(c.AppList(), ",") != "sonarr,"+app {
+			t.Errorf("%s beside Sonarr: %v %v", app, c.AppList(), err)
+		}
+		if a, ok := c.App(app); !ok || a.URL != "http://"+app+":1234" || a.APIKey != "3-key" {
+			t.Errorf("%s: %+v", app, a)
+		}
+		alone := map[string]string{EnvPublicURL: "https://arr-mcp.example.net", EnvSessionKeyFile: "/k/session",
+			EnvAppURL(app): "http://" + app + ":1234", EnvAppKey(app): "3-key"}
+		if c, err = Load(nil, env(alone), files(f), stat600); err != nil || strings.Join(c.AppList(), ",") != app {
+			t.Errorf("%s alone: %v %v", app, c.AppList(), err)
+		}
+		if LegacyName(EnvAppURL(app)) != "" {
+			t.Errorf("%s has an old-name setting", app)
+		}
+	}
+
 	// A setting added after the rename never had an old name (D22).
 	if LegacyName(EnvAppURL("radarr")) != "" {
 		t.Error("a Radarr setting has no SONARR_MCP_ name")

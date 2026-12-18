@@ -1,0 +1,15 @@
+{
+  "app": "bazarr",
+  "confirmed": false,
+  "effects": [
+    "Bazarr asks its subtitle providers for the best French match and downloads it; this counts against provider limits.",
+    "The video's language profile does not ask for this subtitle, so Bazarr may not keep it."
+  ],
+  "forced": true,
+  "hearing_impaired": false,
+  "language": "fr",
+  "language_name": "French",
+  "movie_id": 3,
+  "state": "not_in_profile",
+  "title": "Paper Moons (2024)"
+}

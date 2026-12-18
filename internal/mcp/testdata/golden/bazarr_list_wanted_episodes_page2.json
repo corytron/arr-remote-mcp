@@ -1,0 +1,24 @@
+{
+  "episodes": [
+    {
+      "episode": "1x5",
+      "episode_id": 107,
+      "episode_title": "Episode 5",
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "series_id": 1,
+      "series_title": "The Quiet Harbor"
+    }
+  ],
+  "has_more": false,
+  "kind": "episodes",
+  "limit": 4,
+  "page": 3,
+  "total": 9
+}

@@ -70,7 +70,7 @@ func appErr(app string, log *slog.Logger, tool, what string, err error) error {
 	case arr.KindRejected:
 		var se *arr.Error
 		if errors.As(err, &se) && len(se.Messages) > 0 {
-			return &toolError{appCode(app, "rejected"), name + " refused: " + Sanitize(strings.Join(se.Messages, "; "))}
+			return &toolError{appCode(app, "rejected"), name + " refused: " + RedactURLs(Sanitize(strings.Join(se.Messages, "; ")))}
 		}
 		return &toolError{appCode(app, "rejected"), name + " refused the request."}
 	case "":
@@ -501,20 +501,25 @@ type HealthCounts struct {
 
 // HealthOut is the get_health output.
 type HealthOut struct {
-	App             string          `json:"app" jsonschema:"the app this answer is for"`
-	Sonarr          *AppInfo        `json:"sonarr,omitempty" jsonschema:"with app sonarr"`
-	Radarr          *AppInfo        `json:"radarr,omitempty" jsonschema:"with app radarr"`
-	Issues          []HealthIssue   `json:"issues"`
-	DownloadClients []ProviderOut   `json:"download_clients,omitzero"`
-	Indexers        []ProviderOut   `json:"indexers,omitzero"`
-	ImportLists     []ProviderOut   `json:"import_lists,omitzero"`
-	Notifications   []ProviderOut   `json:"notifications,omitzero"`
-	RootFolders     []RootFolderOut `json:"root_folders,omitzero"`
-	Disks           []DiskOut       `json:"disks,omitzero"`
-	Counts          HealthCounts    `json:"counts"`
-	Errors          []PartError     `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
-	Prowlarr        *AppInfo        `json:"prowlarr,omitempty" jsonschema:"with app prowlarr"`
-	Applications    []SyncedAppOut  `json:"applications,omitzero" jsonschema:"with app prowlarr: the apps it syncs indexers to"`
+	App               string              `json:"app" jsonschema:"the app this answer is for"`
+	Sonarr            *AppInfo            `json:"sonarr,omitempty" jsonschema:"with app sonarr"`
+	Radarr            *AppInfo            `json:"radarr,omitempty" jsonschema:"with app radarr"`
+	Bazarr            *AppInfo            `json:"bazarr,omitempty" jsonschema:"with app bazarr"`
+	Issues            []HealthIssue       `json:"issues"`
+	DownloadClients   []ProviderOut       `json:"download_clients,omitzero"`
+	Indexers          []ProviderOut       `json:"indexers,omitzero"`
+	ImportLists       []ProviderOut       `json:"import_lists,omitzero"`
+	Notifications     []ProviderOut       `json:"notifications,omitzero"`
+	RootFolders       []RootFolderOut     `json:"root_folders,omitzero"`
+	Disks             []DiskOut           `json:"disks,omitzero"`
+	SubtitleProviders []ThrottledProvider `json:"subtitle_providers,omitzero" jsonschema:"with app bazarr: the throttled subtitle providers, none when empty"`
+	Links             []BazarrLink        `json:"links,omitzero" jsonschema:"with app bazarr: its connection to Sonarr and Radarr"`
+	Counts            HealthCounts        `json:"counts"`
+	Errors            []PartError         `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
+	Profilarr         *AppInfo            `json:"profilarr,omitempty" jsonschema:"with app profilarr"`
+	LinkedApps        []LinkedAppOut      `json:"linked_apps,omitzero" jsonschema:"with app profilarr: the apps Profilarr syncs to"`
+	Prowlarr          *AppInfo            `json:"prowlarr,omitempty" jsonschema:"with app prowlarr"`
+	Applications      []SyncedAppOut      `json:"applications,omitzero" jsonschema:"with app prowlarr: the apps it syncs indexers to"`
 }
 
 // PartError names a part of a combined answer that could not be read (D19):

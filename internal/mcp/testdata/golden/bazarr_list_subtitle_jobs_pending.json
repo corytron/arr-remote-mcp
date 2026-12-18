@@ -1,0 +1,42 @@
+{
+  "count": 2,
+  "counts": [
+    {
+      "count": 3,
+      "status": "pending"
+    },
+    {
+      "count": 2,
+      "status": "running"
+    },
+    {
+      "count": 2,
+      "status": "failed"
+    },
+    {
+      "count": 3,
+      "status": "completed"
+    }
+  ],
+  "jobs": [
+    {
+      "job_id": 9003,
+      "last_run": "2026-12-17T17:22:00Z",
+      "name": "Searching subtitles for Paper Moons",
+      "progress": 0,
+      "progress_max": 0,
+      "status": "pending"
+    },
+    {
+      "job_id": 9002,
+      "last_run": "2026-12-17T17:21:00Z",
+      "name": "Searching subtitles for Lanterns of Vell S01E04",
+      "progress": 0,
+      "progress_max": 0,
+      "status": "pending"
+    }
+  ],
+  "status": "pending",
+  "total": 3,
+  "truncated": true
+}

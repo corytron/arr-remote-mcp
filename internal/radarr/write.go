@@ -13,8 +13,10 @@ import (
 )
 
 // The only writes the client can make (multi-app.md §5.2, §5.3): POST /movie,
-// DELETE /movie/{id}, POST /command with an allowlisted name, and the
-// side-effect-free reprocess POST /manualimport.
+// DELETE /movie/{id}, PUT /movie/editor and PUT /collection with only the
+// keys given, POST /command with an allowlisted name, DELETE /queue/bulk,
+// POST /history/failed/{id}, DELETE /blocklist/{id}, POST /release (a grab),
+// and the side-effect-free reprocess POST /manualimport.
 
 // AllowedCommands are the command names POST /command accepts (research §1.1).
 // ManualImport and RenameFiles are posted only by their own tools

@@ -709,8 +709,8 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		"resource": req.Resource, "state": req.State, "scope": strings.Join(req.Scopes, " "),
 	}
 	listed := consentScopes(req.Scopes)
-	// claude.ai asks only for the scope in the 401 challenge (sonarr:read),
-	// so each opt-in is offered whatever was requested.
+	// claude.ai asks only for the read scopes in the 401 challenge, so an
+	// app's opt-ins are offered whenever its read scope was requested.
 	var opts []consentOpt
 	for _, o := range s.offeredOptional(req.Scopes) {
 		opts = append(opts, consentOpt{o.Scope, scopeText[o.Scope], o.Field, o.Icon, o.Help, o.Checked})

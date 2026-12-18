@@ -28,7 +28,15 @@ If Sonarr has a URL base (Settings > General > Host), add it: `http://192.0.2.8:
 
 ## Adding Radarr
 
-Optional, and read only for now. Put Radarr's API key in its own file (`radarr_api_key`, as in step 2), uncomment the Radarr lines in `compose.yaml` and `.env`, and set `ARR_MCP_RADARR_URL` by the same rules as Sonarr's (Radarr's default port is 7878). After the restart, reconnect Claude so that it can approve Radarr: [install guide, Adding Radarr](../docs/install.md#adding-radarr).
+Optional. Put Radarr's API key in its own file (`radarr_api_key`, as in step 2), uncomment the Radarr lines in `compose.yaml` and `.env`, and set `ARR_MCP_RADARR_URL` by the same rules as Sonarr's (Radarr's default port is 7878). After the restart, reconnect Claude so that it can approve Radarr: [install guide, Adding Radarr](../docs/install.md#adding-radarr).
+
+## Adding Bazarr
+
+Optional, and done the same way: Bazarr's API key in its own file (`bazarr_api_key`), the Bazarr lines in `compose.yaml` and `.env`, and `ARR_MCP_BAZARR_URL` (Bazarr's default port is 6767). After the restart, reconnect Claude: [install guide, Adding Bazarr](../docs/install.md#adding-bazarr).
+
+## Adding Profilarr
+
+Optional, and done the same way: a key made for this server in its own file (`profilarr_api_key`), the Profilarr lines in `compose.yaml` and `.env`, and `ARR_MCP_PROFILARR_URL` (Profilarr's default port is 6868). Which areas the key needs, and the reconnect: [install guide, Adding Profilarr](../docs/install.md#adding-profilarr).
 
 ## Hardening that is already on
 

@@ -602,18 +602,21 @@ func (s *Bazarr) historyList(w http.ResponseWriter, r *http.Request, movies bool
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	filter, _ := strconv.Atoi(r.URL.Query().Get(map[bool]string{true: "radarrid", false: "episodeid"}[movies]))
-	rows := []map[string]any{}
+	// As a real Bazarr 1.6: total counts the whole history of the kind,
+	// whatever the filter (seen live, #75).
+	rows, all := []map[string]any{}, 0
 	for _, h := range s.history {
 		if (h.MovieID != 0) != movies {
 			continue
 		}
+		all++
 		if filter != 0 && filter != h.MovieID && filter != h.EpisodeID {
 			continue
 		}
 		rows = append(rows, s.historyRow(h))
 	}
 	a, b := pageOf(r, len(rows))
-	s.writeJSON(w, map[string]any{"data": rows[a:b], "total": len(rows)})
+	s.writeJSON(w, map[string]any{"data": rows[a:b], "total": all})
 }
 
 func (s *Bazarr) episodeHistory(w http.ResponseWriter, r *http.Request) { s.historyList(w, r, false) }
