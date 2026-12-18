@@ -123,7 +123,8 @@ func TestRadarrToolsListGolden(t *testing.T) {
 		if tl.OutputSchema == nil {
 			t.Errorf("%s has no output schema", tl.Name)
 		}
-		if slices.Equal(toolApps[tl.Name], []string{AppRadarr}) {
+		// The read tools; Radarr's write tools are checked in radarr_writes2_test.go.
+		if slices.Equal(toolApps[tl.Name], []string{AppRadarr}) && !slices.Contains([]string{"add_movie", "edit_movie", "delete_movie"}, tl.Name) {
 			if tl.Annotations == nil || !tl.Annotations.ReadOnlyHint {
 				t.Errorf("%s is not annotated read-only", tl.Name)
 			}

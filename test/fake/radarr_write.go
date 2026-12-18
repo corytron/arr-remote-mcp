@@ -60,6 +60,7 @@ func (s *Radarr) registerWrites(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v3/history/failed/{id}", s.markFailed)
 	mux.HandleFunc("DELETE /api/v3/blocklist/{id}", s.deleteBlocklist)
 	mux.HandleFunc("GET /api/v3/rename", s.getRename)
+	mux.HandleFunc("GET /api/v3/config/mediamanagement", s.mediaManagement)
 }
 
 // ---- controls ----

@@ -1,0 +1,14 @@
+{
+  "add_import_exclusion": true,
+  "app": "radarr",
+  "confirmed": true,
+  "delete_files": true,
+  "deleted": true,
+  "files_deleted": true,
+  "has_file": true,
+  "movie_id": 6,
+  "path": "/movies/Copper Hill (2018)",
+  "size_bytes": 21474836480,
+  "title": "Copper Hill",
+  "year": 2018
+}

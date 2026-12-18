@@ -1,0 +1,25 @@
+{
+  "app": "radarr",
+  "confirmed": false,
+  "effects": [
+    "Radarr sends this release to the download client"
+  ],
+  "movie_id": 3,
+  "movie_title": "Paper Moons",
+  "release": {
+    "age_hours": 5.5,
+    "approved": true,
+    "custom_format_score": 10,
+    "full_season": false,
+    "indexer": "Indexer One",
+    "languages": [
+      "English"
+    ],
+    "protocol": "usenet",
+    "quality": "WEBDL-1080p",
+    "rejections": [],
+    "release_key": "KEY",
+    "size_bytes": 2147483648,
+    "title": "Paper.Moons.2024.WEBDL-1080p-GRP"
+  }
+}

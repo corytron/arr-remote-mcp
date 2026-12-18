@@ -1,0 +1,27 @@
+{
+  "app": "radarr",
+  "command": {
+    "command_id": 704,
+    "duration_seconds": null,
+    "ended": "T",
+    "message": "Completed",
+    "name": "RenameFiles",
+    "result": "successful",
+    "started": "T",
+    "state": "completed"
+  },
+  "confirmed": true,
+  "count": 1,
+  "files": [
+    {
+      "existing_path": "paper.moons.2024.mkv",
+      "movie_file_id": 13,
+      "new_path": "Paper Moons (2024) WEBDL-720p.mkv"
+    }
+  ],
+  "movie_id": 3,
+  "movie_title": "Paper Moons",
+  "plan_id": "4637360788c2ea74",
+  "title": "Paper Moons",
+  "truncated": false
+}
