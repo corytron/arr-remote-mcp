@@ -782,15 +782,15 @@ func (w *radarrWrites) registerMovieWrites(srv *sdk.Server, writes, del bool) {
 	}
 	if writes {
 		sdk.AddTool(srv, &sdk.Tool{Name: "add_movie", Title: "Add a movie",
-			Description: "Add a movie to Radarr, only one the user asked for, by the tmdb_id from lookup_movie. Without confirm it only previews: the movie, the quality profile and root folder (the error lists the choices when one must be picked), the folder, availability, monitoring and search. Show the preview, then call again with the same arguments and confirm: true. " + untrustedShort,
+			Description: "Add a movie to Radarr, only one the user asked for, by the tmdb_id from lookup_movie. Without confirm it only previews: the movie, the quality profile and root folder (the error lists the choices when one must be picked), the folder, availability, monitoring and search. Show the preview, then call again with the same arguments and confirm: true. " + untrustedRadarr,
 			Annotations: ann("Add a movie", false)}, ownTool(AppRadarr, w.addMovie))
 		sdk.AddTool(srv, &sdk.Tool{Name: "edit_movie", Title: "Edit a movie",
-			Description: "Change a movie's quality_profile or minimum_availability (tba, announced, in_cinemas, released), only as the user asked. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedShort,
+			Description: "Change a movie's quality_profile or minimum_availability (tba, announced, in_cinemas, released), only as the user asked. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedRadarr,
 			Annotations: ann("Edit a movie", false)}, ownTool(AppRadarr, w.editMovie))
 	}
 	if del {
 		sdk.AddTool(srv, &sdk.Tool{Name: "delete_movie", Title: "Delete a movie",
-			Description: "Delete a movie from Radarr, only one the user named. First call without confirm: the preview has the title, path, size, recycle bin and a question. Put the question to the user word for word and wait for their yes; only then call again with confirm: true. With delete_files the folder goes too, permanently when no recycle bin is set. " + untrustedShort,
+			Description: "Delete a movie from Radarr, only one the user named. First call without confirm: the preview has the title, path, size, recycle bin and a question. Put the question to the user word for word and wait for their yes; only then call again with confirm: true. With delete_files the folder goes too, permanently when no recycle bin is set. " + untrustedRadarr,
 			Annotations: ann("Delete a movie", true)}, ownTool(AppRadarr, w.deleteMovie))
 	}
 }

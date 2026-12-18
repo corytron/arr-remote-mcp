@@ -1,0 +1,21 @@
+{
+  "app": "radarr",
+  "confirmed": true,
+  "not_found": [
+    "RDL_nothing"
+  ],
+  "removed": [
+    {
+      "download_id": "RDL_blocked0002",
+      "movie_id": 8,
+      "movie_title": "Tidewater Run",
+      "removed_records": 1
+    },
+    {
+      "download_id": "RDL_failedpend04",
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "removed_records": 1
+    }
+  ]
+}

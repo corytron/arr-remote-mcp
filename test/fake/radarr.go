@@ -50,6 +50,7 @@ type Radarr struct {
 	commands    []*rdCommand
 	handed      map[string]bool    // "indexerId|guid" handed out by GET /release
 	renames     map[int][]rdRename // pending renames by movie id
+	rejected    map[string]string  // path → a permanent rejection POST /manualimport gives it
 
 	// Requests records "METHOD /path" of every authorized request; Queries
 	// the same with the raw query ("GET /api/v3/queue?page=1").

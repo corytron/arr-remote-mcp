@@ -450,7 +450,7 @@ func pickRoot(rs []sonarr.RootFolder, want string) (sonarr.RootFolder, error) {
 // RunCommandIn is the run_command input.
 type RunCommandIn struct {
 	AppArg
-	MovieIDs     []int  `json:"movie_ids,omitempty" jsonschema:"Radarr: 1 to 100 movie ids; required for MoviesSearch, optional for RefreshMovie and RescanMovie"`
+	MovieIDs     []int  `json:"movie_ids,omitempty" jsonschema:"Radarr: 1 to 100 movie ids; required for MoviesSearch, optional for RefreshMovie; RescanMovie takes one or none"`
 	Name         string `json:"name" jsonschema:"RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth"`
 	SeriesID     int    `json:"series_id,omitempty" jsonschema:"optional for the refresh, rescan and wanted searches; required for SeriesSearch and SeasonSearch"`
 	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"for SeasonSearch"`
@@ -631,13 +631,16 @@ type ImportFileOut struct {
 	Path         string             `json:"path" jsonschema:"untrusted text"`
 	SeriesID     int                `json:"series_id,omitempty"`
 	SeriesTitle  string             `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	MovieID      int                `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle   string             `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
+	Year         int                `json:"year,omitempty" jsonschema:"radarr"`
 	SeasonNumber *int               `json:"season_number,omitempty"`
-	Episodes     []CandidateEpisode `json:"episodes"`
+	Episodes     []CandidateEpisode `json:"episodes,omitzero" jsonschema:"sonarr"`
 	Quality      string             `json:"quality"`
 	Languages    []string           `json:"languages"`
 	ReleaseGroup string             `json:"release_group,omitempty" jsonschema:"untrusted text"`
 	Rejections   []RejectionOut     `json:"rejections"`
-	Importable   bool               `json:"importable" jsonschema:"no permanent rejection, and series and episodes are known"`
+	Importable   bool               `json:"importable" jsonschema:"no permanent rejection, and the series and episodes (sonarr) or the movie (radarr) are known"`
 	Changes      []string           `json:"changes" jsonschema:"what the corrections changed"`
 }
 

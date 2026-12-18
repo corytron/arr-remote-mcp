@@ -61,6 +61,7 @@ func (s *Radarr) registerWrites(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v3/blocklist/{id}", s.deleteBlocklist)
 	mux.HandleFunc("GET /api/v3/rename", s.getRename)
 	mux.HandleFunc("GET /api/v3/config/mediamanagement", s.mediaManagement)
+	mux.HandleFunc("GET /api/v3/language", s.static(rdLanguageAll))
 }
 
 // ---- controls ----
@@ -68,6 +69,18 @@ func (s *Radarr) registerWrites(mux *http.ServeMux) {
 // ExpireReleases forgets every handed-out release, as Radarr's cache does
 // after a while: a grab then answers 404.
 func (s *Radarr) ExpireReleases() { s.Set(func(s *Radarr) { s.handed = map[string]bool{} }) }
+
+// RejectPath makes POST /manualimport give the file at path a permanent
+// rejection, as Radarr does for a file it will not import (a sample, a file
+// that is not an upgrade).
+func (s *Radarr) RejectPath(path, reason string) {
+	s.Set(func(s *Radarr) {
+		if s.rejected == nil {
+			s.rejected = map[string]string{}
+		}
+		s.rejected[path] = reason
+	})
+}
 
 // DropHistory removes a history row, so a later POST /history/failed/{id}
 // answers 404.
@@ -442,6 +455,9 @@ func (s *Radarr) reprocess(w http.ResponseWriter, r *http.Request) {
 			row["movie"] = s.movieJSON(m)
 		} else {
 			row["rejections"] = []map[string]any{{"reason": "Unknown Movie", "type": "permanent"}}
+		}
+		if reason, ok := s.rejected[it.Path]; ok {
+			row["rejections"] = append(row["rejections"].([]map[string]any), map[string]any{"reason": reason, "type": "permanent"})
 		}
 		out = append(out, row)
 	}

@@ -1,0 +1,11 @@
+{
+  "app": "radarr",
+  "command_id": 704,
+  "duration_seconds": 2,
+  "ended": "2026-12-14T12:00:03Z",
+  "message": "Completed",
+  "name": "MoviesSearch",
+  "result": "successful",
+  "started": "2026-12-14T12:00:01Z",
+  "state": "completed"
+}
