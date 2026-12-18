@@ -32,10 +32,11 @@ const (
 )
 
 type reads struct {
-	c    *sonarr.Client // nil when Sonarr is not configured
-	rc   *radarr.Client // nil when Radarr is not configured
-	bz   *bazarrTools   // nil when Bazarr is not configured
-	apps appSet         // the configured apps, in display order
+	c    *sonarr.Client  // nil when Sonarr is not configured
+	rc   *radarr.Client  // nil when Radarr is not configured
+	bz   *bazarrTools    // nil when Bazarr is not configured
+	pf   *profilarrTools // nil when Profilarr is not configured
+	apps appSet          // the configured apps, in display order
 	log  *slog.Logger
 	now  func() time.Time // nil: time.Now; tests fix it (get_overview)
 }
@@ -514,6 +515,8 @@ type HealthOut struct {
 	Links             []BazarrLink        `json:"links,omitzero" jsonschema:"with app bazarr: its connection to Sonarr and Radarr"`
 	Counts            HealthCounts        `json:"counts"`
 	Errors            []PartError         `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
+	Profilarr         *AppInfo            `json:"profilarr,omitempty" jsonschema:"with app profilarr"`
+	LinkedApps        []LinkedAppOut      `json:"linked_apps,omitzero" jsonschema:"with app profilarr: the apps Profilarr syncs to"`
 }
 
 // PartError names a part of a combined answer that could not be read (D19):
@@ -1358,7 +1361,7 @@ func (r *reads) register(s *sdk.Server) {
 	addShared(r.apps, s, &sdk.Tool{Name: "get_health", Title: title,
 		Description: a.text("Sonarr's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If sonarr.reachable is false the rest is empty. ",
 			"One app's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If the app's reachable is false the rest is empty. ") + untrusted,
-		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth, AppBazarr: r.bz.health})
+		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth, AppBazarr: r.bz.health, AppProfilarr: r.pf.health})
 	addShared(r.apps, s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
 		Description: a.text("Quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores) and "+
 			"quality definitions (size limits in MB per minute of runtime). add_series takes a profile by name or id.",

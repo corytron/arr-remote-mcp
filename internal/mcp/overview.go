@@ -83,10 +83,11 @@ type OverviewWanted struct {
 // OverviewOut is the get_overview output: one section per configured app
 // that the token may read (multi-app.md §5.1, §5.2).
 type OverviewOut struct {
-	Sonarr     *SonarrOverview `json:"sonarr,omitempty"`
-	Radarr     *RadarrOverview `json:"radarr,omitempty"`
-	Bazarr     *BazarrOverview `json:"bazarr,omitempty"`
-	NotGranted []string        `json:"not_granted" jsonschema:"configured apps this connection was not granted: nothing about them is returned; reconnect and approve them on the consent page"`
+	Sonarr     *SonarrOverview    `json:"sonarr,omitempty"`
+	Radarr     *RadarrOverview    `json:"radarr,omitempty"`
+	Bazarr     *BazarrOverview    `json:"bazarr,omitempty"`
+	Profilarr  *ProfilarrOverview `json:"profilarr,omitempty"`
+	NotGranted []string           `json:"not_granted" jsonschema:"configured apps this connection was not granted: nothing about them is returned; reconnect and approve them on the consent page"`
 }
 
 // SonarrOverview is the Sonarr section of get_overview.
@@ -135,6 +136,8 @@ func (r *reads) getOverview(ctx context.Context, req *sdk.CallToolRequest, _ str
 			out.Radarr = r.radarrOverview(ctx)
 		case AppBazarr:
 			out.Bazarr = r.bz.overview(ctx)
+		case AppProfilarr:
+			out.Profilarr = r.pf.overview(ctx)
 		}
 	})
 	return nil, out, nil

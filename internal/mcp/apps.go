@@ -13,9 +13,10 @@ import (
 
 // The apps a tool can be called for (multi-app.md §5.1).
 const (
-	AppSonarr = "sonarr"
-	AppRadarr = "radarr"
-	AppBazarr = "bazarr"
+	AppSonarr    = "sonarr"
+	AppRadarr    = "radarr"
+	AppBazarr    = "bazarr"
+	AppProfilarr = "profilarr"
 )
 
 // CodeAppNotConfigured answers an app value that exists in general but is
@@ -24,7 +25,7 @@ const (
 const CodeAppNotConfigured = "app_not_configured"
 
 // knownApps are the values of app this build knows, in display order.
-var knownApps = []string{AppSonarr, AppRadarr, AppBazarr}
+var knownApps = []string{AppSonarr, AppRadarr, AppBazarr, AppProfilarr}
 
 // toolApps says which apps each tool serves. A tool with one app is that
 // app's own tool. A tool with several is shared: it takes the app argument,
@@ -38,7 +39,7 @@ var toolApps = map[string][]string{
 	"list_series": {AppSonarr}, "get_series": {AppSonarr}, "lookup_series": {AppSonarr}, "get_episodes": {AppSonarr},
 	"add_series": {AppSonarr}, "edit_series": {AppSonarr}, "delete_series": {AppSonarr},
 	// Shared reads (multi-app.md §5.2).
-	"get_health": {AppSonarr, AppRadarr, AppBazarr}, "get_quality_profiles": {AppSonarr, AppRadarr},
+	"get_health": {AppSonarr, AppRadarr, AppBazarr, AppProfilarr}, "get_quality_profiles": {AppSonarr, AppRadarr},
 	"list_queue": {AppSonarr, AppRadarr}, "list_stuck_imports": {AppSonarr, AppRadarr},
 	"get_import_candidates": {AppSonarr, AppRadarr}, "get_command": {AppSonarr, AppRadarr},
 	"get_calendar": {AppSonarr, AppRadarr}, "list_wanted": {AppSonarr, AppRadarr},
@@ -57,6 +58,8 @@ var toolApps = map[string][]string{
 	"list_wanted_subtitles": {AppBazarr}, "get_subtitles": {AppBazarr}, "get_subtitle_history": {AppBazarr},
 	"list_subtitle_profiles": {AppBazarr}, "list_subtitle_jobs": {AppBazarr},
 	"download_subtitles": {AppBazarr}, "search_missing_subtitles": {AppBazarr}, "set_subtitle_profile": {AppBazarr},
+	// Profilarr only (multi-app.md §5.2).
+	"list_profile_databases": {AppProfilarr}, "get_profilarr_job": {AppProfilarr}, "sync_profile_database": {AppProfilarr},
 }
 
 // appTitle is an app's name as people write it.

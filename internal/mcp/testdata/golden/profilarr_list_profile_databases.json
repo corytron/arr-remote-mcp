@@ -1,0 +1,41 @@
+{
+  "count": 2,
+  "databases": [
+    {
+      "auto_pull": true,
+      "conflict_strategy": "override",
+      "counts": {
+        "custom_formats": 12,
+        "delay_profiles": 1,
+        "quality_profiles": 3,
+        "regular_expressions": 8
+      },
+      "database_id": 1,
+      "enabled": true,
+      "is_private": false,
+      "last_pull": "2026-12-17T09:30:00Z",
+      "local_changes": false,
+      "name": "Fake Database One",
+      "repository": "example.net/fake/database-one.git",
+      "sync_every_minutes": 60,
+      "sync_strategy": "auto"
+    },
+    {
+      "auto_pull": false,
+      "conflict_strategy": "ask",
+      "counts": {
+        "custom_formats": 5,
+        "delay_profiles": 0,
+        "quality_profiles": 2,
+        "regular_expressions": 4
+      },
+      "database_id": 2,
+      "enabled": true,
+      "is_private": true,
+      "last_pull": "2026-12-12T18:45:00Z",
+      "local_changes": false,
+      "name": "Fake Database Two",
+      "sync_strategy": "manual"
+    }
+  ]
+}

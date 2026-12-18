@@ -294,15 +294,17 @@ type chip struct {
 }
 
 var chipLabels = map[string]string{
-	"sonarr:read":    "Read",
-	"sonarr:write":   "Add, search, grab, import",
-	"sonarr:delete":  "Delete series",
-	"radarr:read":    "Read",
-	"radarr:write":   "Add, search, grab, import",
-	"radarr:delete":  "Delete movies",
-	"bazarr:read":    "Read",
-	"bazarr:write":   "Download subtitles",
-	"offline_access": "Stay connected",
+	"sonarr:read":     "Read",
+	"sonarr:write":    "Add, search, grab, import",
+	"sonarr:delete":   "Delete series",
+	"radarr:read":     "Read",
+	"radarr:write":    "Add, search, grab, import",
+	"radarr:delete":   "Delete movies",
+	"bazarr:read":     "Read",
+	"bazarr:write":    "Download subtitles",
+	"profilarr:read":  "Read",
+	"profilarr:write": "Pull databases",
+	"offline_access":  "Stay connected",
 }
 
 // scopeChips labels a grant's scopes. When the grant covers more than one

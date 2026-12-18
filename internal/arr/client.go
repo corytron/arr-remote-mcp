@@ -418,7 +418,8 @@ func (c *Client) scrub(s string) string {
 }
 
 // validationMessages reads a 400 body: an array of
-// {propertyName, errorMessage}, or {message}, or plain text.
+// {propertyName, errorMessage}, or {message}, or {error} (Profilarr), or
+// plain text.
 func validationMessages(b []byte) []string {
 	var arr []struct {
 		PropertyName string `json:"propertyName"`
@@ -435,9 +436,13 @@ func validationMessages(b []byte) []string {
 	}
 	var one struct {
 		Message string `json:"message"`
+		Error   string `json:"error"`
 	}
 	if json.Unmarshal(b, &one) == nil && one.Message != "" {
 		return []string{one.Message}
+	}
+	if one.Error != "" {
+		return []string{one.Error}
 	}
 	if s := strings.TrimSpace(string(b)); s != "" && len(s) < 1024 && !strings.HasPrefix(s, "<") {
 		return []string{s}

@@ -36,7 +36,7 @@ const (
 
 // AppNames are the apps this build can serve, in the order they are shown
 // (multi-app.md §3). An app is on when its URL is set.
-var AppNames = []string{"sonarr", "radarr", "bazarr"}
+var AppNames = []string{"sonarr", "radarr", "bazarr", "profilarr"}
 
 // AppTitle is an app's name as people write it.
 func AppTitle(app string) string {
@@ -300,7 +300,11 @@ func Load(args []string, getenv func(string) string, readFile func(string) ([]by
 			errs = append(errs, fmt.Errorf("%s or %s is required", envKey, envFile))
 		}
 		if (getenv(envFile) != "" || keyVal != "") && !validKey(a.APIKey) {
-			errs = append(errs, fmt.Errorf("the %s API key is empty or contains spaces or control characters (copy it from %s's Settings > General)", AppTitle(name), AppTitle(name)))
+			where := "Settings > General"
+			if name == "profilarr" {
+				where = "Settings > Security"
+			}
+			errs = append(errs, fmt.Errorf("the %s API key is empty or contains spaces or control characters (copy it from %s's %s)", AppTitle(name), AppTitle(name), where))
 			a.APIKey = ""
 		}
 		c.Apps = append(c.Apps, a)

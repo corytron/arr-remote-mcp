@@ -24,6 +24,7 @@ Every name and address in this guide is a placeholder: `192.0.2.8` stands for th
 - [Part 8. Using it](#part-8-using-it)
 - [Adding Radarr](#adding-radarr)
 - [Adding Bazarr](#adding-bazarr)
+- [Adding Profilarr](#adding-profilarr)
 - [Part 9. Sessions and revoking](#part-9-sessions-and-revoking)
 - [10. Updating](#10-updating)
 - [11. Uninstalling](#11-uninstalling)
@@ -218,6 +219,7 @@ You should now see `arr-remote-mcp` under **Apps > Installed**, first `Deploying
 | `ARR_MCP_SONARR_API_KEY` or `ARR_MCP_SONARR_API_KEY_FILE` | the key, or the path of a file holding it | One is required. The file wins when both are set. The server never logs the key and removes an environment value from its own environment once read. A blank key, or one with spaces or control characters, stops the server at start. |
 | `ARR_MCP_RADARR_URL`, and `ARR_MCP_RADARR_API_KEY` or `ARR_MCP_RADARR_API_KEY_FILE` | optional: Radarr as the container sees it, and its key | Adds Radarr's tools ([Adding Radarr](#adding-radarr)). Give both or neither: a URL without a key, or a key without a URL, stops the server at start. |
 | `ARR_MCP_BAZARR_URL`, and `ARR_MCP_BAZARR_API_KEY` or `ARR_MCP_BAZARR_API_KEY_FILE` | optional: Bazarr as the container sees it, and its key | Adds Bazarr's tools ([Adding Bazarr](#adding-bazarr)). Give both or neither, as for Radarr. |
+| `ARR_MCP_PROFILARR_URL`, and `ARR_MCP_PROFILARR_API_KEY` or `ARR_MCP_PROFILARR_API_KEY_FILE` | optional: Profilarr 2.x as the container sees it, and a key made for this server | Adds Profilarr's tools ([Adding Profilarr](#adding-profilarr)). Give both or neither. |
 | `ARR_MCP_ENABLE_WRITES` | `true` (default) | `false` turns off `add_series`, `run_command` and `manual_import` and the `sonarr:write` scope. |
 | `ARR_MCP_ENABLE_DELETE` | `false` (default) | `true` turns on `delete_series` and the `sonarr:delete` scope (Part 8). The log says at start, at WARN, when it is on. |
 | `ARR_MCP_TRUSTED_PROXY_HEADER`, `ARR_MCP_TRUSTED_PROXY_CIDRS` | empty for now | Filled in Part 5. |
@@ -614,6 +616,24 @@ What to know:
 
 Bazarr's tools were tested against a fake Bazarr. Its read tools were also run against a real Bazarr 1.6; its write tools have not been run against a real one.
 
+## Adding Profilarr
+
+Optional. From 2.0 beta 6 the same server can also work with one Profilarr (version 2.x; a 1.x is refused at start with "unsupported version"): whether each linked Sonarr and Radarr is in sync, the linked profile databases and when each was last pulled, and the result of a job. With writes on it can also, after a preview, have Profilarr pull one database's repository now.
+
+1. **Make an API key for this server:** in Profilarr, **Settings → Security → API Keys**. Profilarr's keys are scoped by area. Give this one **read** on System, Databases and Jobs, and **write** on Databases only if you want the pull. A key with less answers 403, and the tool reports `profilarr_error`. The key is shown once.
+2. **Add two settings** (Part 3, "Changing a value later"): `ARR_MCP_PROFILARR_URL`, Profilarr as the container sees it (the rules of Part 1, Step 2 apply: `http://192.0.2.8:6868`, never `localhost`), and `ARR_MCP_PROFILARR_API_KEY_FILE` (or `ARR_MCP_PROFILARR_API_KEY`). In the Compose template they are the commented Profilarr lines.
+3. **Restart the container.** The log says `profilarr reachable` with its version, and the **Connected apps** page shows a tile for it.
+4. **Reconnect Claude** (Part 7): a connection made before keeps what it was granted and nothing more. The consent page has a block for Profilarr with a checkbox for the pull, ticked by default ("Pull a profile database", `profilarr:write`): untick it to keep Profilarr read only. Then start a new chat.
+
+What to know:
+
+- **Three tools are Profilarr's own:** `list_profile_databases`, `get_profilarr_job` and the write `sync_profile_database`. `get_health` takes `app: "profilarr"`, and `get_overview` has a `profilarr` section.
+- **A pull may change Sonarr and Radarr.** The tool only asks Profilarr to pull the repository. What Profilarr then pushes to the linked apps follows the sync settings you made in Profilarr, and the preview says so.
+- **A pull that takes longer than 20 seconds answers `running`** with a job id; `get_profilarr_job` reads how it ended. A second pull of the same database answers `busy` until the first has ended.
+- A repository is shown as host and path, and not at all for a private database. An access token is never shown.
+
+Profilarr's read tools were run against a real Profilarr 2.3. The pull was tested against a fake Profilarr.
+
 ## Part 9. Sessions and revoking
 
 Open `https://arr-mcp.example.net/sessions` (sign in with your passkey). The **Connected apps** page shows (§3.2):
@@ -736,6 +756,7 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 | Claude's answer | `sonarr_unauthorized` | Sonarr refused the key: it is wrong, or was regenerated. Copy it again from Sonarr (Part 1, Step 1) and update the server (Part 3). |
 | Claude's answer | `radarr_unreachable`, `radarr_unauthorized`, `radarr_error` | The same three, for Radarr: check `ARR_MCP_RADARR_URL` and Radarr's key. |
 | Claude's answer | `bazarr_unreachable`, `bazarr_unauthorized`, `bazarr_error` | The same three, for Bazarr: check `ARR_MCP_BAZARR_URL` and Bazarr's key. |
+| Claude's answer | `profilarr_unreachable`, `profilarr_unauthorized`, `profilarr_error` | The same three, for Profilarr: check `ARR_MCP_PROFILARR_URL` and the key. `profilarr_error` with "unsupported version" means a Profilarr 1.x; a key that lacks an area (Part "Adding Profilarr", step 1) also gives `profilarr_error`. |
 | Claude's answer | `insufficient_scope`, "This connection was not granted radarr:read" | Claude was connected before Radarr was added, or Radarr was not approved. Disconnect and reconnect the connector in Claude and approve Radarr on the consent page ([Adding Radarr](#adding-radarr)). |
 | Claude's answer | `sonarr_error` or `sonarr_rejected` | Sonarr answered with an error, or refused what was asked (for example, a series that is already added). The message carries Sonarr's reason. |
 | Claude's answer | `not_found` or `invalid_input` | The id, `download_id`, name or a value does not exist or does not fit. The message says which; ask Claude to list it again. |
@@ -764,7 +785,8 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 ## 14. Limits
 
 - **One owner, and one of each app.** No multiple users and no several instances of an app.
-- **Sonarr, Radarr and Bazarr.** Prowlarr and Profilarr are later steps ([the plan](multi-app.md)). No Lidarr or Readarr.
+- **Sonarr, Radarr, Bazarr and Profilarr.** Prowlarr is a later step ([the plan](multi-app.md)). No Lidarr or Readarr.
+- **Profilarr: it can read the state and pull a database, nothing else.** It cannot link, change or delete a database, edit a profile or custom format, push to Sonarr or Radarr, or touch backups.
 - **Bazarr: no upload, delete, sync or translation of a subtitle, no manual pick among candidates, and none of Bazarr's settings.**
 - **No Sonarr settings.** It cannot edit series, quality profiles, indexers, download clients, import lists or Sonarr's UI settings, rename or move files, or run Sonarr updates or backups. Adding a series, running allowlisted commands, importing a stuck download and (when on) deleting a series are the only changes.
 - **No deleting episode files.** `delete_series` removes a series, and its files with it only when you ask; there is no tool to delete a single episode file.

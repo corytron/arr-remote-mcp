@@ -47,7 +47,7 @@ var bazarrToolNames = []string{"list_wanted_subtitles", "get_subtitles", "get_su
 	"download_subtitles", "search_missing_subtitles", "set_subtitle_profile"}
 
 func TestAllAppsToolListBudget(t *testing.T) {
-	r, _, _ := threeApps(t)
+	r := allApps(t)
 	cs := r.session(t)
 	total := measureToolList(t, cs)
 	res, err := cs.ListTools(t.Context(), nil)

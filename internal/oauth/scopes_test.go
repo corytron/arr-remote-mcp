@@ -350,7 +350,7 @@ func TestTwoAppDeleteBox(t *testing.T) {
 
 // otherApps are the apps beyond Sonarr and Radarr, each with a read scope,
 // a write scope and no delete scope (multi-app.md §4).
-var otherApps = []string{"bazarr"}
+var otherApps = []string{"bazarr", "profilarr"}
 
 // An app without a delete tool: its read line and write box sit in its own
 // block, it has no delete scope and no delete box even with deleting on, and

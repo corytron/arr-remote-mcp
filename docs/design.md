@@ -2,7 +2,7 @@
 
 Status: **built on the owner's answers of 2026-12-14** (issue #1). This is the text every change builds against. A change that departs from it updates this file in the same PR. It records current decisions only: history lives in issues.
 
-The project was named `sonarr-remote-mcp` until 2.0 (D22, D26). The rename changed names only. Radarr (§5.6) and Bazarr (§5.7) are built. Prowlarr and Profilarr are not built yet: their target is [multi-app.md](multi-app.md), and each build step moves its part here.
+The project was named `sonarr-remote-mcp` until 2.0 (D22, D26). The rename changed names only. Radarr (§5.6), Bazarr (§5.7) and Profilarr (§5.8) are built. Prowlarr is not built yet: its target is [multi-app.md](multi-app.md), and its build step moves its part here.
 
 Placeholders (the repository is public):
 - public hostname `arr-mcp.example.net`, zone `example.net`
@@ -92,12 +92,14 @@ Summary:
 | `radarr:delete` | `delete_movie` | only when deleting is on and Radarr is configured | a checkbox in Radarr's block, **unticked by default**: "Delete movies (and, when asked, their files)" |
 | `bazarr:read` | Bazarr's five read tools and its side of `get_health` and `get_overview` (§5.7) | always, when Bazarr is configured | a plain line in Bazarr's own block: "Read Bazarr's subtitle state, history and health" |
 | `bazarr:write` | `download_subtitles`, `search_missing_subtitles`, `set_subtitle_profile` (§5.7) | when writes are on and Bazarr is configured | a checkbox in Bazarr's block, **ticked by default**: "Download subtitles, search for missing ones, change subtitle profiles" |
+| `profilarr:read` | `list_profile_databases`, `get_profilarr_job`, and Profilarr's side of `get_health` and `get_overview` (§5.8) | always, when Profilarr is configured | a plain line in Profilarr's own block: "Read Profilarr's databases and sync state" |
+| `profilarr:write` | `sync_profile_database` (§5.8) | when writes are on and Profilarr is configured | a checkbox in Profilarr's block, **ticked by default**: "Pull a profile database" |
 | `offline_access` | refresh tokens | always | "Stay connected" |
 
-**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Sonarr's two boxes keep their form fields (`allow_write`, `allow_delete`); another app's are `allow_<app>_write` and `allow_<app>_delete`. An app with no delete tool (Bazarr) has no delete scope and no delete box, whatever the switch says. **An app's write or delete box is offered, and its scope granted, only in a request that holds that app's read scope** (D29): a connection that may not read Radarr cannot be given a way to change it.
+**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Sonarr's two boxes keep their form fields (`allow_write`, `allow_delete`); another app's are `allow_<app>_write` and `allow_<app>_delete`. An app with no delete tool (Bazarr, Profilarr) has no delete scope and no delete box, whatever the switch says. **An app's write or delete box is offered, and its scope granted, only in a request that holds that app's read scope** (D29): a connection that may not read Radarr cannot be given a way to change it.
 - `/mcp` accepts a token that holds **at least one** configured app's read scope; a token with none is refused with 403 `insufficient_scope`. The SDK's bearer check verifies the token, and the one-of-several rule and the challenge's `scope` are ours (the SDK's own check wants every listed scope).
 - Every tool call is checked against the app it is for, before the tool runs: an app's own tool against that app, a shared tool against its `app` argument. Without that app's read scope the answer is `insufficient_scope` with a message to reconnect, and nothing is asked of the app. `get_overview` answers for the apps the token may read and names the others in `not_granted`.
-- The consent page has one block per configured app, in the order Sonarr, Radarr, Bazarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
+- The consent page has one block per configured app, in the order Sonarr, Radarr, Bazarr, Profilarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
 - **A connection made before an app was added gains nothing** (a refresh never widens a grant): the owner reconnects to approve the new app.
 - **A requested scope that this server does not offer is left out of the grant, not refused** (D27): a client may ask for the scope of an app or feature that is off here. A request in which nothing is offered is still `invalid_scope`, and a refresh that names an unknown scope is refused as before.
 
@@ -339,7 +341,7 @@ Errors are tool errors (`isError: true`) with the text `{"error":{"code","messag
 
 | Codes | Meaning |
 |---|---|
-| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on. Each has a twin per app, with the app's name in the message: `radarr_unreachable`, `radarr_unauthorized`, `radarr_error`, and `radarr_rejected` beside `sonarr_rejected`; `bazarr_unreachable`, `bazarr_unauthorized`, `bazarr_error`, `bazarr_rejected` |
+| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on. Each has a twin per app, with the app's name in the message: `radarr_unreachable`, `radarr_unauthorized`, `radarr_error`, and `radarr_rejected` beside `sonarr_rejected`; `bazarr_unreachable`, `bazarr_unauthorized`, `bazarr_error`, `bazarr_rejected`; and the same four for `profilarr` |
 | `app_not_configured` | An `app` value that this build knows but that is off in this deployment. A client can only send it by ignoring the tool's schema |
 | `sonarr_rejected` | Sonarr refused a write with a validation message (sanitized) |
 | `not_found` | Not found in Sonarr. Sonarr's error body for an unknown id (a .NET stack trace in `description`) is never passed on |
@@ -476,6 +478,33 @@ Built in step 4 of [multi-app.md](multi-app.md) (#75). The API facts are in [res
 
 **Bazarr's write tools have run against the fake Bazarr only** (`test/fake`, made-up titles). Its read tools were also run through the server against a real Bazarr 1.6 with a transport that refuses anything but `GET` (2026-12-18); that run found that Bazarr's history `total` ignores the filter, which the client and the fake now follow. What was seen and what comes from Bazarr's source alone is in the research record §12: among the unseen are the episode download's answer and how long `search-missing` holds the connection.
 
+### 5.8 Profilarr (D31)
+
+Built in step 5 of [multi-app.md](multi-app.md) (#76). The API facts are in [research/profilarr-api.md](research/profilarr-api.md).
+
+**What it is here.** One Profilarr 2.x, configured like any app (§7), with the scopes `profilarr:read` and `profilarr:write` and no delete scope. Only its public `/api/v1` is called. The client reads the version at start and refuses a Profilarr whose major version is not 2 ("unsupported version"): 1.x is a different program with other routes. Profilarr's keys are scoped by area: the server needs read on System, Databases and Jobs, and write on Databases for the pull.
+
+**Shared tools.**
+
+| Tool | For Profilarr |
+|---|---|
+| `get_health(app: "profilarr")` | `{app, profilarr{reachable, version}, issues[], counts, linked_apps[]}`. `linked_apps` is each Sonarr or Radarr that Profilarr syncs to: `{name, type, state, profiles}`. A linked app whose sync failed is an issue of type `error`. An app's address is never returned. The databases are in `get_overview` and `list_profile_databases` |
+| `get_overview` | The `profilarr` section: `{status, databases[] (at most 20: id, name, enabled, sync strategy, last pull), apps[{name, type, state}], jobs{active, queued}}`, from one request |
+
+**Own tools:**
+
+| Tool | Scope | Rules |
+|---|---|---|
+| `list_profile_databases` | read | `{count, databases[]}`: name, enabled, sync strategy and interval, auto pull, last pull, conflict strategy, whether local changes are kept, and the counts of custom formats, quality profiles, regular expressions and delay profiles. `repository` is the host and path only, never a scheme, query, user or token, and is left out for a private database. Whether a database has an access token is not returned |
+| `get_profilarr_job(job_id)` | read | One job: type, status, `finished`, `ok` once finished, `result` and `error` (untrusted text, links cut to their host, at most 1,000 characters), times, `source`. Profilarr has no job list, so this serves the job ids `sync_profile_database` gave. Only a pull's job (type `pcd.sync`) is shown; any other job id answers `not_found`, because another job's result can quote a linked app's address. A scheduled job stays queued between runs and keeps its last run's result (seen on a real Profilarr): the answer then has a `note` that the result is the previous run's |
+| `sync_profile_database(database_id, confirm?)` | write, registered only when writes are on | Has Profilarr pull the database's repository. The preview shows the database, whether it is enabled, its last pull, and that what Profilarr then pushes to the linked apps follows its own sync settings. A disabled database is refused before anything is sent. With auto-pull off for the database, Profilarr's job only checks for updates and pulls nothing, and the preview says so. The confirm takes the lock `profilarr:database:<id>` (`busy` while another pull of it runs), sends one `POST` on a context the caller cannot cancel, and reads the job for at most `AppWait` (20 s): `status: "done"` with the job's result, or `status: "running"` with the `job_id` for `get_profilarr_job`. A job still running is followed in the background until it ends (at most 30 minutes), then the lock is freed and the end is logged. Never retried |
+
+**Never called:** any route outside `/api/v1`; linking, changing, unlinking or deleting a database; anything that pushes to Sonarr or Radarr; profile, custom format or regular-expression edits; backups (create, download, restore); settings and keys.
+
+**Size (multi-app.md §5.5):** with Sonarr, Radarr, Bazarr and Profilarr, writes and delete on, the list is 46 tools and 39,012 bytes of descriptions plus input schemas, of the 48 KB budget. Profilarr's three tools are 1,303 bytes of it.
+
+**Seen on a real Profilarr 2.3.** The read tools were run through the server with a transport that refuses anything but `GET` (2026-12-18): `get_health`, `get_overview`, `list_profile_databases` and `get_profilarr_job`. That run showed the scheduled job's shape above. The pull itself has run against the fake Profilarr only, apart from the one pull sent during the research (a database with nothing new: the job ended `success`, result `skipped`). Unseen: a pull that brings changes, a failed pull's texts, and a key that lacks an area.
+
 ## 6. Change tracking
 
 None in release 1. Sonarr has its own history and notifications. A change feed (as in the sister project) is a later decision (§11).
@@ -495,7 +524,7 @@ The image is `ghcr.io/corytron/arr-remote-mcp`, pinned to version and digest, co
 | Variable | Default | Meaning |
 |---|---|---|
 | `PUBLIC_URL` | required | https origin, the OAuth issuer; the MCP URL is this plus `/mcp` |
-| `SONARR_URL`, `RADARR_URL`, `BAZARR_URL` | at least one | `http(s)://host:port[/urlbase]`. An app is configured when its URL is set, and the server needs at least one app ([multi-app.md](multi-app.md) §3). `RADARR_*` and `BAZARR_*` have no pre-2.0 name |
+| `SONARR_URL`, `RADARR_URL`, `BAZARR_URL`, `PROFILARR_URL` | at least one | `http(s)://host:port[/urlbase]`. An app is configured when its URL is set, and the server needs at least one app ([multi-app.md](multi-app.md) §3). `RADARR_*`, `BAZARR_*` and `PROFILARR_*` have no pre-2.0 name |
 | `<APP>_API_KEY` or `<APP>_API_KEY_FILE` | one, for each configured app | The file wins. The env value is cleared from the process environment after reading and never logged. A URL without a key, or a key without a URL, stops the start with an error that names the app's setting |
 | `ENABLE_WRITES` | `true` | `false` turns off every write tool and every `<app>:write` scope |
 | `ENABLE_DELETE` | `false` | `true` turns on the delete tools and the `<app>:delete` scopes. Both switches are for the whole server: they cover every configured app that has such tools, also when set under the old `SONARR_MCP_` name (D27) |
@@ -595,6 +624,7 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 
 | D29 | Radarr's writes (#74). **The nine write tools that Sonarr and Radarr share take `app`**, as the read tools do; every write's preview and answer names its app and the title it changes. **An app's write and delete boxes are offered only with that app's read scope.** **A collection is monitored through its own endpoint with the id and the flag only**, previewed with the movies Radarr will add, and `add_movie` never asks Radarr to add a collection. **`RescanMovie` takes one movie**, as Radarr's command does. With two apps, a Sonarr write call now needs `app: "sonarr"` | 2026-12-18 |
 | D30 | Bazarr (#75). **Bazarr's tools take Sonarr's and Radarr's ids**, as Bazarr itself does, and none takes `app`. **No delete scope:** an app without a delete tool has no delete box. **Three writes, each for one item:** a subtitle download, the missing-subtitle search of one series or movie (`search-missing` only), and a profile change. **A Bazarr write that has not answered in 20 s is reported as `queued`** and finishes in the background under its lock; it is never retried. **`get_health`'s six Sonarr and Radarr lists became optional in the output schema**, so that an app without them leaves them out. `get_overview`'s output schema lists only the configured apps | 2026-12-18 |
+| D31 | Profilarr (#76). **Profilarr 2.x only, through its public `/api/v1`:** a 1.x is refused by its version. **One write, the pull of one database**, previewed, sent once, followed by its job id; nothing that links, changes or deletes a database, and nothing that pushes to Sonarr or Radarr, is offered. **A repository is shown as host and path**, and a private one not at all. `get_health` for Profilarr reports the linked apps' sync state; the databases are in `get_overview` and `list_profile_databases` (a change to multi-app.md §5.2 as first written, which also listed backups) | 2026-12-18 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.
