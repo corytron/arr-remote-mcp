@@ -109,7 +109,7 @@ The same templates and routes as the sister project:
 
 They are re-themed to feel at home next to Sonarr:
 - **Look:** a dark navy frame (a sidebar-style left band on wide screens, a top bar on narrow ones), Sonarr's light-blue accent for primary buttons and links, and the system UI font stack Sonarr uses ("Roboto", "open sans", "Helvetica Neue", Helvetica, Arial, sans-serif). It is dark by default and follows `prefers-color-scheme`, with a light variant.
-- **Brand:** our own mark, five linked points around a spark (the mark is provisional until the owner picks one, multi-app.md §8). It never uses Sonarr's logo, name-as-brand or artwork. The footer reads "Unofficial · not affiliated with Sonarr" with the version. The product name is "Arr Remote MCP", which describes what it works with.
+- **Brand:** our own mark, three stacked layers under a spark, picked by the owner (#67, multi-app.md §8). It never uses Sonarr's logo, name-as-brand or artwork. The footer reads "Unofficial · not affiliated with Sonarr" with the version. The product name is "Arr Remote MCP", which describes what it works with.
 - **Connected apps** shows a status strip with:
   - the version
   - Sonarr's link state ("Reachable", with Sonarr's version, or "Not connected")
