@@ -1,0 +1,87 @@
+{
+  "episode_count": 3,
+  "episodes": [
+    {
+      "episode_id": 111,
+      "episode_number": 1,
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "monitored": true,
+      "season_number": 2,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40100,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        }
+      ],
+      "title": "Episode 1"
+    },
+    {
+      "episode_id": 112,
+      "episode_number": 2,
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "monitored": true,
+      "season_number": 2,
+      "subtitles": [],
+      "title": "Episode 2"
+    },
+    {
+      "episode_id": 113,
+      "episode_number": 3,
+      "missing": [],
+      "monitored": true,
+      "season_number": 2,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40300,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "embedded": false,
+          "file_size": 40300,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "title": "Episode 3"
+    }
+  ],
+  "missing_count": 2,
+  "monitored": true,
+  "profile": {
+    "name": "English and French",
+    "profile_id": 2
+  },
+  "series_id": 1,
+  "title": "The Quiet Harbor",
+  "year": 2019
+}

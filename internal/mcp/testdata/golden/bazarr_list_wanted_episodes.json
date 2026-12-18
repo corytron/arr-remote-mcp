@@ -1,0 +1,75 @@
+{
+  "episodes": [
+    {
+      "episode": "1x6",
+      "episode_id": 124,
+      "episode_title": "Episode 6",
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "es",
+          "name": "Spanish"
+        }
+      ],
+      "series_id": 2,
+      "series_title": "Lanterns of Vell"
+    },
+    {
+      "episode": "1x5",
+      "episode_id": 123,
+      "episode_title": "Episode 5",
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "es",
+          "name": "Spanish"
+        }
+      ],
+      "series_id": 2,
+      "series_title": "Lanterns of Vell"
+    },
+    {
+      "episode": "1x4",
+      "episode_id": 122,
+      "episode_title": "Episode 4",
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "es",
+          "name": "Spanish"
+        }
+      ],
+      "series_id": 2,
+      "series_title": "Lanterns of Vell"
+    },
+    {
+      "episode": "1x2",
+      "episode_id": 120,
+      "episode_title": "Episode 2",
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "es",
+          "name": "Spanish"
+        }
+      ],
+      "series_id": 2,
+      "series_title": "Lanterns of Vell"
+    }
+  ],
+  "has_more": true,
+  "kind": "episodes",
+  "limit": 4,
+  "page": 1,
+  "total": 9
+}

@@ -1,0 +1,41 @@
+{
+  "count": 2,
+  "events": [
+    {
+      "action": "downloaded",
+      "blacklisted": false,
+      "description": "English subtitles downloaded from Provider One with a score of 95.0%.",
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "en",
+      "language_name": "English",
+      "matched": [
+        "title",
+        "year"
+      ],
+      "movie_id": 3,
+      "not_matched": [],
+      "provider": "Provider One",
+      "score": 95,
+      "title": "Paper Moons",
+      "upgradable": false,
+      "when": "2026-12-17T12:45:00Z"
+    },
+    {
+      "action": "deleted",
+      "blacklisted": false,
+      "description": "French subtitles deleted.",
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "fr",
+      "language_name": "French",
+      "matched": [],
+      "movie_id": 3,
+      "not_matched": [],
+      "title": "Paper Moons",
+      "upgradable": false,
+      "when": "2026-12-09T15:00:00Z"
+    }
+  ],
+  "has_more": false
+}

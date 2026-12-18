@@ -499,18 +499,21 @@ type HealthCounts struct {
 
 // HealthOut is the get_health output.
 type HealthOut struct {
-	App             string          `json:"app" jsonschema:"the app this answer is for"`
-	Sonarr          *AppInfo        `json:"sonarr,omitempty" jsonschema:"with app sonarr"`
-	Radarr          *AppInfo        `json:"radarr,omitempty" jsonschema:"with app radarr"`
-	Issues          []HealthIssue   `json:"issues"`
-	DownloadClients []ProviderOut   `json:"download_clients"`
-	Indexers        []ProviderOut   `json:"indexers"`
-	ImportLists     []ProviderOut   `json:"import_lists"`
-	Notifications   []ProviderOut   `json:"notifications"`
-	RootFolders     []RootFolderOut `json:"root_folders"`
-	Disks           []DiskOut       `json:"disks"`
-	Counts          HealthCounts    `json:"counts"`
-	Errors          []PartError     `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
+	App               string              `json:"app" jsonschema:"the app this answer is for"`
+	Sonarr            *AppInfo            `json:"sonarr,omitempty" jsonschema:"with app sonarr"`
+	Radarr            *AppInfo            `json:"radarr,omitempty" jsonschema:"with app radarr"`
+	Bazarr            *AppInfo            `json:"bazarr,omitempty" jsonschema:"with app bazarr"`
+	Issues            []HealthIssue       `json:"issues"`
+	DownloadClients   []ProviderOut       `json:"download_clients,omitzero"`
+	Indexers          []ProviderOut       `json:"indexers,omitzero"`
+	ImportLists       []ProviderOut       `json:"import_lists,omitzero"`
+	Notifications     []ProviderOut       `json:"notifications,omitzero"`
+	RootFolders       []RootFolderOut     `json:"root_folders,omitzero"`
+	Disks             []DiskOut           `json:"disks,omitzero"`
+	SubtitleProviders []ThrottledProvider `json:"subtitle_providers,omitzero" jsonschema:"with app bazarr: the throttled subtitle providers, none when empty"`
+	Links             []BazarrLink        `json:"links,omitzero" jsonschema:"with app bazarr: its connection to Sonarr and Radarr"`
+	Counts            HealthCounts        `json:"counts"`
+	Errors            []PartError         `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
 }
 
 // PartError names a part of a combined answer that could not be read (D19):

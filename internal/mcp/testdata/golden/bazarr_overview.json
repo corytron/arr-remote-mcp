@@ -1,0 +1,34 @@
+{
+  "bazarr": {
+    "health_issues": 1,
+    "jobs": [
+      {
+        "count": 3,
+        "status": "pending"
+      },
+      {
+        "count": 2,
+        "status": "running"
+      },
+      {
+        "count": 2,
+        "status": "failed"
+      },
+      {
+        "count": 3,
+        "status": "completed"
+      }
+    ],
+    "providers_throttled": 2,
+    "status": {
+      "reachable": true,
+      "start_time": "2026-12-16T05:46:40Z",
+      "version": "1.6.3"
+    },
+    "wanted": {
+      "episodes": 9,
+      "movies": 1
+    }
+  },
+  "not_granted": []
+}

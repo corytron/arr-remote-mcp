@@ -1,0 +1,86 @@
+{
+  "languages": [
+    {
+      "language": "en",
+      "name": "English"
+    },
+    {
+      "language": "fr",
+      "name": "French"
+    },
+    {
+      "language": "es",
+      "name": "Spanish"
+    }
+  ],
+  "profiles": [
+    {
+      "languages": [
+        {
+          "audio_exclude": false,
+          "audio_only_include": false,
+          "forced": false,
+          "hearing_impaired": false,
+          "item_id": 1,
+          "language": "en"
+        }
+      ],
+      "must_contain": [],
+      "must_not_contain": [],
+      "name": "English",
+      "original_format": false,
+      "profile_id": 1
+    },
+    {
+      "cutoff": 1,
+      "languages": [
+        {
+          "audio_exclude": false,
+          "audio_only_include": false,
+          "forced": false,
+          "hearing_impaired": false,
+          "item_id": 1,
+          "language": "en"
+        },
+        {
+          "audio_exclude": false,
+          "audio_only_include": false,
+          "forced": false,
+          "hearing_impaired": false,
+          "item_id": 2,
+          "language": "fr"
+        }
+      ],
+      "must_contain": [],
+      "must_not_contain": [],
+      "name": "English and French",
+      "original_format": false,
+      "profile_id": 2
+    },
+    {
+      "languages": [
+        {
+          "audio_exclude": false,
+          "audio_only_include": false,
+          "forced": false,
+          "hearing_impaired": false,
+          "item_id": 1,
+          "language": "en"
+        },
+        {
+          "audio_exclude": false,
+          "audio_only_include": false,
+          "forced": false,
+          "hearing_impaired": false,
+          "item_id": 2,
+          "language": "es"
+        }
+      ],
+      "must_contain": [],
+      "must_not_contain": [],
+      "name": "English and Spanish",
+      "original_format": false,
+      "profile_id": 3
+    }
+  ]
+}
