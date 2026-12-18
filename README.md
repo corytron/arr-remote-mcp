@@ -5,6 +5,8 @@
 [![Latest release](https://img.shields.io/github/v/release/corytron/arr-remote-mcp?include_prereleases)](https://github.com/corytron/arr-remote-mcp/releases)
 [![License](https://img.shields.io/github/license/corytron/arr-remote-mcp)](LICENSE)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-corytron-sonarr-remote-mcp-9ece9901/badge.svg)](https://www.tensorblock.co/mcp/servers/github-corytron-sonarr-remote-mcp-9ece9901)
+
 **Documents:** [Install guide](docs/install.md) · [Design contract](docs/design.md) ·
 [Changelog](CHANGELOG.md) · [Current state](docs/status.md) · [Docs index](docs/README.md) ·
 [Security policy](SECURITY.md) · [License](LICENSE) and [notice](NOTICE)
