@@ -1850,7 +1850,7 @@
           "type": "integer"
         },
         "event_type": {
-          "description": "grabbed, imported, failed, file_deleted, file_renamed or ignored",
+          "description": "Sonarr: grabbed, imported, failed, file_deleted, file_renamed or ignored. Radarr: grabbed, imported, failed, file_deleted, file_renamed or ignored",
           "type": "string"
         },
         "limit": {

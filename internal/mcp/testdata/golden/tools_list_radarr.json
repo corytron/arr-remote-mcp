@@ -835,7 +835,7 @@
           "type": "string"
         },
         "event_type": {
-          "description": "grabbed, imported, failed, file_deleted, file_renamed or ignored",
+          "description": "Radarr: grabbed, imported, failed, file_deleted, file_renamed or ignored",
           "type": "string"
         },
         "limit": {

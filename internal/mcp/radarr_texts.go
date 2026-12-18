@@ -33,12 +33,26 @@ var multiTool = map[string][2]string{
 		"Rename a series' episode files (or one season's), or a movie's file, to the app's naming, only for one the user named. This moves files on disk. Without confirm it only previews each file's current and new path (at most 500) and a plan_id. Confirm with the same arguments, confirm: true and that plan_id, only when the user agrees. preview_changed means the list changed and nothing was renamed: preview again. Waits up to 80 seconds, as run_command does. " + untrustedApps},
 }
 
+// appProps are input descriptions made of one part per app, for an input
+// whose values differ by app: only the apps the tool serves here are named.
+var appProps = map[string]map[string]map[string]string{
+	"run_command": {"name": {
+		AppSonarr:   "RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads, CheckHealth",
+		AppRadarr:   "MoviesSearch, RefreshMovie, RescanMovie, RssSync, DownloadedMoviesScan, RefreshMonitoredDownloads, CheckHealth",
+		AppProwlarr: "ApplicationIndexerSync, CheckHealth, IndexerDefinitionUpdate (no other input)",
+	}},
+	"get_history": {"event_type": {
+		AppSonarr:   "grabbed, imported, failed, file_deleted, file_renamed or ignored",
+		AppRadarr:   "grabbed, imported, failed, file_deleted, file_renamed or ignored",
+		AppProwlarr: "grabbed, query, rss or auth",
+	}},
+}
+
 // multiProps are input descriptions for a deployment that is more than
 // Sonarr alone: tool, then input. An input not listed keeps the text of its
 // struct tag.
 var multiProps = map[string]map[string]string{
 	"run_command": {
-		"name":          "Sonarr: RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads, CheckHealth. Radarr: MoviesSearch, RefreshMovie, RescanMovie, RssSync, DownloadedMoviesScan, RefreshMonitoredDownloads, CheckHealth",
 		"path":          "for the import scan: an absolute folder as the app sees it; omit to scan the download clients' completed folders",
 		"series_id":     "Sonarr: optional for the refresh, rescan and wanted searches; required for SeriesSearch and SeasonSearch",
 		"season_number": "Sonarr: for SeasonSearch",

@@ -36,7 +36,7 @@ const (
 
 // AppNames are the apps this build can serve, in the order they are shown
 // (multi-app.md §3). An app is on when its URL is set.
-var AppNames = []string{"sonarr", "radarr", "bazarr", "profilarr"}
+var AppNames = []string{"sonarr", "radarr", "prowlarr", "bazarr", "profilarr"}
 
 // AppTitle is an app's name as people write it.
 func AppTitle(app string) string {

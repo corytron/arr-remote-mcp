@@ -185,7 +185,7 @@ type appScope struct {
 const revokeHelp = " You can revoke this any time on Connected apps."
 
 // appOrder is the order apps are advertised and shown in.
-var appOrder = []string{"sonarr", "radarr", "bazarr", "profilarr"}
+var appOrder = []string{"sonarr", "radarr", "prowlarr", "bazarr", "profilarr"}
 
 var appScopes = map[string]appScope{
 	"sonarr": {
@@ -206,6 +206,11 @@ var appScopes = map[string]appScope{
 		Read:      "Read Bazarr's subtitle state, history and health",
 		Write:     "Download subtitles, search for missing ones, change subtitle profiles",
 		WriteHelp: "Lets Claude download a subtitle, search for the missing subtitles of a series or movie you name, and change its subtitle profile when you ask. It shows you a preview first." + revokeHelp,
+	},
+	"prowlarr": {
+		Read:      "Read Prowlarr's indexers, their health and statistics",
+		Write:     "Search across indexers, run sync and health commands, enable or disable an indexer",
+		WriteHelp: "Lets Claude search across your indexers, run Prowlarr's app sync, health check and definition update, and enable or disable an indexer when you ask. A change shows you a preview first." + revokeHelp,
 	},
 	"profilarr": {
 		Read:      "Read Profilarr's databases and sync state",

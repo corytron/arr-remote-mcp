@@ -756,7 +756,7 @@ func (r *reads) registerRelease2(s *sdk.Server) {
 	addShared(r.apps, s, &sdk.Tool{Name: "get_history", Title: "Get history",
 		Description: a.text("Sonarr's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id, episode_id or download_id (at most one) and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why an episode is missing or what a grab did. ",
 			"One app's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id or episode_id (Sonarr), movie_id (Radarr) or download_id, at most one, and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why something is missing or what a grab did. ") + untrusted,
-		Annotations: ro("Get history")}, map[string]handler[HistoryIn, HistoryOut]{AppSonarr: r.getHistory, AppRadarr: r.radarrHistory})
+		Annotations: ro("Get history")}, map[string]handler[HistoryIn, HistoryOut]{AppSonarr: r.getHistory, AppRadarr: r.radarrHistory, AppProwlarr: r.pw.history})
 	if a.has(AppSonarr) {
 		sdk.AddTool(s, &sdk.Tool{Name: "get_episodes", Title: "Get a series' episodes",
 			Description: "Every episode of one series (or one season, with season_number), ascending, with its monitored flag, air time and file (quality, size, whether below the cutoff). At most 500: when truncated, ask for one season. set_monitored and rename_files take the episode and file ids from here. " + untrusted,
