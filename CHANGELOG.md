@@ -9,6 +9,14 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+- **Bazarr (#75).** Set `ARR_MCP_BAZARR_URL` and Bazarr's API key and the server also works with one Bazarr ([Adding Bazarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-bazarr)). Five read tools: `list_wanted_subtitles`, `get_subtitles`, `get_subtitle_history`, `list_subtitle_profiles` and `list_subtitle_jobs`; `get_health` takes `app: "bazarr"` and `get_overview` has a `bazarr` section. Three write tools, each with a preview first: `download_subtitles` (one language, one episode or movie), `search_missing_subtitles` (one series or movie) and `set_subtitle_profile`. They take Sonarr's and Radarr's ids. Tested against a fake Bazarr, and the read tools against a real Bazarr 1.6 as well; the write tools have not been run against a real one.
+- **Two new permissions, `bazarr:read` and `bazarr:write` (#75).** Bazarr has its own block on the consent page, with a checkbox for changes (ticked by default). Reconnect Claude after adding Bazarr: a connection made before gets none of its tools. Bazarr has no delete tool and no delete permission.
+
+### Changed
+- **A Bazarr write that takes longer than 20 seconds answers `queued` (#75)** and finishes in the background; the server never sends it twice, and a second change to the same item answers `busy` until the first has ended.
+- **`get_health` leaves out the lists an app does not have (#75).** For Sonarr and Radarr the answer is unchanged. In the tool's output schema the six lists (download clients, indexers, import lists, notifications, root folders, disks) are now optional. `get_overview`'s output schema lists only the apps that are configured.
+
 ## 2.0 beta 4 (2026-12-18)
 
 Radarr's write tools: with a Radarr added, the server can now also change it, with a preview before every change. With Sonarr alone every call works as before; write answers now say which app they are from. To give a connection Radarr's write tools, reconnect Claude and approve them.

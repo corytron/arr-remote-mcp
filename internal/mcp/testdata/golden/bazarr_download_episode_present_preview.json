@@ -1,0 +1,16 @@
+{
+  "app": "bazarr",
+  "confirmed": false,
+  "effects": [
+    "Bazarr asks its subtitle providers for the best English match and downloads it; this counts against provider limits.",
+    "A English subtitle is already there, and the download may replace it."
+  ],
+  "episode_id": 105,
+  "forced": false,
+  "hearing_impaired": false,
+  "language": "en",
+  "language_name": "English",
+  "series_id": 1,
+  "state": "present",
+  "title": "The Quiet Harbor S01E03 Episode 3"
+}

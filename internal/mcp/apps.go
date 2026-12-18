@@ -15,6 +15,7 @@ import (
 const (
 	AppSonarr = "sonarr"
 	AppRadarr = "radarr"
+	AppBazarr = "bazarr"
 )
 
 // CodeAppNotConfigured answers an app value that exists in general but is
@@ -23,7 +24,7 @@ const (
 const CodeAppNotConfigured = "app_not_configured"
 
 // knownApps are the values of app this build knows, in display order.
-var knownApps = []string{AppSonarr, AppRadarr}
+var knownApps = []string{AppSonarr, AppRadarr, AppBazarr}
 
 // toolApps says which apps each tool serves. A tool with one app is that
 // app's own tool. A tool with several is shared: it takes the app argument,
@@ -37,7 +38,7 @@ var toolApps = map[string][]string{
 	"list_series": {AppSonarr}, "get_series": {AppSonarr}, "lookup_series": {AppSonarr}, "get_episodes": {AppSonarr},
 	"add_series": {AppSonarr}, "edit_series": {AppSonarr}, "delete_series": {AppSonarr},
 	// Shared reads (multi-app.md §5.2).
-	"get_health": {AppSonarr, AppRadarr}, "get_quality_profiles": {AppSonarr, AppRadarr},
+	"get_health": {AppSonarr, AppRadarr, AppBazarr}, "get_quality_profiles": {AppSonarr, AppRadarr},
 	"list_queue": {AppSonarr, AppRadarr}, "list_stuck_imports": {AppSonarr, AppRadarr},
 	"get_import_candidates": {AppSonarr, AppRadarr}, "get_command": {AppSonarr, AppRadarr},
 	"get_calendar": {AppSonarr, AppRadarr}, "list_wanted": {AppSonarr, AppRadarr},
@@ -52,6 +53,10 @@ var toolApps = map[string][]string{
 	// Radarr only (multi-app.md §5.2).
 	"list_movies": {AppRadarr}, "get_movie": {AppRadarr}, "lookup_movie": {AppRadarr}, "list_collections": {AppRadarr},
 	"add_movie": {AppRadarr}, "edit_movie": {AppRadarr}, "delete_movie": {AppRadarr},
+	// Bazarr only (multi-app.md §5.2).
+	"list_wanted_subtitles": {AppBazarr}, "get_subtitles": {AppBazarr}, "get_subtitle_history": {AppBazarr},
+	"list_subtitle_profiles": {AppBazarr}, "list_subtitle_jobs": {AppBazarr},
+	"download_subtitles": {AppBazarr}, "search_missing_subtitles": {AppBazarr}, "set_subtitle_profile": {AppBazarr},
 }
 
 // appTitle is an app's name as people write it.
@@ -192,7 +197,7 @@ func (a appSet) toolText(tool, title, description string) (string, string) {
 // is configured: the server cannot tell one app's 123 from another's, so the
 // owner makes sure the row is the one the caller read (multi-app.md §5.1).
 func (a appSet) needOwner(app string, given bool, owner, from string) *toolError {
-	if len(a) < 2 || given {
+	if !a.bothArrs() || given {
 		return nil
 	}
 	return &toolError{CodeInvalidInput, owner + " is required when more than one app is configured: pass the row's " + owner + " from " + from + `(app: "` + app + `"). A row of another app cannot be changed with this call.`}
@@ -376,6 +381,26 @@ func (a appSet) untrustedNote() string {
 	}
 	return strings.Replace(untrustedNote, "come from Sonarr,", "come from "+strings.Join(names, ", ")+",", 1)
 }
+
+// overviewSchema is get_overview's output schema with only the sections of
+// the configured apps: a deployment's tool list does not carry the shape of
+// an app it does not have.
+func (a appSet) overviewSchema() *jsonschema.Schema {
+	s, err := jsonschema.For[OverviewOut](nil)
+	if err != nil {
+		panic("mcp: schema of get_overview: " + err.Error())
+	}
+	for _, app := range knownApps {
+		if !a.has(app) {
+			delete(s.Properties, app)
+		}
+	}
+	return s
+}
+
+// bothArrs reports whether Sonarr and Radarr are both configured: the two
+// apps whose row ids look alike and whose tools are shared.
+func (a appSet) bothArrs() bool { return a.has(AppSonarr) && a.has(AppRadarr) }
 
 // wrongAppID refuses an id of another app's kind (multi-app.md §5.1):
 // series_id with app radarr, movie_id with app sonarr.

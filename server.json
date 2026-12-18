@@ -25,7 +25,7 @@
         },
         {
           "name": "ARR_MCP_SONARR_URL",
-          "description": "Sonarr's URL as this container reaches it, http://<host>:8989 (plus any URL base). At least one app (Sonarr or Radarr) is needed",
+          "description": "Sonarr's URL as this container reaches it, http://<host>:8989 (plus any URL base). At least one app is needed",
           "isRequired": false
         },
         {
@@ -42,6 +42,17 @@
         {
           "name": "ARR_MCP_RADARR_API_KEY",
           "description": "Radarr API key (Settings > General); required with ARR_MCP_RADARR_URL",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "ARR_MCP_BAZARR_URL",
+          "description": "Optional: Bazarr's URL as this container reaches it, http://<host>:6767 (plus any URL base)",
+          "isRequired": false
+        },
+        {
+          "name": "ARR_MCP_BAZARR_API_KEY",
+          "description": "Bazarr API key (Settings > General); required with ARR_MCP_BAZARR_URL",
           "isRequired": false,
           "isSecret": true
         },

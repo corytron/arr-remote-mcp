@@ -1,0 +1,15 @@
+{
+  "app": "bazarr",
+  "confirmed": false,
+  "effects": [
+    "Bazarr asks its subtitle providers for the best English match and downloads it; this counts against provider limits."
+  ],
+  "episode_id": 108,
+  "forced": false,
+  "hearing_impaired": false,
+  "language": "en",
+  "language_name": "English",
+  "series_id": 1,
+  "state": "missing",
+  "title": "The Quiet Harbor S01E06 Episode 6"
+}

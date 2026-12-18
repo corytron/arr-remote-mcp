@@ -300,6 +300,8 @@ var chipLabels = map[string]string{
 	"radarr:read":    "Read",
 	"radarr:write":   "Add, search, grab, import",
 	"radarr:delete":  "Delete movies",
+	"bazarr:read":    "Read",
+	"bazarr:write":   "Download subtitles",
 	"offline_access": "Stay connected",
 }
 

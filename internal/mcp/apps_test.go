@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/corytron/arr-remote-mcp/internal/bazarr"
 	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/test/fake"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -32,6 +33,39 @@ func twoApps(t *testing.T) (*rig, *fake.Radarr) {
 	t.Helper()
 	f, add := withRadarr(t)
 	return newRig(t, func(o *Options) { add(o); o.Writes, o.Delete = true, true }), f
+}
+
+// withBazarr adds a Bazarr client over a fake Bazarr to a rig's options.
+func withBazarr(t *testing.T) (*fake.Bazarr, func(*Options)) {
+	t.Helper()
+	f := fake.NewBazarr()
+	t.Cleanup(f.Close)
+	bc, err := bazarr.New(bazarr.Config{URL: f.URL, APIKey: fake.BazarrKey, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, func(o *Options) { o.Bazarr = bc }
+}
+
+// threeApps is a rig with Sonarr, Radarr and Bazarr, writes and delete on.
+func threeApps(t *testing.T) (*rig, *fake.Radarr, *fake.Bazarr) {
+	t.Helper()
+	fr, addR := withRadarr(t)
+	fb, addB := withBazarr(t)
+	return newRig(t, func(o *Options) { addR(o); addB(o); o.Writes, o.Delete = true, true }), fr, fb
+}
+
+// bazarrOnly is a rig with Bazarr alone, writes on.
+func bazarrOnly(t *testing.T, mod ...func(*Options)) (*rig, *fake.Bazarr) {
+	t.Helper()
+	f, add := withBazarr(t)
+	return newRig(t, func(o *Options) {
+		add(o)
+		o.Sonarr, o.Writes = nil, true
+		for _, m := range mod {
+			m(o)
+		}
+	}), f
 }
 
 // radarrOnly is a rig with Radarr alone.
@@ -57,10 +91,13 @@ func toolNames(t *testing.T, cs *sdk.ClientSession) []string {
 // The scope guard refuses a tool it does not know, so every registered tool
 // must say which apps it serves.
 func TestEveryToolHasApps(t *testing.T) {
-	r, _ := twoApps(t)
-	for _, name := range toolNames(t, r.session(t)) {
-		if name != "get_overview" && len(toolApps[name]) == 0 {
-			t.Errorf("%s is registered but not in toolApps", name)
+	two, _ := twoApps(t)
+	three, _, _ := threeApps(t)
+	for _, r := range []*rig{two, three} {
+		for _, name := range toolNames(t, r.session(t)) {
+			if name != "get_overview" && len(toolApps[name]) == 0 {
+				t.Errorf("%s is registered but not in toolApps", name)
+			}
 		}
 	}
 }
@@ -196,8 +233,15 @@ func TestAppArgument(t *testing.T) {
 				t.Errorf("%s: app enum %v for a one-app tool", tl.Name, app.Enum)
 			}
 		default:
-			if !has || !slices.Equal(app.Enum, apps) || !slices.Contains(sch.Required, "app") {
-				t.Errorf("%s: app enum %v required %v, want %v required", tl.Name, app.Enum, sch.Required, apps)
+			// The enum is the tool's apps that are configured here.
+			var want []string
+			for _, a := range apps {
+				if a == AppSonarr || a == AppRadarr {
+					want = append(want, a)
+				}
+			}
+			if !has || !slices.Equal(app.Enum, want) || !slices.Contains(sch.Required, "app") {
+				t.Errorf("%s: app enum %v required %v, want %v required", tl.Name, app.Enum, sch.Required, want)
 			}
 		}
 	}

@@ -461,6 +461,41 @@
           "description": "the app this answer is for",
           "type": "string"
         },
+        "bazarr": {
+          "additionalProperties": false,
+          "description": "with app bazarr",
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "docker": {
+              "type": "boolean"
+            },
+            "error": {
+              "description": "unreachable, unauthorized or bad_response, when not reachable",
+              "type": "string"
+            },
+            "os": {
+              "type": "string"
+            },
+            "reachable": {
+              "type": "boolean"
+            },
+            "start_time": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reachable"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
         "counts": {
           "additionalProperties": false,
           "properties": {
@@ -778,6 +813,31 @@
             "array"
           ]
         },
+        "links": {
+          "description": "with app bazarr: its connection to Sonarr and Radarr",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "description": "sonarr or radarr",
+                "type": "string"
+              },
+              "state": {
+                "description": "Bazarr's word for it, e.g. LIVE; empty when it gave none; untrusted text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "app",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "notifications": {
           "items": {
             "additionalProperties": false,
@@ -951,17 +1011,40 @@
             "null",
             "object"
           ]
+        },
+        "subtitle_providers": {
+          "description": "with app bazarr: the throttled subtitle providers, none when empty",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "untrusted text",
+                "type": "string"
+              },
+              "retry": {
+                "description": "when Bazarr tries it again, in its words; untrusted text",
+                "type": "string"
+              },
+              "status": {
+                "description": "why, in Bazarr's words; untrusted text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         }
       },
       "required": [
         "app",
         "issues",
-        "download_clients",
-        "indexers",
-        "import_lists",
-        "notifications",
-        "root_folders",
-        "disks",
         "counts"
       ],
       "type": "object"
@@ -1583,413 +1666,6 @@
           "type": [
             "null",
             "array"
-          ]
-        },
-        "radarr": {
-          "additionalProperties": false,
-          "properties": {
-            "commands": {
-              "description": "queued and started, at most 10",
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "command_id": {
-                    "type": "integer"
-                  },
-                  "duration_seconds": {
-                    "type": [
-                      "null",
-                      "number"
-                    ]
-                  },
-                  "ended": {
-                    "type": "string"
-                  },
-                  "message": {
-                    "description": "untrusted text",
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "queued": {
-                    "type": "string"
-                  },
-                  "result": {
-                    "description": "unknown, successful or unsuccessful",
-                    "type": "string"
-                  },
-                  "started": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "description": "queued, started, completed, failed, aborted, cancelled or orphaned",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "command_id",
-                  "name",
-                  "status",
-                  "result"
-                ],
-                "type": "object"
-              },
-              "type": [
-                "null",
-                "array"
-              ]
-            },
-            "errors": {
-              "description": "parts that could not be read, left empty above",
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "code": {
-                    "type": "string"
-                  },
-                  "part": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "part",
-                  "code"
-                ],
-                "type": "object"
-              },
-              "type": [
-                "null",
-                "array"
-              ]
-            },
-            "health": {
-              "additionalProperties": false,
-              "properties": {
-                "counts": {
-                  "additionalProperties": false,
-                  "description": "every issue, not only those listed",
-                  "properties": {
-                    "error": {
-                      "type": "integer"
-                    },
-                    "notice": {
-                      "type": "integer"
-                    },
-                    "warning": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "error",
-                    "warning",
-                    "notice"
-                  ],
-                  "type": "object"
-                },
-                "issues": {
-                  "description": "error first, at most 10",
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "message": {
-                        "description": "untrusted text",
-                        "type": "string"
-                      },
-                      "source": {
-                        "description": "the check's name, e.g. IndexerStatusCheck",
-                        "type": "string"
-                      },
-                      "type": {
-                        "description": "error, warning or notice",
-                        "type": "string"
-                      },
-                      "wiki_url": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "source",
-                      "type",
-                      "message"
-                    ],
-                    "type": "object"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
-                }
-              },
-              "required": [
-                "counts",
-                "issues"
-              ],
-              "type": "object"
-            },
-            "queue": {
-              "additionalProperties": false,
-              "properties": {
-                "by_status": {
-                  "description": "downloads per status",
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "count": {
-                        "type": "integer"
-                      },
-                      "status": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "status",
-                      "count"
-                    ],
-                    "type": "object"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
-                },
-                "stuck": {
-                  "type": "integer"
-                },
-                "total": {
-                  "description": "downloads, merged as in list_queue",
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "total",
-                "stuck",
-                "by_status"
-              ],
-              "type": "object"
-            },
-            "status": {
-              "additionalProperties": false,
-              "properties": {
-                "branch": {
-                  "type": "string"
-                },
-                "docker": {
-                  "type": "boolean"
-                },
-                "error": {
-                  "description": "unreachable, unauthorized or bad_response, when not reachable",
-                  "type": "string"
-                },
-                "os": {
-                  "type": "string"
-                },
-                "reachable": {
-                  "type": "boolean"
-                },
-                "start_time": {
-                  "type": "string"
-                },
-                "version": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "reachable"
-              ],
-              "type": "object"
-            },
-            "stuck": {
-              "additionalProperties": false,
-              "properties": {
-                "groups": {
-                  "description": "as in list_stuck_imports, at most 10",
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "count": {
-                        "description": "downloads in the group",
-                        "type": "integer"
-                      },
-                      "download_ids": {
-                        "description": "at most 20: pass them to get_import_candidates",
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": [
-                          "null",
-                          "array"
-                        ]
-                      },
-                      "example_title": {
-                        "description": "a release name from the group; untrusted text",
-                        "type": "string"
-                      },
-                      "movie_id": {
-                        "description": "radarr",
-                        "type": "integer"
-                      },
-                      "movie_title": {
-                        "description": "radarr; untrusted text",
-                        "type": "string"
-                      },
-                      "reason": {
-                        "description": "the first status message without its title prefix, or the import state; untrusted text",
-                        "type": "string"
-                      },
-                      "season_numbers": {
-                        "items": {
-                          "type": "integer"
-                        },
-                        "type": [
-                          "null",
-                          "array"
-                        ]
-                      },
-                      "series_id": {
-                        "type": "integer"
-                      },
-                      "series_title": {
-                        "description": "untrusted text",
-                        "type": "string"
-                      },
-                      "truncated": {
-                        "description": "the group has more downloads than download_ids lists",
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "reason",
-                      "count",
-                      "download_ids",
-                      "example_title"
-                    ],
-                    "type": "object"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
-                },
-                "total": {
-                  "description": "stuck downloads",
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "total",
-                "groups"
-              ],
-              "type": "object"
-            },
-            "upcoming": {
-              "additionalProperties": false,
-              "properties": {
-                "count": {
-                  "description": "all monitored release dates in the window",
-                  "type": "integer"
-                },
-                "days": {
-                  "type": "integer"
-                },
-                "movies": {
-                  "description": "the first 10, soonest first",
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "date": {
-                        "description": "the release date that falls in the window",
-                        "type": "string"
-                      },
-                      "date_kind": {
-                        "description": "cinema, digital or physical",
-                        "type": "string"
-                      },
-                      "has_file": {
-                        "type": "boolean"
-                      },
-                      "is_available": {
-                        "description": "whether the minimum availability has been reached",
-                        "type": "boolean"
-                      },
-                      "minimum_availability": {
-                        "description": "when Radarr starts to want it: tba, announced, inCinemas or released",
-                        "type": "string"
-                      },
-                      "monitored": {
-                        "type": "boolean"
-                      },
-                      "movie_id": {
-                        "type": "integer"
-                      },
-                      "status": {
-                        "description": "tba, announced, inCinemas, released or deleted",
-                        "type": "string"
-                      },
-                      "title": {
-                        "description": "untrusted text",
-                        "type": "string"
-                      },
-                      "year": {
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "movie_id",
-                      "title",
-                      "year",
-                      "date",
-                      "date_kind",
-                      "monitored",
-                      "has_file",
-                      "status",
-                      "minimum_availability",
-                      "is_available"
-                    ],
-                    "type": "object"
-                  },
-                  "type": [
-                    "null",
-                    "array"
-                  ]
-                }
-              },
-              "required": [
-                "days",
-                "count",
-                "movies"
-              ],
-              "type": "object"
-            },
-            "wanted": {
-              "additionalProperties": false,
-              "properties": {
-                "cutoff_unmet": {
-                  "type": "integer"
-                },
-                "missing": {
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "missing",
-                "cutoff_unmet"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "status",
-            "health",
-            "queue",
-            "stuck",
-            "upcoming",
-            "wanted",
-            "commands"
-          ],
-          "type": [
-            "null",
-            "object"
           ]
         },
         "sonarr": {

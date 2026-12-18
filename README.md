@@ -13,7 +13,7 @@
 
 A **remote Sonarr MCP server** (Model Context Protocol): Claude (a claude.ai **custom connector**, scheduled Claude tasks, Claude Code) reads your **TV library**, queue and health from your self-hosted Sonarr over the internet, and, with your say-so, adds a series, runs a search and fixes **stuck downloads with a manual import**. It runs as a small container next to Sonarr, behind an HTTPS edge, with its own OAuth 2.1 sign-in protected by your passkey. It is built for a **homelab**: one owner, one Sonarr.
 
-**Renamed in 2.0:** this project was `sonarr-remote-mcp`. Radarr, Prowlarr, Bazarr and Profilarr are joining the same connector ([the plan](docs/multi-app.md)). Today it serves Sonarr and Radarr ([adding Radarr](docs/install.md#adding-radarr)). Coming from a 1.0 release: [what to change](docs/install.md#coming-from-sonarr-remote-mcp-a-release-before-20).
+**Renamed in 2.0:** this project was `sonarr-remote-mcp`. Radarr, Prowlarr, Bazarr and Profilarr are joining the same connector ([the plan](docs/multi-app.md)). Today it serves Sonarr, Radarr and Bazarr ([adding Radarr](docs/install.md#adding-radarr), [adding Bazarr](docs/install.md#adding-bazarr)). Coming from a 1.0 release: [what to change](docs/install.md#coming-from-sonarr-remote-mcp-a-release-before-20).
 
 An independent personal project, offered as is. It is not affiliated with, endorsed by or supported by Sonarr or Anthropic (Claude); see [License and trademarks](#license-and-trademarks). To try it: [what you need](#what-you-need), then the [install guide](docs/install.md).
 
@@ -33,6 +33,7 @@ Most Sonarr MCP servers run on your own computer over stdio. This one is a **rem
   - `remove_from_queue` removes one download (and says whether it leaves the download client, gets blocklisted, and triggers a new search), `mark_failed` blocklists a grabbed release so Sonarr searches again, and `remove_blocklist` lets Sonarr grab a release again.
 - **Delete (off by default):** `delete_series` exists only if you set `ARR_MCP_ENABLE_DELETE=true`, and then asks a plain "Are you sure?" before it does anything.
 - **Radarr** (when you add a Radarr): `list_movies`, `get_movie`, `lookup_movie` and `list_collections`, and the health, quality profile, queue, stuck-import, import-candidate, command, calendar, wanted, history, blocklist and release-name tools answer for Radarr too: they take `app: "sonarr"` or `"radarr"`. `get_overview` covers both. The write tools above work for Radarr the same way (commands, release search and grab, manual import, queue and blocklist, monitoring of a movie or a collection, renames), plus `add_movie`, `edit_movie` and, when deleting is on, `delete_movie`. See [adding Radarr](docs/install.md#adding-radarr).
+- **Bazarr** (when you add a Bazarr): `list_wanted_subtitles`, `get_subtitles`, `get_subtitle_history`, `list_subtitle_profiles` and `list_subtitle_jobs` show which episodes and movies lack subtitles, what Bazarr downloaded and how its providers and jobs are doing. With writes on, `download_subtitles`, `search_missing_subtitles` and `set_subtitle_profile` act on one episode, movie or series at a time, each after a preview.
 
 ## What keeps it safe
 

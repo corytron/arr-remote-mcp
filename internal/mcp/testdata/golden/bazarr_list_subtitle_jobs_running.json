@@ -1,0 +1,43 @@
+{
+  "count": 2,
+  "counts": [
+    {
+      "count": 3,
+      "status": "pending"
+    },
+    {
+      "count": 2,
+      "status": "running"
+    },
+    {
+      "count": 2,
+      "status": "failed"
+    },
+    {
+      "count": 3,
+      "status": "completed"
+    }
+  ],
+  "jobs": [
+    {
+      "job_id": 9005,
+      "last_run": "2026-12-17T17:16:00Z",
+      "name": "Downloading subtitles for The Quiet Harbor S01E07",
+      "progress": 0,
+      "progress_max": 0,
+      "status": "running"
+    },
+    {
+      "job_id": 9004,
+      "last_run": "2026-12-17T17:15:00Z",
+      "name": "Updating series from Sonarr",
+      "progress": 3,
+      "progress_max": 10,
+      "progress_message": "Indexing 3 of 10 series",
+      "status": "running"
+    }
+  ],
+  "status": "running",
+  "total": 2,
+  "truncated": false
+}

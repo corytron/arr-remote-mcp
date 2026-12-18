@@ -185,7 +185,7 @@ type appScope struct {
 const revokeHelp = " You can revoke this any time on Connected apps."
 
 // appOrder is the order apps are advertised and shown in.
-var appOrder = []string{"sonarr", "radarr"}
+var appOrder = []string{"sonarr", "radarr", "bazarr"}
 
 var appScopes = map[string]appScope{
 	"sonarr": {
@@ -201,6 +201,11 @@ var appScopes = map[string]appScope{
 		WriteHelp:  "Lets Claude add and edit movies, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first." + revokeHelp,
 		Delete:     "Delete movies (and, when asked, their files)",
 		DeleteHelp: "Lets Claude delete a movie you name, after asking you \"Are you sure?\". With files, this removes them from disk." + revokeHelp,
+	},
+	"bazarr": {
+		Read:      "Read Bazarr's subtitle state, history and health",
+		Write:     "Download subtitles, search for missing ones, change subtitle profiles",
+		WriteHelp: "Lets Claude download a subtitle, search for the missing subtitles of a series or movie you name, and change its subtitle profile when you ask. It shows you a preview first." + revokeHelp,
 	},
 }
 

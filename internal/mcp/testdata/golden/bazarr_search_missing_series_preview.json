@@ -1,0 +1,10 @@
+{
+  "app": "bazarr",
+  "confirmed": false,
+  "effects": [
+    "Bazarr asks every subtitle provider for each missing subtitle of this series; this counts against provider limits and can take a while."
+  ],
+  "missing_count": 5,
+  "series_id": 1,
+  "title": "The Quiet Harbor"
+}

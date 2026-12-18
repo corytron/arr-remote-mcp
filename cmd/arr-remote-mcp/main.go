@@ -23,6 +23,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	"github.com/corytron/arr-remote-mcp/internal/arr"
+	"github.com/corytron/arr-remote-mcp/internal/bazarr"
 	"github.com/corytron/arr-remote-mcp/internal/cli"
 	"github.com/corytron/arr-remote-mcp/internal/config"
 	"github.com/corytron/arr-remote-mcp/internal/datafmt"
@@ -169,6 +170,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	// One client per configured app (multi-app.md §3); nil means off.
 	var sc *sonarr.Client
 	var rc *radarr.Client
+	var bc *bazarr.Client
 	var links []*arr.Client
 	if a, ok := cfg.App("sonarr"); ok {
 		if sc, err = sonarr.New(sonarr.Config{URL: a.URL, APIKey: a.APIKey, Log: log}); err != nil {
@@ -181,6 +183,12 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 			return fmt.Errorf("radarr client: %w", err)
 		}
 		links = append(links, rc.Client)
+	}
+	if a, ok := cfg.App("bazarr"); ok {
+		if bc, err = bazarr.New(bazarr.Config{URL: a.URL, APIKey: a.APIKey, Log: log}); err != nil {
+			return fmt.Errorf("bazarr client: %w", err)
+		}
+		links = append(links, bc.Client)
 	}
 	if err := datafmt.PrepareDir(cfg.DataDir, version, log); err != nil {
 		return err
@@ -253,7 +261,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	if err != nil {
 		return fmt.Errorf("oauth: %w", err)
 	}
-	mcpH, err := mcp.Handler(mcp.Options{Sonarr: sc, Radarr: rc, Verify: as.Verify, Resource: cfg.Resource(), Version: version, Log: log,
+	mcpH, err := mcp.Handler(mcp.Options{Sonarr: sc, Radarr: rc, Bazarr: bc, Verify: as.Verify, Resource: cfg.Resource(), Version: version, Log: log,
 		Writes: cfg.Writes, Delete: cfg.Delete, Background: ctx})
 	if err != nil {
 		return fmt.Errorf("mcp: %w", err)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/corytron/arr-remote-mcp/internal/bazarr"
 	"github.com/corytron/arr-remote-mcp/internal/oauth"
 	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
@@ -31,12 +32,22 @@ const RequiredScope = oauth.ScopeRead
 // edge's 100 s.
 const DefaultResponseWait = 80 * time.Second
 
+// DefaultAppWait is the waiting rule of multi-app.md §5.4: how long a call
+// waits for an app that does the work inside its request (Bazarr's subtitle
+// downloads and searches) before it answers "queued" and leaves the work
+// running in the app.
+const DefaultAppWait = 20 * time.Second
+
 // Options configures Handler.
 type Options struct {
-	// Sonarr and Radarr are the API clients of the configured apps; nil means
-	// the app is off. At least one is required (multi-app.md §3).
+	// Sonarr, Radarr and Bazarr are the API clients of the configured apps;
+	// nil means the app is off. At least one is required (multi-app.md §3).
 	Sonarr *sonarr.Client
 	Radarr *radarr.Client
+	Bazarr *bazarr.Client
+	// AppWait is how long a call waits for an app that does its work inside
+	// the request (multi-app.md §5.4, the waiting rule). Zero: DefaultAppWait.
+	AppWait time.Duration
 	// Verify checks an access token (oauth.Server.Verify).
 	Verify func(token string) (oauth.TokenInfo, error)
 	// Resource is the exact MCP URL, e.g. https://arr-mcp.example.net/mcp.
@@ -73,7 +84,7 @@ func MetadataURLFor(resource string) (string, error) {
 // Handler returns the /mcp handler: streamable HTTP behind RequireBearerToken,
 // with cross-origin protection on. Mount it at the path of Options.Resource.
 func Handler(o Options) (http.Handler, error) {
-	if (o.Sonarr == nil && o.Radarr == nil) || o.Verify == nil {
+	if len(o.apps()) == 0 || o.Verify == nil {
 		return nil, errors.New("mcp: an app and Verify are required")
 	}
 	if o.MetadataURL == "" {
@@ -121,6 +132,9 @@ func (o Options) apps() appSet {
 	}
 	if o.Radarr != nil {
 		a = append(a, AppRadarr)
+	}
+	if o.Bazarr != nil {
+		a = append(a, AppBazarr)
 	}
 	return a
 }
@@ -208,6 +222,9 @@ func NewServer(o Options) *sdk.Server {
 	if o.CommandPoll <= 0 {
 		o.CommandPoll = 2 * time.Second
 	}
+	if o.AppWait <= 0 {
+		o.AppWait = DefaultAppWait
+	}
 	instr := "View of one Sonarr instance: the TV library and every episode, the calendar, missing and below-cutoff episodes, the download " +
 		"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how Sonarr reads a release name. " +
 		"For a general \"what is going on\" question start with get_overview: one call covers health, the queue, stuck imports, upcoming " +
@@ -222,9 +239,21 @@ func NewServer(o Options) *sdk.Server {
 		if apps.has(AppRadarr) {
 			parts = append(parts, "one Radarr instance (the movie library and its collections)")
 		}
-		instr = "View of " + strings.Join(parts, " and ") + ": for each, the calendar, what is missing or below its cutoff, the download " +
-			"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how an app reads a release name. "
-		if len(apps) > 1 {
+		instr = ""
+		if len(parts) > 0 {
+			instr = "View of " + strings.Join(parts, " and ") + ": for each, the calendar, what is missing or below its cutoff, the download " +
+				"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how an app reads a release name. "
+		}
+		// The apps that are not a library of their own.
+		lead := "Also "
+		if len(parts) == 0 {
+			lead = "View of "
+		}
+		if apps.has(AppBazarr) {
+			instr += lead + "one Bazarr instance: which episodes and movies lack subtitles, what Bazarr downloaded, its providers and jobs. " +
+				"Bazarr's tools take Sonarr's series_id and episode_id and Radarr's movie_id. "
+		}
+		if apps.bothArrs() {
 			instr += "A tool that serves both takes app (sonarr or radarr): TV is sonarr, movies are radarr. Ids belong to one app: " +
 				"series_id and episode_id are Sonarr's, movie_id is Radarr's, and a queue, history, blocklist or command id means nothing in the other app. "
 		}
@@ -243,6 +272,9 @@ func NewServer(o Options) *sdk.Server {
 		instr += "It can add and edit " + strings.Join(things, " and ") + ", change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
 			"rename files, only when the user asks (preview first). "
 	}
+	if o.Writes && o.Bazarr != nil {
+		instr += "It can download a subtitle, search for the missing subtitles of one series or movie, and change a subtitle profile, only when the user asks (preview first). "
+	}
 	if o.Delete && len(thing) > 0 {
 		instr += "It can delete " + strings.Join(thing, " or ") + ", only after the user says yes to the preview's question. "
 	}
@@ -253,12 +285,17 @@ func NewServer(o Options) *sdk.Server {
 	// The first is outermost: timing, then the deadline, then the recovery.
 	apps := o.apps()
 	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now), toolDeadline(), toolRecovery(o.Log), toolScope(apps))
-	(&reads{c: o.Sonarr, rc: o.Radarr, apps: apps, log: o.Log}).register(s)
+	bg := o.Background
+	if bg == nil {
+		bg = context.Background()
+	}
+	var bz *bazarrTools
+	if apps.has(AppBazarr) {
+		bz = &bazarrTools{c: o.Bazarr, apps: apps, log: o.Log, locks: newKeyLocks(AppBazarr), wait: o.AppWait, bg: bg, now: o.Now}
+		bz.register(s, o.Writes)
+	}
+	(&reads{c: o.Sonarr, rc: o.Radarr, bz: bz, apps: apps, log: o.Log}).register(s)
 	if o.Writes || o.Delete {
-		bg := o.Background
-		if bg == nil {
-			bg = context.Background()
-		}
 		t := &writeTools{apps: apps}
 		if apps.has(AppSonarr) {
 			t.s = &writes{c: o.Sonarr, apps: apps, log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}

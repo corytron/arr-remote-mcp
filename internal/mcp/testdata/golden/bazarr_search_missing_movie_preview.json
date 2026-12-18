@@ -1,0 +1,10 @@
+{
+  "app": "bazarr",
+  "confirmed": false,
+  "effects": [
+    "Bazarr asks every subtitle provider for each missing subtitle of this movie; this counts against provider limits and can take a while."
+  ],
+  "missing_count": 1,
+  "movie_id": 3,
+  "title": "Paper Moons"
+}

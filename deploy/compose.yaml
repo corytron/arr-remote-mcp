@@ -31,10 +31,13 @@ services:
       # To use an environment value instead, delete the line above and the "secrets" parts,
       # and uncomment the next line (put the key in .env, never in a tracked file):
       # ARR_MCP_SONARR_API_KEY: ${ARR_MCP_SONARR_API_KEY}
-      # Optional: Radarr, read only for now (docs/install.md, "Adding Radarr"). Uncomment both
+      # Optional: Radarr (docs/install.md, "Adding Radarr"). Uncomment both
       # lines, the radarr_api_key lines under "secrets" below, and fill in .env.
       # ARR_MCP_RADARR_URL: ${ARR_MCP_RADARR_URL}
       # ARR_MCP_RADARR_API_KEY_FILE: /run/secrets/radarr_api_key
+      # Optional: Bazarr (docs/install.md, "Adding Bazarr"), the same way.
+      # ARR_MCP_BAZARR_URL: ${ARR_MCP_BAZARR_URL}
+      # ARR_MCP_BAZARR_API_KEY_FILE: /run/secrets/bazarr_api_key
       ARR_MCP_TRUSTED_PROXY_HEADER: ${ARR_MCP_TRUSTED_PROXY_HEADER:-}
       ARR_MCP_TRUSTED_PROXY_CIDRS: ${ARR_MCP_TRUSTED_PROXY_CIDRS:-}
       ARR_MCP_LOG_LEVEL: ${ARR_MCP_LOG_LEVEL:-info}
@@ -45,6 +48,7 @@ services:
     secrets:
       - sonarr_api_key
       # - radarr_api_key
+      # - bazarr_api_key
     volumes:
       # A host folder or a named volume; it holds the passkey, sessions and grants.
       - ${ARR_MCP_DATA_PATH}:/data
@@ -57,6 +61,8 @@ secrets:
     file: ${ARR_MCP_API_KEY_PATH:-./sonarr_api_key}
   # radarr_api_key:
   #   file: ${ARR_MCP_RADARR_API_KEY_PATH:-./radarr_api_key}
+  # bazarr_api_key:
+  #   file: ${ARR_MCP_BAZARR_API_KEY_PATH:-./bazarr_api_key}
 networks:
   mcp:
     driver: bridge

@@ -34,6 +34,7 @@ const (
 type reads struct {
 	c    *sonarr.Client // nil when Sonarr is not configured
 	rc   *radarr.Client // nil when Radarr is not configured
+	bz   *bazarrTools   // nil when Bazarr is not configured
 	apps appSet         // the configured apps, in display order
 	log  *slog.Logger
 	now  func() time.Time // nil: time.Now; tests fix it (get_overview)
@@ -67,7 +68,7 @@ func appErr(app string, log *slog.Logger, tool, what string, err error) error {
 	case arr.KindRejected:
 		var se *arr.Error
 		if errors.As(err, &se) && len(se.Messages) > 0 {
-			return &toolError{appCode(app, "rejected"), name + " refused: " + Sanitize(strings.Join(se.Messages, "; "))}
+			return &toolError{appCode(app, "rejected"), name + " refused: " + RedactURLs(Sanitize(strings.Join(se.Messages, "; ")))}
 		}
 		return &toolError{appCode(app, "rejected"), name + " refused the request."}
 	case "":
@@ -498,18 +499,21 @@ type HealthCounts struct {
 
 // HealthOut is the get_health output.
 type HealthOut struct {
-	App             string          `json:"app" jsonschema:"the app this answer is for"`
-	Sonarr          *AppInfo        `json:"sonarr,omitempty" jsonschema:"with app sonarr"`
-	Radarr          *AppInfo        `json:"radarr,omitempty" jsonschema:"with app radarr"`
-	Issues          []HealthIssue   `json:"issues"`
-	DownloadClients []ProviderOut   `json:"download_clients"`
-	Indexers        []ProviderOut   `json:"indexers"`
-	ImportLists     []ProviderOut   `json:"import_lists"`
-	Notifications   []ProviderOut   `json:"notifications"`
-	RootFolders     []RootFolderOut `json:"root_folders"`
-	Disks           []DiskOut       `json:"disks"`
-	Counts          HealthCounts    `json:"counts"`
-	Errors          []PartError     `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
+	App               string              `json:"app" jsonschema:"the app this answer is for"`
+	Sonarr            *AppInfo            `json:"sonarr,omitempty" jsonschema:"with app sonarr"`
+	Radarr            *AppInfo            `json:"radarr,omitempty" jsonschema:"with app radarr"`
+	Bazarr            *AppInfo            `json:"bazarr,omitempty" jsonschema:"with app bazarr"`
+	Issues            []HealthIssue       `json:"issues"`
+	DownloadClients   []ProviderOut       `json:"download_clients,omitzero"`
+	Indexers          []ProviderOut       `json:"indexers,omitzero"`
+	ImportLists       []ProviderOut       `json:"import_lists,omitzero"`
+	Notifications     []ProviderOut       `json:"notifications,omitzero"`
+	RootFolders       []RootFolderOut     `json:"root_folders,omitzero"`
+	Disks             []DiskOut           `json:"disks,omitzero"`
+	SubtitleProviders []ThrottledProvider `json:"subtitle_providers,omitzero" jsonschema:"with app bazarr: the throttled subtitle providers, none when empty"`
+	Links             []BazarrLink        `json:"links,omitzero" jsonschema:"with app bazarr: its connection to Sonarr and Radarr"`
+	Counts            HealthCounts        `json:"counts"`
+	Errors            []PartError         `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
 }
 
 // PartError names a part of a combined answer that could not be read (D19):
@@ -1345,7 +1349,7 @@ func (r *reads) register(s *sdk.Server) {
 	}
 	a, untrusted := r.apps, r.apps.untrusted()
 	title := a.text("Sonarr overview", "Overview")
-	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: title,
+	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: title, OutputSchema: a.overviewSchema(),
 		Description: a.text(overviewDescription, overviewDescriptionMulti) + untrusted, Annotations: ro(title)}, r.getOverview)
 	if a.has(AppSonarr) {
 		r.registerSeries(s, ro)
@@ -1354,7 +1358,7 @@ func (r *reads) register(s *sdk.Server) {
 	addShared(r.apps, s, &sdk.Tool{Name: "get_health", Title: title,
 		Description: a.text("Sonarr's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If sonarr.reachable is false the rest is empty. ",
 			"One app's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If the app's reachable is false the rest is empty. ") + untrusted,
-		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth})
+		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth, AppBazarr: r.bz.health})
 	addShared(r.apps, s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
 		Description: a.text("Quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores) and "+
 			"quality definitions (size limits in MB per minute of runtime). add_series takes a profile by name or id.",

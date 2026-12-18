@@ -139,7 +139,7 @@ Rules:
 | `get_subtitle_history(series_id?, episode_id?, movie_id?, limit?)` | read | What was downloaded, upgraded or failed: provider, language, score, what matched |
 | `list_subtitle_profiles` | read | Language profiles and the enabled languages, to name a profile before a write |
 | `list_subtitle_jobs(status, limit?)` | read | `status` is required (`running`, `failed`, `pending`, `completed`) and the list is capped; the answer always carries the counts by status |
-| `download_subtitles(episode_id? \| movie_id?, language, hearing_impaired?, forced?, confirm?)` | write | The best match for one item. For a movie, Bazarr queues the work and answers at once without a job id (tested). The episode call is untested, so both follow the waiting rule of §5.4 |
+| `download_subtitles(series_id? + episode_id? \| movie_id?, language, hearing_impaired?, forced?, confirm?)` | write | The best match for one item (an episode needs its `series_id` too: Bazarr's call takes both). For a movie, Bazarr queues the work and answers at once without a job id (tested). The episode call is untested, so both follow the waiting rule of §5.4 |
 | `search_missing_subtitles(series_id? \| movie_id?, confirm?)` | write | Every missing subtitle of one series or movie, through Bazarr's `search-missing` action only (never `search-wanted`, which ignores the id and searches the whole library). Bazarr's source suggests this call waits until the work is done, so it follows the waiting rule of §5.4 |
 | `set_subtitle_profile(series_id? \| movie_id?, profile, confirm?)` | write | Preview shows the old and new profile names |
 
@@ -173,7 +173,7 @@ A value for another app's input is `invalid_input`. Each tool checks `<app>:read
 
 Today's list is 28 tools in 23 KB. The budget for all five apps with every write on is **48 KB** of descriptions plus input schemas, held by the same test (design.md §8). Each build step states its measured size, and a step that would pass the budget trims texts first. A deployment pays only for the apps it configures: Sonarr alone stays near today's size.
 
-Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB). Step 3 (#74), with Radarr's writes: 35 tools, 32.7 KB; Sonarr alone 28 tools, 24.3 KB.
+Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB). Step 3 (#74), with Radarr's writes: 35 tools, 32.7 KB; Sonarr alone 28 tools, 24.3 KB. Step 4 (#75), with Bazarr: 43 tools, 37.7 KB (Bazarr's eight tools are 5.0 KB); the two-app list is unchanged.
 
 ## 6. Per-app rules
 
@@ -221,7 +221,7 @@ Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tool
 | 1 | The rename alone: names, settings with the old names still read, pages and artwork, image and registry. Sonarr tools unchanged. **Built** (#62, 2.0 beta 1; the owner's mark in 2.0 beta 2, #67) |
 | 2 | The shared core, `app` on the shared tools, scopes and consent per app, Radarr reads. **Built** (#69): design.md §3.1, §5.6, §7, D27, D28 |
 | 3 | Radarr writes. **Built** (#74): design.md §3.1, §5.6, D29 |
-| 4 | Bazarr: reads, then the three writes |
+| 4 | Bazarr: reads, then the three writes. **Built** (#75): design.md §3.1, §5.7, D30 |
 | 5 | Profilarr |
 | 6 | Prowlarr |
 

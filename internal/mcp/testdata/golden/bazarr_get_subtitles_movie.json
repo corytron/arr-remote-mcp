@@ -1,0 +1,28 @@
+{
+  "missing": [
+    {
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "fr",
+      "name": "French"
+    }
+  ],
+  "monitored": true,
+  "movie_id": 3,
+  "profile": {
+    "name": "English and French",
+    "profile_id": 2
+  },
+  "subtitles": [
+    {
+      "embedded": false,
+      "file_size": 47000,
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "en",
+      "name": "English"
+    }
+  ],
+  "title": "Paper Moons",
+  "year": 2024
+}
