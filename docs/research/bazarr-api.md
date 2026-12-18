@@ -78,6 +78,7 @@ Contract: [multi-app.md](../multi-app.md) §6 (the Bazarr tools) and §5.4 (the 
 - **`score`** arrives as a string with a percent sign, or null. The client keeps a number in percent and null as absent. Bazarr's score is a percent of the best possible match for that kind of release, so it is comparable between rows but not between providers.
 - **Time zone.** `parsed_timestamp` is local time with no zone, in a C-locale form such as `12/17/26 12:12:52` (month/day/year). The zone is the `timezone` of `GET /system/status`. The client parses it in that zone and gives RFC 3339 UTC. If Bazarr reports a name this system does not know (for example `Undefined`), UTC is assumed and the page says so (`zone_assumed`). The format list also accepts four-digit years and ISO forms, in case a release changes the locale.
 - **A series filter costs a scan.** For `series_id` without an episode id, the client reads pages of 100 from the top, keeps the series' rows, and stops after 500 rows read. The page then reports how many rows it scanned, and `has_more` is true when it stopped before the end of the history.
+- **`total` ignores the filter.** With `episodeid` or `radarrid` the rows are that item's, but `total` is still the count of the whole history (seen live: an id with no history answers no rows and the full total). So for a filtered page the client reports only the rows it has, and says there may be more when the page came back full.
 - `description`, `subtitles_path` and `matches` are provider data and are untrusted text.
 
 ## 8. Language profiles and languages
@@ -170,6 +171,8 @@ Seen by a read-only `GET` on a running Bazarr 1.6 (shapes and field names only):
 - Auth: 401 without a key on the data routes, 200 for `/system/ping` and `/swagger.json`, 200 with the `X-API-KEY` header.
 - The shapes and type quirks of `/system/status`, `/badges`, `/system/health`, `/providers`, the two wanted lists, `/series`, `/movies`, `/episodes`, both history lists, the profiles, the language list, and `/system/jobs` (flags as strings, `score` with a percent sign, `year` as a string, a zone-less `parsed_timestamp`, `?status=` filtering on the server, the unfiltered queue being about a megabyte).
 - `length=-1` really returns the whole list, so every paged call sends a length.
+- History's `total` ignoring the filter (§7).
+- Every Bazarr read tool was then run through the server against that Bazarr, with a transport that refuses anything but `GET` (2026-12-18): `get_health`, `get_overview`, both wanted lists, the profiles, the job list in each status, and the subtitles and history of a series, an episode and a movie. That run found the `total` rule above, which the fake now follows.
 
 Taken from source or the swagger document only:
 - The `PATCH /series` and `PATCH /movies` action lists, and the claim that `search-wanted` ignores the id.

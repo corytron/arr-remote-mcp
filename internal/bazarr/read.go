@@ -265,7 +265,7 @@ func (c *Client) location(ctx context.Context) (*time.Location, string, bool, er
 }
 
 // EpisodeHistory is GET /episodes/history, newest first. With episodeID the
-// answer is that episode's. With seriesID Bazarr has no filter, so up to
+// answer is that episode's (its Total is then the rows known so far). With seriesID Bazarr has no filter, so up to
 // MaxHistoryScan rows are read, page by page, and the series' are kept; the
 // page then says how many rows it scanned, and HasMore is true when it
 // stopped before the end. With neither, it is the plain list.
@@ -291,8 +291,7 @@ func (c *Client) EpisodeHistory(ctx context.Context, seriesID, episodeID, start,
 			}
 			p.Entries = append(p.Entries, r.entry(loc))
 		}
-		p.Total = total
-		p.HasMore = start+len(rows) < total
+		p.Total, p.HasMore = filteredTotal(episodeID > 0, start, length, len(rows), total)
 		return p, nil
 	}
 	// A series filter: scan, newest first.
@@ -327,6 +326,18 @@ func (c *Client) EpisodeHistory(ctx context.Context, seriesID, episodeID, start,
 	return p, nil
 }
 
+// filteredTotal gives a history page's total and whether older rows exist.
+// Bazarr's total counts the whole history even when the call names one
+// episode or movie (seen on a real Bazarr 1.6), so with a filter the total
+// is only what is known, the rows up to this page, and a full page means
+// there may be more.
+func filteredTotal(filtered bool, start, length, rows, total int) (int, bool) {
+	if !filtered {
+		return total, start+rows < total
+	}
+	return start + rows, rows >= length
+}
+
 // MovieHistory is GET /movies/history, newest first, for one movie when
 // movieID is positive.
 func (c *Client) MovieHistory(ctx context.Context, movieID, start, length int) (HistoryPage, error) {
@@ -343,11 +354,11 @@ func (c *Client) MovieHistory(ctx context.Context, movieID, start, length int) (
 	if err != nil {
 		return HistoryPage{}, err
 	}
-	p := HistoryPage{Start: start, Length: length, Total: total, TimeZone: zone, ZoneAssumed: assumed, Entries: []HistoryEntry{}}
+	p := HistoryPage{Start: start, Length: length, TimeZone: zone, ZoneAssumed: assumed, Entries: []HistoryEntry{}}
 	for _, r := range rows {
 		p.Entries = append(p.Entries, r.entry(loc))
 	}
-	p.HasMore = start+len(rows) < total
+	p.Total, p.HasMore = filteredTotal(movieID > 0, start, length, len(rows), total)
 	return p, nil
 }
 
