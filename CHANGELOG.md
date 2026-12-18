@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 2.0 beta 4 (2026-12-18)
+
+Radarr's write tools: with a Radarr added, the server can now also change it, with a preview before every change. With Sonarr alone every call works as before; write answers now say which app they are from. To give a connection Radarr's write tools, reconnect Claude and approve them.
+
 ### Added
 - **Radarr's write tools (#74).** With Radarr configured and writes on, the nine write tools that Sonarr and Radarr share also work for Radarr: `run_command` (`MoviesSearch`, `RefreshMovie`, `RescanMovie`, `RssSync`, `DownloadedMoviesScan`, `RefreshMonitoredDownloads`, `CheckHealth`), `manual_import`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release`, `set_monitored` (a movie or a collection) and `rename_files`. New tools `add_movie` and `edit_movie`, and `delete_movie` when deleting is on. Every one previews first. Tested against a fake Radarr, not yet against a real one.
 - **Two new permissions, `radarr:write` and `radarr:delete` (#74).** Radarr's block on the consent page has a checkbox for changes (ticked by default) and, when deleting is on, one for deleting (unticked). A connection made before this release can read Radarr and nothing more: reconnect Claude to approve the write tools, then start a new chat.
