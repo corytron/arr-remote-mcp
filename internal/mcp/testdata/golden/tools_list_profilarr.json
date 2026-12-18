@@ -3579,7 +3579,7 @@
           "type": "integer"
         },
         "show": {
-          "description": "waiting (default: queued or running, which is Profilarr's schedule), finished, failed, or all",
+          "description": "waiting (default: queued or running, which is Profilarr's schedule), finished, failed (failed or cancelled), or all",
           "type": "string"
         }
       },

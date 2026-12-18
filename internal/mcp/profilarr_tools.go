@@ -324,7 +324,7 @@ const pullJobType = "pcd.sync"
 
 // ListProfilarrJobsIn is the list_profilarr_jobs input.
 type ListProfilarrJobsIn struct {
-	Show  string `json:"show,omitempty" jsonschema:"waiting (default: queued or running, which is Profilarr's schedule), finished, failed, or all"`
+	Show  string `json:"show,omitempty" jsonschema:"waiting (default: queued or running, which is Profilarr's schedule), finished, failed (failed or cancelled), or all"`
 	Limit int    `json:"limit,omitempty" jsonschema:"at most this many jobs; default 25, at most 100"`
 }
 
@@ -418,7 +418,7 @@ func (p *profilarrTools) listJobs(ctx context.Context, _ *sdk.CallToolRequest, i
 	for _, j := range match[:min(limit, len(match))] {
 		out.Jobs = append(out.Jobs, ProfilarrJobRow{JobID: j.ID, Type: Sanitize(j.Type), Status: Sanitize(j.State), Source: Sanitize(j.Source),
 			Created: sonarrTime(j.CreatedAt), Started: sonarrTime(j.StartedAt), Ended: sonarrTime(j.FinishedAt),
-			LastResult: Sanitize(j.Result), DurationMs: j.DurationMs})
+			LastResult: cutText(RedactURLs(Sanitize(j.Result)), 40), DurationMs: j.DurationMs})
 	}
 	out.Count = len(out.Jobs)
 	var notes []string
