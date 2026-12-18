@@ -9,6 +9,13 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 2.0 beta 2 (2026-12-18)
+
+A new icon. Nothing else changes from beta 1.
+
+### Changed
+- The icon is now three stacked layers under a spark, in the browser tab, on the sign-in and owner pages and as the connector icon. Beta 1 shipped with a stand-in. A client that cached the old icon may show it for a while (#67).
+
 ## 2.0 beta 1 (2026-12-17)
 
 The project is renamed `arr-remote-mcp`. Only names change: the tools, passkeys, connections and data carry over.
