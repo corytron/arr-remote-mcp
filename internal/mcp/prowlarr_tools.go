@@ -46,7 +46,7 @@ func (p *prowlarrTools) wt() waiter {
 	return waiter{p.locks, p.responseWait, p.poll, p.bg, func(ctx context.Context, id int) (sonarr.Command, error) {
 		c, err := p.c.CommandByID(ctx, id)
 		return sonarr.Command(c), err
-	}}
+	}, p.c.Invalidate}
 }
 
 func (p *prowlarrTools) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {

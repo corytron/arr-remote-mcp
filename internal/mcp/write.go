@@ -121,10 +121,22 @@ type waiter struct {
 	poll         time.Duration
 	bg           context.Context
 	byID         func(ctx context.Context, id int) (sonarr.Command, error)
+	// changed empties the app's read cache when a command is seen to have
+	// ended: what a command changes shows from then on, not when the cached
+	// lists run out (design §4; found while writing the cache simulation,
+	// #94). nil: nothing to empty.
+	changed func()
+}
+
+// ended is called when a command has been seen in a terminal state.
+func (w waiter) ended() {
+	if w.changed != nil {
+		w.changed()
+	}
 }
 
 func (w *writes) wt() waiter {
-	return waiter{w.locks, w.responseWait, w.poll, w.bg, w.c.CommandByID}
+	return waiter{w.locks, w.responseWait, w.poll, w.bg, w.c.CommandByID, w.c.Invalidate}
 }
 
 func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
@@ -165,6 +177,7 @@ func (w waiter) await(ctx context.Context, started time.Time, cmd sonarr.Command
 		}
 		cmd = next
 	}
+	w.ended()
 	return cmd, true
 }
 
@@ -218,6 +231,7 @@ func (w waiter) releaseAll(keys []string, cmd sonarr.Command, ended bool, log fu
 			}
 			cmd = next
 		}
+		w.ended()
 		log(cmd, true)
 	}()
 }

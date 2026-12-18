@@ -382,3 +382,57 @@ func TestTransportErrorHasNoQuery(t *testing.T) {
 		t.Fatalf("detail = %q", se.Detail)
 	}
 }
+
+// A write whose caller leaves while it is in flight still runs to its
+// answer: the app may already have taken it. A read is still given up.
+func TestWriteOutlivesItsCaller(t *testing.T) {
+	quickRetry(t)
+	release := make(chan struct{})
+	s := newStub(t, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"id":1}`))
+		case <-r.Context().Done():
+		}
+	})
+	c, err := New(Config{App: "sonarr", URL: s.URL, APIKey: "k", Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		before := s.total()
+		go func() { done <- c.Do(ctx, method, "/command", nil, nil, nil, 5*time.Second) }()
+		for start := time.Now(); s.total() == before; time.Sleep(time.Millisecond) {
+			if time.Since(start) > 5*time.Second {
+				t.Fatalf("%s: never reached the app", method)
+			}
+		}
+		cancel()
+		if method == http.MethodGet {
+			if err := <-done; err == nil {
+				t.Fatal("a read went on after its caller left")
+			}
+			continue
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("the write was given up when its caller left: %v", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+		close(release)
+		if err := <-done; err != nil {
+			t.Fatalf("the write: %v", err)
+		}
+	}
+	// A caller that had already left sends nothing.
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	before := s.total()
+	err = c.Do(gone, http.MethodPost, "/command", nil, nil, nil, 5*time.Second)
+	if KindOf(err) != KindUnreachable || s.total() != before {
+		t.Fatalf("a write after its caller left: %v, %d requests", err, s.total()-before)
+	}
+}

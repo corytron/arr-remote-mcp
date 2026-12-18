@@ -40,7 +40,7 @@ func (w *radarrWrites) wt() waiter {
 	return waiter{w.locks, w.responseWait, w.poll, w.bg, func(ctx context.Context, id int) (sonarr.Command, error) {
 		c, err := w.c.CommandByID(ctx, id)
 		return sonarr.Command(c), err
-	}}
+	}, w.c.Invalidate}
 }
 
 func (w *radarrWrites) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {

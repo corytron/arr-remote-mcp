@@ -23,5 +23,6 @@ Remote MCP server for Sonarr (Go, public, Apache-2.0). Sister of `corytron/truen
 - claude.ai silently leaves out a tool whose input or output schema has a map (`additionalProperties` as a schema): use a list of `{key, value}` objects. `TestNoMapSchemas` guards it (#53).
 - The registry `server.json` needs a concrete transport URL with a scheme.
 - gitleaks flags secret-looking test fixtures: build them from parts.
+- Monte Carlo replays (design §8, D33): `waitsim`, `cachesim`, `scopesim` and `tokensim` live in `~/projects/gpu-toolkit`, and each port follows the Go code. A change to the waiting rule or the locks, the read cache, the scope rules or the token lifecycle changes the port in the same piece of work, and the 50 stored traces are emitted again (`--emit-traces 50`); a full check is 2,000 traces through `<TOOL>_TRACES=<dir>`. A random number in a trace can happen to contain a private value: `tools/check.sh secrets` says so, and that trace is swapped for another.
 
 Layout: `cmd/arr-remote-mcp/`, `internal/{sonarr,mcp,oauth,passkey,session,config,datafmt,web,cli,termqr}/`, `test/fake/`, `deploy/` (templates with placeholders), `tools/`, `docs/`, `local/`.
