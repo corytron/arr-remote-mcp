@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 2.0 beta 8 (2026-12-18)
+
+Three fixes found by simulating millions of random timelines of the server's waiting, caching and permission rules and replaying them against the real code (#94). The one that matters most: a command could be started twice when a connection dropped at the moment it was sent. No new tools, and nothing to change in the configuration; Claude does not need to reconnect.
+
 ### Fixed
 - **A command could be started twice when the caller disconnected at the wrong moment (#94).** If a connection dropped while a command was being sent to Sonarr, Radarr or Prowlarr, the server answered "unreachable" and freed the item, although the app had taken the command; a second call could then start it again. A write that is on its way is no longer given up when the caller disconnects.
 - **A list could show the state from before a command for up to 30 seconds after the command finished (#94).** The read cache is now also emptied when a command, or a Profilarr pull, is seen to have ended.
