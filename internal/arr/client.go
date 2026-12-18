@@ -364,7 +364,14 @@ func (c *Client) send(ctx context.Context, method, path string, q url.Values, bo
 					continue
 				}
 			}
-			return nil, &Error{Kind: KindUnreachable, Detail: c.scrub(err.Error()), Timeout: isTimeout(err)}
+			// The detail is logged: it names the route, never the query
+			// string, which can hold what the user searched for.
+			detail := err.Error()
+			var ue *url.Error
+			if errors.As(err, &ue) && ue.Err != nil {
+				detail = method + " " + path + ": " + ue.Err.Error()
+			}
+			return nil, &Error{Kind: KindUnreachable, Detail: c.scrub(detail), Timeout: isTimeout(err)}
 		}
 		if (resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusGatewayTimeout) && canRetry() {
 			retried = true

@@ -1283,7 +1283,7 @@ func commandOut(c sonarr.Command) CommandOut {
 	}
 	return CommandOut{CommandID: c.ID, Name: Sanitize(name), Status: Sanitize(c.Status), Result: Sanitize(c.Result),
 		Queued: sonarrTime(c.Queued), Started: sonarrTime(c.Started), Ended: sonarrTime(c.Ended),
-		DurationSeconds: durationSeconds(c.Duration), Message: Sanitize(c.Message)}
+		DurationSeconds: durationSeconds(c.Duration), Message: RedactURLs(Sanitize(c.Message))}
 }
 
 // durationSeconds reads a .NET TimeSpan ("[d.]hh:mm:ss[.fffffff]").

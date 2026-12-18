@@ -540,7 +540,13 @@ func (p *prowlarrTools) setIndexerEnabled(ctx context.Context, req *sdk.CallTool
 	defer cancel()
 	if err := p.c.SetIndexersEnabled(wctx, change, in.Enabled); err != nil {
 		p.log.Warn("set_indexer_enabled finish", "app", AppProwlarr, "outcome", "error", "kind", prowlarr.KindOf(err), "client_id", client)
-		return fail(p.err("set_indexer_enabled", "", err))
+		terr := p.err("set_indexer_enabled", "", err)
+		var te *toolError
+		if k := prowlarr.KindOf(err); k != prowlarr.KindRejected && k != prowlarr.KindUnauthorized && k != prowlarr.KindNotFound && errors.As(terr, &te) {
+			// The request may have reached Prowlarr before it failed.
+			return fail(&toolError{te.Code, te.Message + " The change may still have been applied: list_indexers shows the state Prowlarr holds."})
+		}
+		return fail(terr)
 	}
 	out.Confirmed, out.Status = true, "done"
 	now, err := p.c.Indexers(ctx) // report what is now stored
