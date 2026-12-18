@@ -1,8 +1,9 @@
 // Package radarr is the Radarr API client on the shared core in internal/arr
-// (multi-app.md §5.2, §6). This step has reads only: no method here sends a
-// POST, PUT or DELETE. No type in the package has a field for a download
-// URL, magnet, guid URL, indexer URL, image URL or provider setting
-// (`fields`): what is not declared is never decoded.
+// (multi-app.md §5.2, §6): reads in read.go, and the narrow writes of
+// write.go, queue_write.go, release.go and monitor.go. No type in the
+// package has a field for a download URL, magnet, guid URL, indexer URL,
+// image URL or provider setting (`fields`): what is not declared is never
+// decoded.
 package radarr
 
 import (
