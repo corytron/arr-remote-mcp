@@ -304,6 +304,10 @@ func (w *writes) grabRelease(ctx context.Context, req *sdk.CallToolRequest, in G
 		return fail(busy("this release"))
 	}
 	defer w.locks.unlock(lock)
+	// Another confirm may have grabbed it between the read above and the lock.
+	if _, ok := w.cache().get(in.ReleaseKey); !ok {
+		return fail(expired())
+	}
 	client := clientOf(req)
 	w.log.Warn("grab_release start", "title", short(e.sum.Title), "indexer_id", e.indexerID, "allow_rejected", in.AllowRejected, "client_id", client)
 	err := w.c.GrabRelease(ctx, e.guid, e.indexerID)

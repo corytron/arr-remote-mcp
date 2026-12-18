@@ -294,3 +294,55 @@ func TestTwoAppScopes(t *testing.T) {
 		t.Fatalf("widening refresh: %d %v", c, out)
 	}
 }
+
+// An app's delete box (D8, D29): offered only while deleting is on and only
+// to a request that reads that app; unticked it grants nothing; a forged
+// tick without the app's read scope, or while deleting is off, is ignored.
+func TestTwoAppDeleteBox(t *testing.T) {
+	both := []string{"sonarr", "radarr"}
+	e := newEnvScopes(t, NewMemStore(), ScopesFor(both, true, true))
+	e.login()
+	f, page := e.consent(e.authParams(map[string]string{"scope": "sonarr:read radarr:read"}))
+	for _, w := range []string{`name="allow_delete"`, `name="allow_radarr_delete"`, "Delete movies (and, when asked, their files)"} {
+		if !strings.Contains(page, w) {
+			t.Fatalf("consent page lacks %q", w)
+		}
+	}
+	// Nothing ticked: no write, no delete.
+	code, tok := e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
+	if code != 200 || tok["scope"] != "sonarr:read radarr:read" {
+		t.Fatalf("nothing ticked: %d %v", code, tok["scope"])
+	}
+	// Radarr's delete ticked: only that.
+	f, _ = e.consent(e.authParams(map[string]string{"scope": "sonarr:read radarr:read"}))
+	f.Set("allow_radarr_delete", "1")
+	code, tok = e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
+	if code != 200 || tok["scope"] != "sonarr:read radarr:read radarr:delete" {
+		t.Fatalf("radarr delete ticked: %d %v", code, tok["scope"])
+	}
+	// A request that does not read Radarr: no box, and a forged tick is ignored.
+	f, page = e.consent(e.authParams(map[string]string{"scope": "sonarr:read"}))
+	if strings.Contains(page, "allow_radarr_delete") {
+		t.Fatal("Radarr's delete box offered to a request that does not read Radarr")
+	}
+	f.Set("allow_radarr_delete", "1")
+	f.Set("allow_radarr_write", "1")
+	_, tok = e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
+	if strings.Contains(tok["scope"].(string), "radarr") {
+		t.Fatalf("radarr granted unasked: %v", tok["scope"])
+	}
+
+	// Deleting off: no delete box for either app, and a forged tick is ignored.
+	off := newEnvScopes(t, NewMemStore(), ScopesFor(both, true, false))
+	off.login()
+	f, page = off.consent(off.authParams(map[string]string{"scope": "sonarr:read radarr:read"}))
+	if strings.Contains(page, "allow_delete") || strings.Contains(page, "allow_radarr_delete") {
+		t.Fatal("a delete box is offered while deleting is off")
+	}
+	f.Set("allow_radarr_delete", "1")
+	f.Set("allow_delete", "1")
+	_, tok = off.exchange(off.approve(f, "approve").Query().Get("code"), nil)
+	if strings.Contains(tok["scope"].(string), "delete") {
+		t.Fatalf("delete granted while off: %v", tok["scope"])
+	}
+}
