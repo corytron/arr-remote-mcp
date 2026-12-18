@@ -1,0 +1,13 @@
+{
+  "app": "radarr",
+  "changes": [
+    "movie: unmonitored → monitored"
+  ],
+  "confirmed": true,
+  "movie_id": 5,
+  "movie_title": "Midnight Ferry",
+  "not_applied": [],
+  "target": "movie",
+  "title": "Midnight Ferry",
+  "year": 2027
+}

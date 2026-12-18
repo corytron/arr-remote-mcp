@@ -61,6 +61,7 @@ type MoviePreview struct {
 	InLibrary  bool   `json:"inLibrary"`
 	MovieID    int    `json:"movieId,omitempty"`    // the library id when InLibrary
 	Collection string `json:"collection,omitempty"` // the collection's title, if any
+	Folder     string `json:"folder,omitempty"`     // the folder name Radarr would give it
 }
 
 // lookupTMDB is GET /movie/lookup/tmdb?tmdbId= read raw: the object must be
@@ -114,12 +115,13 @@ func (c *Client) LookupByTMDB(ctx context.Context, tmdbID int) (MoviePreview, er
 		Year       int            `json:"year"`
 		Status     string         `json:"status"`
 		Collection *CollectionRef `json:"collection"`
+		Folder     string         `json:"folder"`
 	}
 	b, _ := json.Marshal(obj)
 	if err := json.Unmarshal(b, &p); err != nil {
 		return MoviePreview{}, &arr.Error{App: App, Kind: KindBadResponse, Detail: "lookup: decode: " + err.Error()}
 	}
-	out := MoviePreview{TmdbID: tmdbID, Title: p.Title, Year: p.Year, Status: p.Status, InLibrary: p.ID > 0, MovieID: p.ID}
+	out := MoviePreview{TmdbID: tmdbID, Title: p.Title, Year: p.Year, Status: p.Status, InLibrary: p.ID > 0, MovieID: p.ID, Folder: p.Folder}
 	if p.Collection != nil {
 		out.Collection = p.Collection.Title
 	}

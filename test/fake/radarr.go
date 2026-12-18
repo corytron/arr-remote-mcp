@@ -37,6 +37,8 @@ type Radarr struct {
 	// unreadable; Slow delays every answer.
 	Down, Garbage bool
 	Slow          time.Duration
+	// RecycleBin is the path GET /config/mediamanagement reports ("" = none).
+	RecycleBin string
 
 	movies      []*rdMovie
 	collections []*rdCollection

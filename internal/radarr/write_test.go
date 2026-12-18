@@ -177,8 +177,8 @@ func TestLookupByTMDB(t *testing.T) {
 		id   int
 		want MoviePreview
 	}{
-		{800010, MoviePreview{TmdbID: 800010, Title: "Night Market", Year: 2024, Status: "released"}},
-		{800090, MoviePreview{TmdbID: 800090, Title: "Lighthouse Letters III", Year: 2027, Status: "released", Collection: "Lighthouse Collection"}},
+		{800010, MoviePreview{TmdbID: 800010, Title: "Night Market", Year: 2024, Status: "released", Folder: "Night Market (2024)"}},
+		{800090, MoviePreview{TmdbID: 800090, Title: "Lighthouse Letters III", Year: 2027, Status: "released", Collection: "Lighthouse Collection", Folder: "Lighthouse Letters III (2027)"}},
 		{800001, MoviePreview{TmdbID: 800001, Title: "The Lighthouse Letters", Year: 2019, Status: "released", InLibrary: true, MovieID: 1, Collection: "Lighthouse Collection"}},
 	} {
 		got, err := c.LookupByTMDB(ctx, tc.id)
