@@ -57,6 +57,17 @@
           "isSecret": true
         },
         {
+          "name": "ARR_MCP_PROFILARR_URL",
+          "description": "Optional: Profilarr 2.x's URL as this container reaches it, http://<host>:6868",
+          "isRequired": false
+        },
+        {
+          "name": "ARR_MCP_PROFILARR_API_KEY",
+          "description": "Profilarr API key (Settings > Security), scoped: read on System, Databases and Jobs, write on Databases for the pull; required with ARR_MCP_PROFILARR_URL",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
           "name": "ARR_MCP_ENABLE_DELETE",
           "description": "true turns on delete_series (off by default)",
           "isRequired": false

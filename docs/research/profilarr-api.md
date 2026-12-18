@@ -120,6 +120,8 @@ Profiles, formats, regular expressions, delay profiles and naming are not in the
 
 Read-only `GET` on a real Profilarr 2.3:
 - `/status`, `/databases`, `/backups` and a job by id answered as described. Job ids of other types than a pull could be read.
+- A scheduled job stays `queued` between runs, with no start or end time, and keeps the `result` of its last run. So a result on a job that has not finished is the previous run's, and the tool says so.
+- Every Profilarr read tool was then run through the server against that Profilarr, with a transport that refuses anything but `GET` (2026-12-18).
 - `/status` and `/databases` differ in naming and in how booleans and `sync_strategy` are written (sections 2 and 4).
 - `/health` is public, and every other path answered 401 without a key. A wrong key gets 401 after a short delay (a hash check).
 - The live `openapi.json` listed the same 20 operations as the source.
