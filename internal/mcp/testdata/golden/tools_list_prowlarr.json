@@ -8690,6 +8690,9 @@
             "array"
           ]
         },
+        "note": {
+          "type": "string"
+        },
         "status": {
           "description": "done, or not_applied when a change did not hold",
           "type": "string"

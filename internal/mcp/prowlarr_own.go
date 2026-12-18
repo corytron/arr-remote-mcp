@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/corytron/arr-remote-mcp/internal/oauth"
@@ -437,7 +438,7 @@ func (p *prowlarrTools) searchIndexers(ctx context.Context, req *sdk.CallToolReq
 		if len(out.Results) == limit {
 			break
 		}
-		out.Results = append(out.Results, SearchResultOut{Title: Sanitize(r.Title), Indexer: Sanitize(r.Indexer), IndexerID: r.IndexerID,
+		out.Results = append(out.Results, SearchResultOut{Title: RedactURLs(Sanitize(r.Title)), Indexer: Sanitize(r.Indexer), IndexerID: r.IndexerID,
 			Protocol: Sanitize(r.Protocol), SizeBytes: r.Size, AgeHours: math.Round(r.AgeHours*10) / 10, Published: sonarrTime(r.PublishDate),
 			Seeders: r.Seeders, Leechers: r.Leechers, Categories: strs(r.Categories)})
 	}
@@ -474,6 +475,7 @@ type SetIndexerEnabledOut struct {
 	Changed    []string        `json:"changed,omitempty" jsonschema:"names now in the wanted state; untrusted text"`
 	NotApplied []string        `json:"not_applied,omitempty" jsonschema:"names Prowlarr did not change; untrusted text"`
 	Status     string          `json:"status,omitempty" jsonschema:"done, or not_applied when a change did not hold"`
+	Note       string          `json:"note,omitempty"`
 }
 
 func (p *prowlarrTools) setIndexerEnabled(ctx context.Context, req *sdk.CallToolRequest, in SetIndexerEnabledIn) (*sdk.CallToolResult, SetIndexerEnabledOut, error) {
@@ -532,16 +534,23 @@ func (p *prowlarrTools) setIndexerEnabled(ctx context.Context, req *sdk.CallTool
 	}
 	client := clientOf(req)
 	p.log.Warn("set_indexer_enabled start", "app", AppProwlarr, "enabled", in.Enabled, "indexer_ids", change, "client_id", client)
-	if err := p.c.SetIndexersEnabled(ctx, change, in.Enabled); err != nil {
+	// The change runs on a context the caller cannot cancel, with its own
+	// deadline: a call that ends mid-request must not free the locks while
+	// Prowlarr may still apply it.
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if err := p.c.SetIndexersEnabled(wctx, change, in.Enabled); err != nil {
 		p.log.Warn("set_indexer_enabled finish", "app", AppProwlarr, "outcome", "error", "kind", prowlarr.KindOf(err), "client_id", client)
 		return fail(p.err("set_indexer_enabled", "", err))
 	}
+	out.Confirmed, out.Status = true, "done"
 	now, err := p.c.Indexers(ctx) // report what is now stored
 	if err != nil {
+		// The change is made: a failed re-read must not turn it into an error.
 		p.log.Warn("set_indexer_enabled finish", "app", AppProwlarr, "outcome", "applied, re-read failed", "client_id", client)
-		return fail(p.err("set_indexer_enabled", "", err))
+		out.Note = "The change was sent, but Prowlarr could not be read back; list_indexers shows the state it holds."
+		return nil, out, nil
 	}
-	out.Confirmed, out.Status = true, "done"
 	for _, id := range change {
 		i := slices.IndexFunc(now, func(ix prowlarr.Indexer) bool { return ix.ID == id })
 		name := Sanitize(byID[id].Name)

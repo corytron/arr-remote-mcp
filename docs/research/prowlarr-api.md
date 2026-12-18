@@ -24,7 +24,7 @@ Each fact below is marked **[src]** (read in source or the OpenAPI document), **
 
 | Call | Fields kept |
 |---|---|
-| `GET /system/status` | The shared status type (`version`, `appName`, `instanceName`, `startTime` and similar). Version 3.2.0.5840, SQLite, Docker, forms auth [live] |
+| `GET /system/status` | The shared status type (`version`, `appName`, `instanceName`, `startTime` and similar). Seen on 3.2.0.5840 [live] |
 | `GET /health` | `[{source, type, message, wikiUrl}]`, as Sonarr's. `wikiUrl` is decoded by the client, but the tools leave it out of Prowlarr's issues (no-URL rule in the output) |
 
 - A Prowlarr with no enabled indexer reports an `error` from the source `IndexerCheck`, "No indexers enabled, Prowlarr will not return search results" [live]. Health messages are sanitised like any other third-party text.
@@ -139,14 +139,14 @@ Prowlarr creates a matching Torznab or Newznab indexer in Sonarr and Radarr. Its
 
 ## 12. Seen live and not seen
 
-**Seen with read-only calls against a real Prowlarr 3.2.0.5840** (an empty instance first, then one with indexers of three kinds, linked apps and download clients):
+**Seen with read-only calls against a real Prowlarr 3.2.0.5840** (first with no indexers, then with indexers, linked apps and download clients set up):
 - Auth and base path: 401 without a key, `/api/v1`, `/ping` unauthenticated.
 - `/system/status`, `/health`, `/indexer`, `/indexerstatus` (empty), `/indexerstats` (including `userAgents`), `/applications`, `/appprofile`, `/command`, `/history` (including paging, `sortKey` not validated, and the filter taking numbers only), `/indexer/schema` (size, field privacy counts), `/indexer/categories`.
-- Secrets: a private tracker's cookie and the API keys of both Newznab indexers came back masked. The one clear field that looked like a secret was `userAgent`, which is not. Application and download client API keys were masked; user names were clear.
+- Secrets: indexer cookies and API keys came back masked, and so did application and download client API keys. Other settings, user names among them, came back in clear, which is why no `fields` value is ever passed on (section 9).
 - The shape of a synced indexer in the other apps, and that every indexer was present in both.
-- Search: **one approved `GET /search` on 2026-12-17**, sent with the owner's OK because it queries outside indexers. It was a single call with a blank query and `type=search`, once across all indexers and once for one indexer by id. It confirmed the row keys, the key-bearing links and the per-indexer `limit`.
+- Search: **`GET /search` was tried once on 2026-12-17**, with the owner's OK because it queries outside indexers: a blank query with `type=search`, across all indexers and then for one indexer by id. It confirmed the row keys, the key-bearing links and the per-indexer `limit`.
 
-**Writes: none was sent to a real Prowlarr.** The only non-`GET` calls in the tests go to the fake in `test/fake`: `POST /command` and `PUT /indexer/bulk`. The one search above is the only call that left the read-only rule, and it changed nothing in Prowlarr beyond its own query counters and history.
+**Writes: none was sent to a real Prowlarr.** The only non-`GET` calls in the tests go to the fake in `test/fake`: `POST /command` and `PUT /indexer/bulk`. The search above is the only thing that left the read-only rule, and it changed nothing in Prowlarr beyond its own query counters and history.
 
 **Not seen, from source only:**
 - A failing indexer's status row (`disabledTill`, `mostRecentFailure`, `initialFailure`) and how it looks in the embedded `status`. The fake follows the document.
