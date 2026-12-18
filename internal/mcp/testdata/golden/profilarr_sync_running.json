@@ -1,0 +1,22 @@
+{
+  "app": "profilarr",
+  "confirmed": true,
+  "database_id": 1,
+  "effects": [
+    "Profilarr pulls the linked repository of this database now. What it then pushes to the apps follows its own sync settings."
+  ],
+  "enabled": true,
+  "job": {
+    "created": "2026-12-18T12:00:00Z",
+    "finished": false,
+    "job_id": 41,
+    "status": "queued",
+    "type": "pcd.sync"
+  },
+  "job_id": 41,
+  "last_pull": "2026-12-17T09:30:00Z",
+  "name": "Fake Database One",
+  "note": "get_profilarr_job reads the result.",
+  "status": "running",
+  "sync_strategy": "auto"
+}

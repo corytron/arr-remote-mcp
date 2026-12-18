@@ -1,0 +1,33 @@
+{
+  "app": "profilarr",
+  "counts": {
+    "error": 1,
+    "notice": 0,
+    "warning": 0
+  },
+  "issues": [
+    {
+      "message": "Profilarr failed to sync to Fake Radarr App (radarr).",
+      "source": "sync",
+      "type": "error"
+    }
+  ],
+  "linked_apps": [
+    {
+      "name": "Fake Sonarr App",
+      "profiles": 4,
+      "state": "idle",
+      "type": "sonarr"
+    },
+    {
+      "name": "Fake Radarr App",
+      "profiles": 5,
+      "state": "failed",
+      "type": "radarr"
+    }
+  ],
+  "profilarr": {
+    "reachable": true,
+    "version": "2.3.1"
+  }
+}

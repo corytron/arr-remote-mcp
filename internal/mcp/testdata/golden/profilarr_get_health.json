@@ -1,0 +1,27 @@
+{
+  "app": "profilarr",
+  "counts": {
+    "error": 0,
+    "notice": 0,
+    "warning": 0
+  },
+  "issues": [],
+  "linked_apps": [
+    {
+      "name": "Fake Sonarr App",
+      "profiles": 4,
+      "state": "idle",
+      "type": "sonarr"
+    },
+    {
+      "name": "Fake Radarr App",
+      "profiles": 5,
+      "state": "idle",
+      "type": "radarr"
+    }
+  ],
+  "profilarr": {
+    "reachable": true,
+    "version": "2.3.1"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "app": "profilarr",
+  "confirmed": false,
+  "database_id": 1,
+  "effects": [
+    "Profilarr pulls the linked repository of this database now. What it then pushes to the apps follows its own sync settings."
+  ],
+  "enabled": true,
+  "last_pull": "2026-12-17T09:30:00Z",
+  "name": "Fake Database One",
+  "sync_strategy": "auto"
+}

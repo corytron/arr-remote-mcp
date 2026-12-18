@@ -1,0 +1,38 @@
+{
+  "apps": [
+    {
+      "name": "Fake Sonarr App",
+      "state": "idle",
+      "type": "sonarr"
+    },
+    {
+      "name": "Fake Radarr App",
+      "state": "idle",
+      "type": "radarr"
+    }
+  ],
+  "databases": [
+    {
+      "database_id": 1,
+      "enabled": true,
+      "last_pull": "2026-12-17T09:30:00Z",
+      "name": "Fake Database One",
+      "sync_strategy": "auto"
+    },
+    {
+      "database_id": 2,
+      "enabled": true,
+      "last_pull": "2026-12-12T18:45:00Z",
+      "name": "Fake Database Two",
+      "sync_strategy": "manual"
+    }
+  ],
+  "jobs": {
+    "active": 0,
+    "queued": 1
+  },
+  "status": {
+    "reachable": true,
+    "version": "2.3.1"
+  }
+}
