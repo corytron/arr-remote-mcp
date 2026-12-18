@@ -231,12 +231,20 @@ func NewServer(o Options) *sdk.Server {
 		instr += "For a general \"what is going on\" question start with get_overview: one call covers every app's health, queue, stuck imports, " +
 			"what is coming up and wanted counts. Where a tool takes several downloads (download_ids, downloads), pass them in one call instead of one call each. "
 	}
-	if o.Writes && o.Sonarr != nil {
-		instr += "It can add and edit series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
+	// What it can change, named after the configured libraries.
+	var things, thing []string
+	if o.Sonarr != nil {
+		things, thing = append(things, "series"), append(thing, "a series")
+	}
+	if o.Radarr != nil {
+		things, thing = append(things, "movies"), append(thing, "a movie")
+	}
+	if o.Writes && len(things) > 0 {
+		instr += "It can add and edit " + strings.Join(things, " and ") + ", change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
 			"rename files, only when the user asks (preview first). "
 	}
-	if o.Delete && o.Sonarr != nil {
-		instr += "It can delete a series, only after the user says yes to the preview's question. "
+	if o.Delete && len(thing) > 0 {
+		instr += "It can delete " + strings.Join(thing, " or ") + ", only after the user says yes to the preview's question. "
 	}
 	s := sdk.NewServer(&sdk.Implementation{Name: "arr-remote-mcp", Title: "Arr", Version: o.Version,
 		WebsiteURL: "https://github.com/corytron/arr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
