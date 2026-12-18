@@ -51,7 +51,7 @@ The server logs in to Sonarr with one **API key** (§4). Sonarr has no narrower 
 
 - It calls only Sonarr's `/api/v3` reads, an allowlist of commands, adding a series, manual import and, when you turn it on, deleting a series (D13). There is no generic pass-through.
 - It never edits series, profiles, indexers, download clients or Sonarr's settings, never renames or moves files, and never reads provider settings (the `fields` of indexers and clients, where passwords live) into what Claude sees.
-- A write needs the `sonarr:write` permission, which you approve on the consent page (and can leave unticked for a read-only connection). Deleting needs `sonarr:delete`, which exists only when you turn deleting on.
+- A write needs the app's write permission (`sonarr:write`, and `radarr:write` if you add Radarr), which you approve on the consent page (and can leave unticked for a read-only connection). Deleting needs `sonarr:delete` or `radarr:delete`, which exist only when you turn deleting on.
 
 > **Important:** because the key is full access, anyone who stole it from the container could do anything in Sonarr. Keep the container on a private network, give it the key as a file where you can, and regenerate the key in Sonarr (Part 1) if you suspect a leak. See [SECURITY.md](../SECURITY.md).
 
@@ -247,7 +247,7 @@ Open the log. Within a few seconds of the start you should see:
 
 - `"msg":"listening"` with `"resource":"https://arr-mcp.example.net/mcp"` and the version
 - an INFO line `writes enabled: add_series, run_command and manual_import (preview first)` (or `writes disabled … read-only tools only`)
-- an INFO line `delete disabled (set ARR_MCP_ENABLE_DELETE=true to enable delete_series)`, or, if you turned deleting on, a WARN line `delete enabled: …`
+- an INFO line `delete disabled (set ARR_MCP_ENABLE_DELETE=true to enable delete_series)`, or, if you turned deleting on, a WARN line `delete enabled: …`. With more than Sonarr configured, the two lines name each app's permission instead (`writes enabled (preview first): each app's write tools need its write scope`)
 - a WARN line `passkey: no passkey enrolled; a one-time setup code was written to stderr`, and the code itself (you need it in Part 6, not now)
 
 If the log instead shows `configuration error: …`, the lines after it list every mistake; see [Troubleshooting](#12-troubleshooting). Whether the server can actually talk to Sonarr is shown later, on the **Connected apps** page (Part 6), in the status strip: **Reachable**, with Sonarr's version, or **Not connected**.
@@ -571,21 +571,25 @@ For a scheduled Claude task, set the read tools to **Always allow** in the conne
 
 ## Adding Radarr
 
-Optional. From 2.0 beta 3 the same server can also read one Radarr: the movie library and its collections, Radarr's health, queue and stuck imports, calendar, wanted movies, history and blocklist. **Radarr is read only for now**: nothing here adds, searches for, imports or deletes a movie.
+Optional. From 2.0 beta 3 the same server can also read one Radarr: the movie library and its collections, Radarr's health, queue and stuck imports, calendar, wanted movies, history and blocklist. From 2.0 beta 4 it can also change it, with a preview before every change: add and edit a movie, change monitoring (of a movie or a collection), run Radarr's commands, search and grab a release, manage the queue and blocklist, import a stuck download and rename files. Deleting a movie is off unless you turn deleting on.
 
 1. **Get Radarr's API key:** in Radarr, **Settings → General → Security → API Key**. As with Sonarr, it is full access to Radarr, so give it to the container as a file where you can.
 2. **Add two settings** (Part 3, "Changing a value later"): `ARR_MCP_RADARR_URL`, Radarr as the container sees it (the rules of Part 1, Step 2 apply: `http://192.0.2.8:7878`, never `localhost`), and `ARR_MCP_RADARR_API_KEY_FILE` (or `ARR_MCP_RADARR_API_KEY`). In the Compose template they are the commented Radarr lines.
 3. **Restart the container.** The log says `radarr reachable` with Radarr's version, and the **Connected apps** page shows a second tile.
-4. **Reconnect Claude.** A connection made before Radarr was added keeps what it was granted and nothing more, so Radarr's tools answer `insufficient_scope` until you reconnect: in Claude, disconnect the connector and connect it again (Part 7). The consent page now has a block for each app; approve it. Then start a new chat, because a chat keeps the tool list it started with.
+4. **Reconnect Claude.** A connection made before Radarr was added keeps what it was granted and nothing more, so Radarr's tools answer `insufficient_scope` until you reconnect: in Claude, disconnect the connector and connect it again (Part 7). The consent page now has a block for each app. Radarr's block has its own checkbox for changes, ticked by default ("Add and edit movies, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files", `radarr:write`): untick it to keep Radarr read only. If deleting is on it also has an unticked "Delete movies (and, when asked, their files)" (`radarr:delete`). Then start a new chat, because a chat keeps the tool list it started with. The same goes for a connection made on 2.0 beta 3: it can read Radarr, and it gets Radarr's write tools only after you reconnect and approve them.
 
 What changes for Claude with two apps:
 
 - **Tools that both apps have take `app`** (`sonarr` or `radarr`): `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist` and `parse_release`. With one app configured, `app` is optional.
-- **Four tools are Radarr's own:** `list_movies`, `get_movie`, `lookup_movie` and `list_collections`.
+- **The write tools that both apps have take `app` too:** `run_command`, `manual_import`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release`, `set_monitored` and `rename_files`. Every preview and answer says which app it is for.
+- **Seven tools are Radarr's own:** `list_movies`, `get_movie`, `lookup_movie` and `list_collections`, and the writes `add_movie`, `edit_movie` and (only when deleting is on) `delete_movie`.
+- **Monitoring a collection adds movies.** `set_monitored` with a `collection_id` makes Radarr add the collection's movies that are missing from the library. The preview lists them first; Radarr adds them itself after the confirm. `add_movie` adds one movie and never a collection.
 - **`get_overview` reports on both**, one section per app. An app that the connection was not granted is named in `not_granted` and nothing else about it is returned.
 - Movies are named by Radarr's numeric `movie_id`, series by Sonarr's `series_id`; the server refuses an id sent to the wrong app.
 
-`ARR_MCP_ENABLE_WRITES` and `ARR_MCP_ENABLE_DELETE` are switches for the whole server. Today they only matter for Sonarr; when Radarr's write tools arrive they will cover those too.
+`ARR_MCP_ENABLE_WRITES` and `ARR_MCP_ENABLE_DELETE` are switches for the whole server: they cover Sonarr's and Radarr's tools alike. To allow changes in one app and not the other, leave the switch on and untick the other app's checkbox on the consent page.
+
+Radarr's write tools were tested against a fake Radarr, not yet against a real one. Each shows a preview before it changes anything.
 
 To run the server for Radarr alone, take out everything of Sonarr's, not only its address: in `compose.yaml` comment out `ARR_MCP_SONARR_URL`, `ARR_MCP_SONARR_API_KEY_FILE`, the `- sonarr_api_key` line under the service's `secrets` and the `sonarr_api_key` block under the top-level `secrets`. A Sonarr key left without its address stops the start with an error that says so.
 
@@ -738,7 +742,7 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 ## 14. Limits
 
 - **One owner, one Sonarr, one Radarr.** No multiple users and no several instances of an app.
-- **Sonarr, and Radarr read only.** Radarr's writes (adding a movie, searching, importing) are a later step, and so are Prowlarr, Bazarr and Profilarr ([the plan](multi-app.md)). No Lidarr or Readarr.
+- **Sonarr and Radarr.** Prowlarr, Bazarr and Profilarr are later steps ([the plan](multi-app.md)). No Lidarr or Readarr.
 - **No Sonarr settings.** It cannot edit series, quality profiles, indexers, download clients, import lists or Sonarr's UI settings, rename or move files, or run Sonarr updates or backups. Adding a series, running allowlisted commands, importing a stuck download and (when on) deleting a series are the only changes.
 - **No deleting episode files.** `delete_series` removes a series, and its files with it only when you ask; there is no tool to delete a single episode file.
 - **Sonarr v4 and v5 through `/api/v3`.** Sonarr v3 is untested.

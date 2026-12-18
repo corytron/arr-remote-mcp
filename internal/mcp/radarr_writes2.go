@@ -125,6 +125,10 @@ func (w *radarrWrites) grabRelease(ctx context.Context, req *sdk.CallToolRequest
 		return fail(busy("this release"))
 	}
 	defer w.locks.unlock(lock)
+	// Another confirm may have grabbed it between the read above and the lock.
+	if _, ok := w.rel.get(in.ReleaseKey); !ok {
+		return fail(expired())
+	}
 	client := clientOf(req)
 	w.log.Warn("grab_release start", "app", AppRadarr, "title", short(e.sum.Title), "indexer_id", e.indexerID, "allow_rejected", in.AllowRejected, "client_id", client)
 	err := w.c.GrabRelease(ctx, e.guid, e.indexerID)
@@ -225,6 +229,9 @@ func (w *radarrWrites) setCollectionMonitored(ctx context.Context, req *sdk.Call
 			return fail(busy("this collection"))
 		}
 		defer w.locks.unlock(key)
+		// A write decides on what Radarr holds now, not on the cached
+		// collection list a preview may use.
+		w.c.Invalidate()
 	}
 	load := func() (radarr.CollectionPreview, error) {
 		c, err := w.c.CollectionByID(ctx, in.CollectionID)
@@ -540,7 +547,9 @@ func (w *radarrWrites) addMovie(ctx context.Context, req *sdk.CallToolRequest, i
 	w.log.Warn("add_movie start", "app", AppRadarr, "tmdb_id", in.TmdbID, "title", out.Title, "profile", out.QualityProfile.Name,
 		"root_folder", out.RootFolder.Path, "monitor", in.Monitor, "search", in.Search, "client_id", client)
 	added, err := w.c.AddMovie(ctx, radarr.AddMovieRequest{TmdbID: in.TmdbID, QualityProfileID: profile.ID, RootFolderPath: root.Path,
-		Monitored: monitor == radarr.MonitorMovieOnly, MinimumAvailability: avail, Monitor: monitor, SearchForMovie: in.Search})
+		Monitored: monitor == radarr.MonitorMovieOnly, MinimumAvailability: avail, Monitor: monitor,
+		// Radarr does not search for a movie it does not monitor: the body says so too.
+		SearchForMovie: in.Search && monitor == radarr.MonitorMovieOnly})
 	if err != nil {
 		w.log.Warn("add_movie finish", "app", AppRadarr, "tmdb_id", in.TmdbID, "outcome", "error", "kind", radarr.KindOf(err), "client_id", client)
 		return fail(w.err("add_movie", "movie with tmdb_id "+strconv.Itoa(in.TmdbID), err))

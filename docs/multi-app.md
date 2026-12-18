@@ -103,7 +103,7 @@ Rules:
 | `parse_release` | Returns the movie match, year and edition |
 | `search_releases`, `grab_release` | `movie_id` only. Release keys are per app (D17) |
 | `rename_files` | No season scope |
-| `set_monitored` | A movie, or a collection with `collection_id`. Monitoring a collection can add every movie of it that is missing from the library: the preview lists them (at most 50, with the total) and the confirmed answer says how many were added |
+| `set_monitored` | A movie, or a collection with `collection_id`. Monitoring a collection makes Radarr add every movie of it that is missing from the library: the preview lists them (at most 50, with the total) and the confirmed answer repeats that total. Radarr adds them itself afterwards; the server does not, and does not wait for it (design.md D29) |
 
 **Sonarr only (7):** `list_series`, `get_series`, `lookup_series`, `get_episodes`, `add_series`, `edit_series`, `delete_series`. Unchanged.
 
@@ -115,7 +115,7 @@ Rules:
 | `get_movie(movie_id)` | read | One movie in full, with its file, release dates and alternate titles |
 | `lookup_movie(term)` | read | The metadata provider, for a movie to add. Keyed by `tmdb_id` |
 | `list_collections(query?, missing_only?, limit?)` | read | Collections with how many of their movies are in the library |
-| `add_movie(tmdb_id, quality_profile?, root_folder?, minimum_availability?, monitor?, search?, confirm?)` | write | Preview shows the profile, root folder, folder and availability it would use, and says when Radarr will create the folder at once. `monitor` is `movie_only` (default) or `none`: adding a whole collection goes through `set_monitored`, where it is previewed |
+| `add_movie(tmdb_id, quality_profile?, root_folder?, minimum_availability?, monitor?, search?, confirm?)` | write | Preview shows the profile, root folder, folder and availability it would use, and says that Radarr may create the folder at once (the server does not read that setting). `monitor` is `movie_only` (default) or `none`: adding a whole collection goes through `set_monitored`, where it is previewed |
 | `edit_movie(movie_id, quality_profile?, minimum_availability?, confirm?)` | write | Through the editor endpoint, sending only what differs (as D21): tested, the editor leaves a field that is not sent as it is. `minimum_availability` is `tba`, `announced`, `in_cinemas` or `released` |
 | `delete_movie(movie_id, delete_files?, add_import_exclusion?, confirm?)` | delete | As `delete_series` (D8) |
 
@@ -158,7 +158,7 @@ Rules:
 | `get_health` | every configured app | none |
 | `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `manual_import`, `get_calendar`, `list_wanted`, `list_blocklist`, `remove_blocklist`, `mark_failed`, `remove_from_queue`, `parse_release`, `search_releases`, `grab_release`, `rename_files`, `set_monitored` | `sonarr`, `radarr` | today's inputs, with `movie_id` (and for `set_monitored` `collection_id`) in place of `series_id`, `season_number(s)` and `episode_id(s)` for Radarr. In `manual_import` a Radarr file names a `movie_id` |
 | `get_command` | `sonarr`, `radarr`, `prowlarr` | `command_id?` |
-| `run_command` | `sonarr`, `radarr`, `prowlarr` | Sonarr as today. Radarr: `movie_ids?` for `MoviesSearch`, `RefreshMovie` and `RescanMovie` (`MoviesSearch` requires them), `path?` for `DownloadedMoviesScan`. Prowlarr: no inputs beyond `name` |
+| `run_command` | `sonarr`, `radarr`, `prowlarr` | Sonarr as today. Radarr: `movie_ids?` for `MoviesSearch`, `RefreshMovie` and `RescanMovie` (`MoviesSearch` requires them; `RescanMovie` takes one, as Radarr's command does), `path?` for `DownloadedMoviesScan`. Prowlarr: no inputs beyond `name` |
 | `get_history` | `sonarr`, `radarr`, `prowlarr` | Sonarr as today. Radarr: `movie_id?`, `download_id?`, `event_type?` (`grabbed`, `imported`, `failed`, `deleted`, `renamed`, `ignored`; the server sends the number). Prowlarr: `indexer_id?`, `event_type?` (`grabbed`, `query`, `rss`, `auth`), `failed_only?` |
 
 A value for another app's input is `invalid_input`. Each tool checks `<app>:read` or `<app>:write` for the `app` it is called with; that covers the tools that take a non-arr app.
@@ -173,7 +173,7 @@ A value for another app's input is `invalid_input`. Each tool checks `<app>:read
 
 Today's list is 28 tools in 23 KB. The budget for all five apps with every write on is **48 KB** of descriptions plus input schemas, held by the same test (design.md §8). Each build step states its measured size, and a step that would pass the budget trims texts first. A deployment pays only for the apps it configures: Sonarr alone stays near today's size.
 
-Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB).
+Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB). Step 3 (#74), with Radarr's writes: 35 tools, 32.7 KB; Sonarr alone 28 tools, 24.3 KB.
 
 ## 6. Per-app rules
 
@@ -220,7 +220,7 @@ Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tool
 |---|---|
 | 1 | The rename alone: names, settings with the old names still read, pages and artwork, image and registry. Sonarr tools unchanged. **Built** (#62, 2.0 beta 1; the owner's mark in 2.0 beta 2, #67) |
 | 2 | The shared core, `app` on the shared tools, scopes and consent per app, Radarr reads. **Built** (#69): design.md §3.1, §5.6, §7, D27, D28 |
-| 3 | Radarr writes |
+| 3 | Radarr writes. **Built** (#74): design.md §3.1, §5.6, D29 |
 | 4 | Bazarr: reads, then the three writes |
 | 5 | Profilarr |
 | 6 | Prowlarr |

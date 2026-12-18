@@ -36,7 +36,7 @@
         },
         {
           "name": "ARR_MCP_RADARR_URL",
-          "description": "Optional: Radarr's URL as this container reaches it, http://<host>:7878 (plus any URL base). Radarr is read only for now",
+          "description": "Optional: Radarr's URL as this container reaches it, http://<host>:7878 (plus any URL base)",
           "isRequired": false
         },
         {
