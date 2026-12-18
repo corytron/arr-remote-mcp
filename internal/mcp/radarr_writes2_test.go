@@ -546,7 +546,7 @@ func sameSet(a, b []string) bool {
 
 func checkOwnTool(t *testing.T, tl *sdk.Tool) {
 	t.Helper()
-	if n := len(tl.Description); n >= 420 || !strings.HasSuffix(tl.Description, untrustedShort) {
+	if n := len(tl.Description); n >= 420 || !strings.HasSuffix(tl.Description, untrustedRadarr) {
 		t.Errorf("%s: description %d characters, ends %q", tl.Name, n, tl.Description[max(0, len(tl.Description)-30):])
 	}
 	if tl.Annotations == nil || tl.Annotations.ReadOnlyHint {
