@@ -26,6 +26,10 @@ The install guide is [docs/install.md](../docs/install.md). `compose.yaml` and `
 
 If Sonarr has a URL base (Settings > General > Host), add it: `http://192.0.2.8:8989/sonarr`.
 
+## Adding Radarr
+
+Optional, and read only for now. Put Radarr's API key in its own file (`radarr_api_key`, as in step 2), uncomment the Radarr lines in `compose.yaml` and `.env`, and set `ARR_MCP_RADARR_URL` by the same rules as Sonarr's (Radarr's default port is 7878). After the restart, reconnect Claude so that it can approve Radarr: [install guide, Adding Radarr](../docs/install.md#adding-radarr).
+
 ## Hardening that is already on
 
 Read-only root filesystem, a tmpfs `/tmp`, non-root user, `cap_drop: ALL`, `no-new-privileges`, a 128 MiB memory limit, 100 processes, half a CPU, a 15 s stop grace and the binary's own `healthcheck`. The published port is bound to one address, never `0.0.0.0`: put an HTTPS edge in front (install guide, Part 5), and do not forward the port on your router.

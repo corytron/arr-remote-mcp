@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/corytron/arr-remote-mcp/internal/arr"
+	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -30,39 +32,48 @@ const (
 )
 
 type reads struct {
-	c   *sonarr.Client
-	log *slog.Logger
-	now func() time.Time // nil: time.Now; tests fix it (get_overview)
+	c    *sonarr.Client // nil when Sonarr is not configured
+	rc   *radarr.Client // nil when Radarr is not configured
+	apps appSet         // the configured apps, in display order
+	log  *slog.Logger
+	now  func() time.Time // nil: time.Now; tests fix it (get_overview)
 }
 
-// sonarrErr maps a Sonarr client error to a tool error; the detail goes to
-// the log only (design §4, §5.4). what names the thing a 404 means is
-// missing, e.g. "series 12".
+// sonarrErr maps a Sonarr client error to a tool error (see appErr).
 func sonarrErr(log *slog.Logger, tool, what string, err error) error {
+	return appErr(AppSonarr, log, tool, what, err)
+}
+
+// appErr maps an app client's error to a tool error with that app's code
+// (sonarr_unreachable, radarr_unauthorized: design §5.4, multi-app.md §5.4);
+// the detail goes to the log only (design §4). what names the thing a 404
+// means is missing, e.g. "series 12".
+func appErr(app string, log *slog.Logger, tool, what string, err error) error {
+	name := appTitle(app)
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return &toolError{CodeSonarrUnreachable, "Sonarr did not answer in time."}
+		return &toolError{appCode(app, "unreachable"), name + " did not answer in time."}
 	}
-	log.Warn("sonarr call failed", "tool", tool, "err", err)
-	switch sonarr.KindOf(err) {
-	case sonarr.KindUnreachable:
-		return &toolError{CodeSonarrUnreachable, "Sonarr is unreachable."}
-	case sonarr.KindUnauthorized:
-		return &toolError{CodeSonarrUnauthorized, "Sonarr refused the server's API key."}
-	case sonarr.KindNotFound:
+	log.Warn(app+" call failed", "tool", tool, "err", err)
+	switch arr.KindOf(err) {
+	case arr.KindUnreachable:
+		return &toolError{appCode(app, "unreachable"), name + " is unreachable."}
+	case arr.KindUnauthorized:
+		return &toolError{appCode(app, "unauthorized"), name + " refused the server's API key."}
+	case arr.KindNotFound:
 		if what != "" {
-			return &toolError{CodeNotFound, "Sonarr has no " + what + "."}
+			return &toolError{CodeNotFound, name + " has no " + what + "."}
 		}
-		return &toolError{CodeNotFound, "Sonarr has no such item."}
-	case sonarr.KindRejected:
-		var se *sonarr.Error
+		return &toolError{CodeNotFound, name + " has no such item."}
+	case arr.KindRejected:
+		var se *arr.Error
 		if errors.As(err, &se) && len(se.Messages) > 0 {
-			return &toolError{CodeSonarrRejected, "Sonarr refused: " + Sanitize(strings.Join(se.Messages, "; "))}
+			return &toolError{appCode(app, "rejected"), name + " refused: " + Sanitize(strings.Join(se.Messages, "; "))}
 		}
-		return &toolError{CodeSonarrRejected, "Sonarr refused the request."}
+		return &toolError{appCode(app, "rejected"), name + " refused the request."}
 	case "":
 		return &toolError{CodeInternal, "Internal error."}
 	}
-	return &toolError{CodeSonarrError, "Sonarr returned an error."}
+	return &toolError{appCode(app, "error"), name + " returned an error."}
 }
 
 // ---- shared shaping ----
@@ -428,8 +439,8 @@ func (r *reads) lookupSeries(ctx context.Context, _ *sdk.CallToolRequest, in Loo
 
 // ---- get_health ----
 
-// SonarrInfo is get_health's view of Sonarr itself.
-type SonarrInfo struct {
+// AppInfo is get_health's view of Sonarr itself.
+type AppInfo struct {
 	Reachable bool   `json:"reachable"`
 	Version   string `json:"version,omitempty"`
 	Branch    string `json:"branch,omitempty"`
@@ -487,7 +498,9 @@ type HealthCounts struct {
 
 // HealthOut is the get_health output.
 type HealthOut struct {
-	Sonarr          SonarrInfo      `json:"sonarr"`
+	App             string          `json:"app" jsonschema:"the app this answer is for"`
+	Sonarr          *AppInfo        `json:"sonarr,omitempty" jsonschema:"with app sonarr"`
+	Radarr          *AppInfo        `json:"radarr,omitempty" jsonschema:"with app radarr"`
 	Issues          []HealthIssue   `json:"issues"`
 	DownloadClients []ProviderOut   `json:"download_clients"`
 	Indexers        []ProviderOut   `json:"indexers"`
@@ -528,17 +541,23 @@ func (r *reads) partErrors(tool string, parts []string, errs []error) []PartErro
 
 // systemInfo is GET /system/status as the sonarr part of get_health and
 // get_overview; ok is false (and Error set) when Sonarr could not be read.
-func (r *reads) systemInfo(ctx context.Context, tool string) (SonarrInfo, bool) {
-	st, err := r.c.SystemStatus(ctx)
+func (r *reads) systemInfo(ctx context.Context, tool string) (AppInfo, bool) {
+	return appInfo(ctx, r.c.Client, r.log, tool)
+}
+
+// appInfo is GET /system/status of one app as its part of get_health and
+// get_overview; ok is false (and Error set) when the app could not be read.
+func appInfo(ctx context.Context, c *arr.Client, log *slog.Logger, tool string) (AppInfo, bool) {
+	st, err := c.SystemStatus(ctx)
 	if err != nil {
-		k := sonarr.KindOf(err)
-		if k == "" || k == sonarr.KindNotFound || k == sonarr.KindRejected {
-			k = sonarr.KindBadResponse
+		k := arr.KindOf(err)
+		if k == "" || k == arr.KindNotFound || k == arr.KindRejected {
+			k = arr.KindBadResponse
 		}
-		r.log.Warn("sonarr call failed", "tool", tool, "err", err)
-		return SonarrInfo{Error: string(k)}, false
+		log.Warn(c.App()+" call failed", "tool", tool, "err", err)
+		return AppInfo{Error: string(k)}, false
 	}
-	return SonarrInfo{Reachable: true, Version: Sanitize(st.Version), Branch: Sanitize(st.Branch), OS: Sanitize(st.OSName),
+	return AppInfo{Reachable: true, Version: Sanitize(st.Version), Branch: Sanitize(st.Branch), OS: Sanitize(st.OSName),
 		Docker: st.IsDocker, StartTime: sonarrTime(st.StartTime)}, true
 }
 
@@ -586,10 +605,10 @@ var healthParts = []string{"issues", "download_clients", "indexers", "import_lis
 
 var providerKinds = []string{sonarr.DownloadClients, sonarr.Indexers, sonarr.ImportLists, sonarr.Notifications}
 
-func (r *reads) getHealth(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, HealthOut, error) {
+func (r *reads) getHealth(ctx context.Context, _ *sdk.CallToolRequest, _ AppIn) (*sdk.CallToolResult, HealthOut, error) {
 	out := emptyHealth()
 	info, ok := r.systemInfo(ctx, "get_health")
-	out.Sonarr = info
+	out.App, out.Sonarr = AppSonarr, &info
 	if !ok {
 		return nil, out, nil
 	}
@@ -669,6 +688,10 @@ type ProfileOut struct {
 	AllowedQualities  []string `json:"allowed_qualities" jsonschema:"lowest first; a group is shown as \"Group: A, B\""`
 	MinFormatScore    int      `json:"min_format_score"`
 	CutoffFormatScore int      `json:"cutoff_format_score"`
+
+	// Radarr only.
+	Language              string `json:"language,omitempty" jsonschema:"the language the profile wants, e.g. Any or Original (radarr)"`
+	MinUpgradeFormatScore *int   `json:"min_upgrade_format_score,omitempty" jsonschema:"the custom format score gain an upgrade needs (radarr)"`
 }
 
 // DefinitionOut is one quality definition.
@@ -684,11 +707,12 @@ type DefinitionOut struct {
 
 // ProfilesOut is the get_quality_profiles output.
 type ProfilesOut struct {
+	App         string          `json:"app" jsonschema:"the app these profiles belong to; ids differ per app"`
 	Profiles    []ProfileOut    `json:"profiles"`
 	Definitions []DefinitionOut `json:"definitions"`
 }
 
-func (r *reads) getQualityProfiles(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, ProfilesOut, error) {
+func (r *reads) getQualityProfiles(ctx context.Context, _ *sdk.CallToolRequest, _ AppIn) (*sdk.CallToolResult, ProfilesOut, error) {
 	ps, err := r.c.QualityProfiles(ctx)
 	if err != nil {
 		return nil, ProfilesOut{}, sonarrErr(r.log, "get_quality_profiles", "", err)
@@ -697,7 +721,7 @@ func (r *reads) getQualityProfiles(ctx context.Context, _ *sdk.CallToolRequest, 
 	if err != nil {
 		return nil, ProfilesOut{}, sonarrErr(r.log, "get_quality_profiles", "", err)
 	}
-	out := ProfilesOut{Profiles: []ProfileOut{}, Definitions: []DefinitionOut{}}
+	out := ProfilesOut{App: AppSonarr, Profiles: []ProfileOut{}, Definitions: []DefinitionOut{}}
 	for _, p := range ps {
 		po := ProfileOut{ID: p.ID, Name: Sanitize(p.Name), UpgradeAllowed: p.UpgradeAllowed, AllowedQualities: []string{},
 			MinFormatScore: p.MinFormatScore, CutoffFormatScore: p.CutoffFormatScore}
@@ -740,7 +764,10 @@ type QueueOut struct {
 	SeriesID       int      `json:"series_id,omitempty"`
 	SeriesTitle    string   `json:"series_title,omitempty" jsonschema:"untrusted text"`
 	SeasonNumber   *int     `json:"season_number,omitempty"`
-	EpisodeNumbers []int    `json:"episode_numbers"`
+	EpisodeNumbers []int    `json:"episode_numbers,omitzero"`
+	MovieID        int      `json:"movie_id,omitempty" jsonschema:"radarr: the library movie; left out for a download Radarr cannot match"`
+	MovieTitle     string   `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
+	Year           int      `json:"year,omitempty" jsonschema:"radarr"`
 	Status         string   `json:"status" jsonschema:"the download client's status, e.g. downloading, completed, delay, failed"`
 	State          string   `json:"state,omitempty" jsonschema:"Sonarr's import state: downloading, importBlocked, importPending, importing, imported, failedPending, failed or ignored"`
 	TrackedStatus  string   `json:"tracked_status,omitempty" jsonschema:"warning or error; left out when ok"`
@@ -762,11 +789,13 @@ type QueueOut struct {
 
 // QueueIn is the list_queue input.
 type QueueIn struct {
+	AppArg
 	StuckOnly bool `json:"stuck_only,omitempty" jsonschema:"keep only downloads Sonarr will not import by itself"`
 }
 
 // QueueListOut is the list_queue and list_stuck_imports output.
 type QueueListOut struct {
+	App   string     `json:"app" jsonschema:"the app whose queue this is"`
 	Count int        `json:"count" jsonschema:"items returned"`
 	Total int        `json:"total" jsonschema:"downloads in the queue, before stuck_only and the cap"`
 	Items []QueueOut `json:"items"`
@@ -867,7 +896,7 @@ func (r *reads) listQueue(ctx context.Context, _ *sdk.CallToolRequest, in QueueI
 	if err != nil {
 		return nil, QueueListOut{}, err
 	}
-	out := QueueListOut{Total: len(all), Items: []QueueOut{}}
+	out := QueueListOut{App: AppSonarr, Total: len(all), Items: []QueueOut{}}
 	for _, q := range all {
 		if in.StuckOnly && !q.Stuck {
 			continue
@@ -891,9 +920,11 @@ const (
 type StuckGroup struct {
 	SeriesID      int      `json:"series_id,omitempty"`
 	SeriesTitle   string   `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	MovieID       int      `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle    string   `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
 	Reason        string   `json:"reason" jsonschema:"the first status message without its title prefix, or the import state; untrusted text"`
 	Count         int      `json:"count" jsonschema:"downloads in the group"`
-	SeasonNumbers []int    `json:"season_numbers"`
+	SeasonNumbers []int    `json:"season_numbers,omitzero"`
 	DownloadIDs   []string `json:"download_ids" jsonschema:"at most 20: pass them to get_import_candidates"`
 	ExampleTitle  string   `json:"example_title" jsonschema:"a release name from the group; untrusted text"`
 	Truncated     bool     `json:"truncated,omitempty" jsonschema:"the group has more downloads than download_ids lists"`
@@ -961,11 +992,13 @@ func stuckGroups(items []QueueOut) (groups []StuckGroup, total int) {
 
 // StuckIn is the list_stuck_imports input.
 type StuckIn struct {
+	AppArg
 	Detail bool `json:"detail,omitempty" jsonschema:"also every stuck download, as in list_queue"`
 }
 
 // StuckOut is the list_stuck_imports output.
 type StuckOut struct {
+	App    string       `json:"app" jsonschema:"the app whose queue this is"`
 	Total  int          `json:"total" jsonschema:"stuck downloads"`
 	Count  int          `json:"count" jsonschema:"groups"`
 	Groups []StuckGroup `json:"groups"`
@@ -977,7 +1010,7 @@ func (r *reads) listStuckImports(ctx context.Context, _ *sdk.CallToolRequest, in
 	if err != nil {
 		return nil, StuckOut{}, err
 	}
-	out := StuckOut{}
+	out := StuckOut{App: AppSonarr}
 	out.Groups, out.Total = stuckGroups(all)
 	out.Count = len(out.Groups)
 	if in.Detail {
@@ -995,6 +1028,7 @@ func (r *reads) listStuckImports(ctx context.Context, _ *sdk.CallToolRequest, in
 
 // CandidatesIn names one download or one folder.
 type CandidatesIn struct {
+	AppArg
 	DownloadID string `json:"download_id,omitempty" jsonschema:"from list_queue or list_stuck_imports"`
 	Folder     string `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead"`
 
@@ -1026,15 +1060,18 @@ type CandidateOut struct {
 	SizeBytes         int64              `json:"size_bytes"`
 	SeriesID          int                `json:"series_id,omitempty"`
 	SeriesTitle       string             `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	MovieID           int                `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle        string             `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
+	Year              int                `json:"year,omitempty" jsonschema:"radarr"`
 	SeasonNumber      *int               `json:"season_number,omitempty"`
-	Episodes          []CandidateEpisode `json:"episodes"`
+	Episodes          []CandidateEpisode `json:"episodes,omitzero"`
 	Quality           string             `json:"quality"`
 	Languages         []string           `json:"languages"`
 	ReleaseGroup      string             `json:"release_group,omitempty" jsonschema:"untrusted text"`
-	ReleaseType       string             `json:"release_type" jsonschema:"unknown, singleEpisode, multiEpisode or seasonPack"`
+	ReleaseType       string             `json:"release_type,omitempty" jsonschema:"unknown, singleEpisode, multiEpisode or seasonPack (sonarr)"`
 	CustomFormatScore int                `json:"custom_format_score"`
 	Rejections        []RejectionOut     `json:"rejections"`
-	Importable        bool               `json:"importable" jsonschema:"no permanent rejection, and series and episodes are known"`
+	Importable        bool               `json:"importable" jsonschema:"no permanent rejection, and the series and episodes (sonarr) or the movie (radarr) are known"`
 }
 
 // CandidateError is why one download of a batch could not be read.
@@ -1055,6 +1092,7 @@ type DownloadCandidates struct {
 // CandidatesOut is the get_import_candidates output: one download or folder,
 // or with download_ids, Downloads in the order asked.
 type CandidatesOut struct {
+	App        string               `json:"app" jsonschema:"the app that was asked"`
 	DownloadID string               `json:"download_id,omitempty"`
 	Folder     string               `json:"folder,omitempty"`
 	Count      int                  `json:"count" jsonschema:"files, or with download_ids the number of downloads"`
@@ -1129,7 +1167,7 @@ func (r *reads) getImportCandidates(ctx context.Context, _ *sdk.CallToolRequest,
 	if err != nil {
 		return nil, CandidatesOut{}, err
 	}
-	return nil, CandidatesOut{DownloadID: Sanitize(in.DownloadID), Folder: Sanitize(in.Folder), Files: &files, Count: len(files)}, nil
+	return nil, CandidatesOut{App: AppSonarr, DownloadID: Sanitize(in.DownloadID), Folder: Sanitize(in.Folder), Files: &files, Count: len(files)}, nil
 }
 
 // batchCandidates reads several downloads, FanOutLimit at a time (D19). A
@@ -1168,7 +1206,7 @@ func (r *reads) batchCandidates(ctx context.Context, ids []string) (*sdk.CallToo
 	if same {
 		return nil, CandidatesOut{}, &toolError{downloads[0].Error.Code, downloads[0].Error.Message}
 	}
-	return nil, CandidatesOut{Count: len(downloads), Downloads: downloads}, nil
+	return nil, CandidatesOut{App: AppSonarr, Count: len(downloads), Downloads: downloads}, nil
 }
 
 func isWindowsPath(p string) bool {
@@ -1203,6 +1241,7 @@ func candidate(c sonarr.ImportCandidate) CandidateOut {
 
 // CommandIn is the get_command input.
 type CommandIn struct {
+	AppArg
 	CommandID int `json:"command_id,omitempty" jsonschema:"from run_command or manual_import; omit to list queued and running commands"`
 }
 
@@ -1222,6 +1261,7 @@ type CommandOut struct {
 // CommandsOut is the get_command output: one command, or the queued and
 // running ones.
 type CommandsOut struct {
+	App      string       `json:"app" jsonschema:"the app these commands run in; command ids are per app"`
 	Count    int          `json:"count"`
 	Commands []CommandOut `json:"commands"`
 }
@@ -1275,7 +1315,7 @@ func activeCommands(cs []sonarr.Command) []CommandOut {
 }
 
 func (r *reads) getCommand(ctx context.Context, _ *sdk.CallToolRequest, in CommandIn) (*sdk.CallToolResult, CommandsOut, error) {
-	out := CommandsOut{Commands: []CommandOut{}}
+	out := CommandsOut{App: AppSonarr, Commands: []CommandOut{}}
 	if in.CommandID < 0 {
 		return nil, out, &toolError{CodeInvalidInput, "command_id must be a positive command id."}
 	}
@@ -1303,8 +1343,46 @@ func (r *reads) register(s *sdk.Server) {
 	ro := func(title string) *sdk.ToolAnnotations {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &f}
 	}
-	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: "Sonarr overview",
-		Description: overviewDescription, Annotations: ro("Sonarr overview")}, r.getOverview)
+	a, untrusted := r.apps, r.apps.untrusted()
+	title := a.text("Sonarr overview", "Overview")
+	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: title,
+		Description: a.text(overviewDescription, overviewDescriptionMulti) + untrusted, Annotations: ro(title)}, r.getOverview)
+	if a.has(AppSonarr) {
+		r.registerSeries(s, ro)
+	}
+	title = a.text("Get Sonarr health", "Get an app's health")
+	addShared(r, s, &sdk.Tool{Name: "get_health", Title: title,
+		Description: a.text("Sonarr's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If sonarr.reachable is false the rest is empty. ",
+			"One app's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If the app's reachable is false the rest is empty. ") + untrusted,
+		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth})
+	addShared(r, s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
+		Description: a.text("Quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores) and "+
+			"quality definitions (size limits in MB per minute of runtime). add_series takes a profile by name or id.",
+			"One app's quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores; Radarr adds the wanted language) and "+
+				"quality definitions (size limits in MB per minute of runtime). Profile ids differ per app. add_series takes a Sonarr profile by name or id."),
+		Annotations: ro("Get quality profiles")}, map[string]handler[AppIn, ProfilesOut]{AppSonarr: r.getQualityProfiles, AppRadarr: r.radarrQualityProfiles})
+	addShared(r, s, &sdk.Tool{Name: "list_queue", Title: "List the download queue",
+		Description: a.text("The download queue, newest first, at most 200, one item per download (a season pack lists its episode numbers). stuck: true means Sonarr will not import it by itself; stuck_only keeps those. ",
+			"One app's download queue, newest first, at most 200, one item per download (a Sonarr season pack lists its episode numbers). stuck: true means the app will not import it by itself; stuck_only keeps those. ") + untrusted,
+		Annotations: ro("List the download queue")}, map[string]handler[QueueIn, QueueListOut]{AppSonarr: r.listQueue, AppRadarr: r.radarrQueue})
+	addShared(r, s, &sdk.Tool{Name: "list_stuck_imports", Title: "List stuck imports",
+		Description: a.text("Downloads Sonarr will not import by itself, grouped by series and reason, each group with its download_ids (at most 20). To fix a group: get_import_candidates with its download_ids, then manual_import with downloads (preview first). detail adds every download as in list_queue. ",
+			"Downloads the app will not import by itself, grouped by series or movie and reason, each group with its download_ids (at most 20). Next: get_import_candidates with a group's download_ids; for Sonarr, then manual_import with downloads (preview first). detail adds every download as in list_queue. ") + untrusted,
+		Annotations: ro("List stuck imports")}, map[string]handler[StuckIn, StuckOut]{AppSonarr: r.listStuckImports, AppRadarr: r.radarrStuckImports})
+	addShared(r, s, &sdk.Tool{Name: "get_import_candidates", Title: "Get import candidates",
+		Description: a.text("What Sonarr would import from a download (download_id), several downloads (download_ids, 1 to 20, from a list_stuck_imports group) or a folder: each video file with what Sonarr matched and the rejections that stop it. importable means nothing permanent blocks it; has_file means importing replaces a file. ",
+			"What the app would import from a download (download_id), several downloads (download_ids, 1 to 20, from a list_stuck_imports group) or a folder: each video file with what the app matched (a series and episodes, or a movie) and the rejections that stop it. importable means nothing permanent blocks it; has_file means importing replaces a file. ") + untrusted,
+		Annotations: ro("Get import candidates")}, map[string]handler[CandidatesIn, CandidatesOut]{AppSonarr: r.getImportCandidates, AppRadarr: r.radarrImportCandidates})
+	title = a.text("Get a Sonarr command", "Get a command")
+	addShared(r, s, &sdk.Tool{Name: "get_command", Title: title,
+		Description: a.text("One Sonarr command by command_id (from run_command or manual_import while it still runs): status, result, times and message. Without command_id: every queued or running command. ",
+			"One of the app's commands by command_id (from run_command or manual_import while it still runs): status, result, times and message. Without command_id: every queued or running command. Command ids are per app. ") + untrusted,
+		Annotations: &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true, OpenWorldHint: &f}}, map[string]handler[CommandIn, CommandsOut]{AppSonarr: r.getCommand, AppRadarr: r.radarrCommand})
+	r.registerRelease2(s)
+}
+
+// registerSeries registers Sonarr's own read tools (design §5.2).
+func (r *reads) registerSeries(s *sdk.Server, ro func(string) *sdk.ToolAnnotations) {
 	sdk.AddTool(s, &sdk.Tool{Name: "list_series", Title: "List series",
 		Description: "The TV library, sorted by title. Compact rows by default; detail adds tvdb id, type, network, quality profile, path and episode counts. limit 1 to 500 (default 200); when truncated, narrow with query (title or alternate title). Tools that act on a series take its id from here. " + untrustedShort,
 		Annotations: ro("List series")}, r.listSeries)
@@ -1314,24 +1392,4 @@ func (r *reads) register(s *sdk.Server) {
 	sdk.AddTool(s, &sdk.Tool{Name: "lookup_series", Title: "Look up a series to add",
 		Description: "Search Sonarr's metadata source (TVDB) by title, or by tvdb:<id> (fast). At most 20 results, with the tvdb_id add_series takes and whether each is already in the library. A title search can take 20 seconds; on lookup_unavailable try again in a minute or use tvdb:<id>. " + untrustedShort,
 		Annotations: &sdk.ToolAnnotations{Title: "Look up a series to add", ReadOnlyHint: true, IdempotentHint: true}}, r.lookupSeries)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_health", Title: "Get Sonarr health",
-		Description: "Sonarr's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If sonarr.reachable is false the rest is empty. " + untrustedShort,
-		Annotations: ro("Get Sonarr health")}, r.getHealth)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
-		Description: "Quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores) and " +
-			"quality definitions (size limits in MB per minute of runtime). add_series takes a profile by name or id.",
-		Annotations: ro("Get quality profiles")}, r.getQualityProfiles)
-	sdk.AddTool(s, &sdk.Tool{Name: "list_queue", Title: "List the download queue",
-		Description: "The download queue, newest first, at most 200, one item per download (a season pack lists its episode numbers). stuck: true means Sonarr will not import it by itself; stuck_only keeps those. " + untrustedShort,
-		Annotations: ro("List the download queue")}, r.listQueue)
-	sdk.AddTool(s, &sdk.Tool{Name: "list_stuck_imports", Title: "List stuck imports",
-		Description: "Downloads Sonarr will not import by itself, grouped by series and reason, each group with its download_ids (at most 20). To fix a group: get_import_candidates with its download_ids, then manual_import with downloads (preview first). detail adds every download as in list_queue. " + untrustedShort,
-		Annotations: ro("List stuck imports")}, r.listStuckImports)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_import_candidates", Title: "Get import candidates",
-		Description: "What Sonarr would import from a download (download_id), several downloads (download_ids, 1 to 20, from a list_stuck_imports group) or a folder: each video file with what Sonarr matched and the rejections that stop it. importable means nothing permanent blocks it; has_file means importing replaces a file. " + untrustedShort,
-		Annotations: ro("Get import candidates")}, r.getImportCandidates)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_command", Title: "Get a Sonarr command",
-		Description: "One Sonarr command by command_id (from run_command or manual_import while it still runs): status, result, times and message. Without command_id: every queued or running command. " + untrustedShort,
-		Annotations: &sdk.ToolAnnotations{Title: "Get a Sonarr command", ReadOnlyHint: true, OpenWorldHint: &f}}, r.getCommand)
-	r.registerRelease2(s)
 }

@@ -1,0 +1,17 @@
+{
+  "app": "radarr",
+  "commands": [
+    {
+      "command_id": 701,
+      "duration_seconds": 2,
+      "ended": "2026-12-14T11:00:03Z",
+      "message": "Completed",
+      "name": "RssSync",
+      "queued": "2026-12-14T11:00:00Z",
+      "result": "successful",
+      "started": "2026-12-14T11:00:01Z",
+      "status": "completed"
+    }
+  ],
+  "count": 1
+}

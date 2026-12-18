@@ -1,0 +1,77 @@
+{
+  "app": "radarr",
+  "count": 3,
+  "downloads": [
+    {
+      "count": 1,
+      "download_id": "RDL_blocked0002",
+      "files": [
+        {
+          "custom_format_score": 0,
+          "importable": true,
+          "languages": [
+            "English"
+          ],
+          "movie_id": 8,
+          "movie_title": "Tidewater Run",
+          "path": "/downloads/complete/Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE/tidewater.run.mkv",
+          "quality": "WEBDL-2160p",
+          "rejections": [],
+          "relative_path": "tidewater.run.mkv",
+          "release_group": "EXAMPLE",
+          "size_bytes": 4294967296,
+          "year": 2026
+        }
+      ]
+    },
+    {
+      "count": 2,
+      "download_id": "qbit-hash-pending-0003r",
+      "files": [
+        {
+          "custom_format_score": 0,
+          "importable": false,
+          "languages": [
+            "English"
+          ],
+          "path": "/downloads/complete/Mystery.Film.2025.1080p.mystery.release/mystery.mkv",
+          "quality": "WEBDL-1080p",
+          "rejections": [
+            {
+              "reason": "Unknown Movie",
+              "type": "permanent"
+            }
+          ],
+          "relative_path": "mystery.mkv",
+          "size_bytes": 1572864000
+        },
+        {
+          "custom_format_score": 0,
+          "importable": false,
+          "languages": [
+            "English"
+          ],
+          "path": "/downloads/complete/Mystery.Film.2025.1080p.mystery.release/sample.mkv",
+          "quality": "WEBDL-1080p",
+          "rejections": [
+            {
+              "reason": "Unknown Movie",
+              "type": "permanent"
+            },
+            {
+              "reason": "Sample",
+              "type": "permanent"
+            }
+          ],
+          "relative_path": "sample.mkv",
+          "size_bytes": 31457280
+        }
+      ]
+    },
+    {
+      "count": 0,
+      "download_id": "RDL_nothing",
+      "files": []
+    }
+  ]
+}

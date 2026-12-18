@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "counts": {
     "error": 1,
     "notice": 1,

@@ -47,7 +47,10 @@ const (
 const LockHold = 30 * time.Minute
 
 type writes struct {
-	c            *sonarr.Client
+	c *sonarr.Client
+	// apps are the configured apps: with more than one, a write on a plain
+	// row id needs its owner (multi-app.md §5.1).
+	apps         appSet
 	log          *slog.Logger
 	locks        *keyLocks
 	responseWait time.Duration

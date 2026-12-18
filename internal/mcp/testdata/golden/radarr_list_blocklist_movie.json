@@ -1,0 +1,22 @@
+{
+  "app": "radarr",
+  "count": 1,
+  "items": [
+    {
+      "blocklist_id": 1,
+      "date": "2026-11-25T12:01:00Z",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "message": "Download failed: par2 repair failed",
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "protocol": "usenet",
+      "quality": "WEBDL-720p",
+      "source_title": "Lighthouse.Letters.II.2022.720p"
+    }
+  ],
+  "page": 1,
+  "total": 1
+}

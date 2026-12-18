@@ -85,6 +85,7 @@ func seriesTitleOf(r *sonarr.SeriesRef) string {
 
 // CalendarIn is the get_calendar input.
 type CalendarIn struct {
+	AppArg
 	Start              string `json:"start,omitempty" jsonschema:"RFC 3339 time or date (UTC); default today 00:00 UTC"`
 	End                string `json:"end,omitempty" jsonschema:"RFC 3339 time or date (a date means the end of that day); default 7 days after start"`
 	IncludeUnmonitored bool   `json:"include_unmonitored,omitempty" jsonschema:"default false"`
@@ -104,13 +105,29 @@ type CalendarEpisode struct {
 	Quality       string `json:"quality,omitempty" jsonschema:"the file's quality, when it has a file"`
 }
 
+// CalendarMovie is one release date of a movie in get_calendar (radarr).
+type CalendarMovie struct {
+	MovieID             int    `json:"movie_id"`
+	Title               string `json:"title" jsonschema:"untrusted text"`
+	Year                int    `json:"year"`
+	Date                string `json:"date" jsonschema:"the release date that falls in the window"`
+	DateKind            string `json:"date_kind" jsonschema:"cinema, digital or physical"`
+	Monitored           bool   `json:"monitored"`
+	HasFile             bool   `json:"has_file"`
+	Status              string `json:"status" jsonschema:"tba, announced, inCinemas, released or deleted"`
+	MinimumAvailability string `json:"minimum_availability" jsonschema:"when Radarr starts to want it: tba, announced, inCinemas or released"`
+	IsAvailable         bool   `json:"is_available" jsonschema:"whether the minimum availability has been reached"`
+}
+
 // CalendarOut is the get_calendar output.
 type CalendarOut struct {
+	App       string            `json:"app" jsonschema:"the app whose calendar this is"`
 	Start     string            `json:"start"`
 	End       string            `json:"end"`
 	Count     int               `json:"count"`
-	Truncated bool              `json:"truncated" jsonschema:"true when more than 200 episodes air in the window: narrow it"`
-	Episodes  []CalendarEpisode `json:"episodes"`
+	Truncated bool              `json:"truncated" jsonschema:"true when more than 200 rows fall in the window: narrow it"`
+	Episodes  []CalendarEpisode `json:"episodes,omitzero" jsonschema:"app sonarr"`
+	Movies    []CalendarMovie   `json:"movies,omitzero" jsonschema:"app radarr: one row per movie and release date in the window"`
 }
 
 // parseWhen reads an RFC 3339 time or a UTC date; endOfDay makes a date mean
@@ -184,7 +201,7 @@ func (r *reads) getCalendar(ctx context.Context, _ *sdk.CallToolRequest, in Cale
 	if err != nil {
 		return nil, CalendarOut{}, sonarrErr(r.log, "get_calendar", "", err)
 	}
-	out := CalendarOut{Start: ts(start), End: ts(end), Episodes: calendarEpisodes(eps, in.IncludeUnmonitored)}
+	out := CalendarOut{App: AppSonarr, Start: ts(start), End: ts(end), Episodes: calendarEpisodes(eps, in.IncludeUnmonitored)}
 	if len(out.Episodes) > MaxCalendarEpisodes {
 		out.Episodes, out.Truncated = out.Episodes[:MaxCalendarEpisodes], true
 	}
@@ -196,6 +213,7 @@ func (r *reads) getCalendar(ctx context.Context, _ *sdk.CallToolRequest, in Cale
 
 // WantedIn is the list_wanted input.
 type WantedIn struct {
+	AppArg
 	Kind  string `json:"kind" jsonschema:"missing (no file yet) or cutoff_unmet (has a file below the profile's cutoff)"`
 	Page  int    `json:"page,omitempty" jsonschema:"page number from 1 (default 1)"`
 	Limit int    `json:"limit,omitempty" jsonschema:"episodes per page, 1 to 50 (default 25)"`
@@ -216,11 +234,27 @@ type WantedEpisode struct {
 
 // WantedOut is the list_wanted output.
 type WantedOut struct {
+	App      string          `json:"app" jsonschema:"the app that wants these"`
 	Kind     string          `json:"kind"`
-	Total    int             `json:"total" jsonschema:"all wanted episodes of this kind, not just this page"`
+	Total    int             `json:"total" jsonschema:"all wanted episodes or movies of this kind, not just this page"`
 	Page     int             `json:"page"`
-	Count    int             `json:"count" jsonschema:"episodes on this page"`
-	Episodes []WantedEpisode `json:"episodes"`
+	Count    int             `json:"count" jsonschema:"rows on this page"`
+	Episodes []WantedEpisode `json:"episodes,omitzero" jsonschema:"app sonarr"`
+	Movies   []WantedMovie   `json:"movies,omitzero" jsonschema:"app radarr"`
+}
+
+// WantedMovie is one movie of list_wanted (radarr).
+type WantedMovie struct {
+	MovieID             int    `json:"movie_id"`
+	Title               string `json:"title" jsonschema:"untrusted text"`
+	Year                int    `json:"year"`
+	Status              string `json:"status" jsonschema:"tba, announced, inCinemas, released or deleted"`
+	MinimumAvailability string `json:"minimum_availability" jsonschema:"tba, announced, inCinemas or released"`
+	IsAvailable         bool   `json:"is_available" jsonschema:"whether the minimum availability has been reached"`
+	InCinemas           string `json:"in_cinemas,omitempty"`
+	DigitalRelease      string `json:"digital_release,omitempty"`
+	PhysicalRelease     string `json:"physical_release,omitempty"`
+	Quality             string `json:"quality,omitempty" jsonschema:"the current file's quality (cutoff_unmet)"`
 }
 
 func (r *reads) listWanted(ctx context.Context, _ *sdk.CallToolRequest, in WantedIn) (*sdk.CallToolResult, WantedOut, error) {
@@ -235,7 +269,7 @@ func (r *reads) listWanted(ctx context.Context, _ *sdk.CallToolRequest, in Wante
 	if err != nil {
 		return nil, WantedOut{}, sonarrErr(r.log, "list_wanted", "", err)
 	}
-	out := WantedOut{Kind: in.Kind, Total: w.TotalRecords, Page: page, Episodes: []WantedEpisode{}}
+	out := WantedOut{App: AppSonarr, Kind: in.Kind, Total: w.TotalRecords, Page: page, Episodes: []WantedEpisode{}}
 	for _, e := range w.Records {
 		if len(out.Episodes) == limit {
 			break
@@ -255,8 +289,10 @@ func (r *reads) listWanted(ctx context.Context, _ *sdk.CallToolRequest, in Wante
 
 // HistoryIn is the get_history input.
 type HistoryIn struct {
-	SeriesID   int    `json:"series_id,omitempty" jsonschema:"only this series' events"`
-	EpisodeID  int    `json:"episode_id,omitempty" jsonschema:"only this episode's events"`
+	AppArg
+	SeriesID   int    `json:"series_id,omitempty" jsonschema:"only this series' events (app sonarr)"`
+	EpisodeID  int    `json:"episode_id,omitempty" jsonschema:"only this episode's events (app sonarr)"`
+	MovieID    int    `json:"movie_id,omitempty" jsonschema:"only this movie's events (app radarr)"`
 	DownloadID string `json:"download_id,omitempty" jsonschema:"only the events of this download"`
 	EventType  string `json:"event_type,omitempty" jsonschema:"grabbed, imported, failed, file_deleted, file_renamed or ignored"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"events to return, 1 to 50 (default 25)"`
@@ -280,9 +316,11 @@ type HistoryEvent struct {
 	HistoryID     int            `json:"history_id"`
 	EventType     string         `json:"event_type"`
 	Date          string         `json:"date"`
-	SeriesID      int            `json:"series_id"`
+	SeriesID      int            `json:"series_id,omitempty" jsonschema:"sonarr"`
 	SeriesTitle   string         `json:"series_title,omitempty" jsonschema:"untrusted text"`
-	EpisodeID     int            `json:"episode_id"`
+	EpisodeID     int            `json:"episode_id,omitempty" jsonschema:"sonarr"`
+	MovieID       int            `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle    string         `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
 	SeasonNumber  *int           `json:"season_number,omitempty"`
 	EpisodeNumber *int           `json:"episode_number,omitempty"`
 	SourceTitle   string         `json:"source_title" jsonschema:"the release name; untrusted text"`
@@ -294,6 +332,7 @@ type HistoryEvent struct {
 
 // HistoryOut is the get_history output.
 type HistoryOut struct {
+	App    string         `json:"app" jsonschema:"the app whose history this is"`
 	Total  int            `json:"total" jsonschema:"all events matching the filters"`
 	Count  int            `json:"count"`
 	Events []HistoryEvent `json:"events"`
@@ -377,6 +416,9 @@ func historyEvent(x sonarr.HistoryRecord) HistoryEvent {
 
 func (r *reads) getHistory(ctx context.Context, _ *sdk.CallToolRequest, in HistoryIn) (*sdk.CallToolResult, HistoryOut, error) {
 	bad := func(msg string) error { return &toolError{CodeInvalidInput, msg} }
+	if err := wrongAppID(AppSonarr, in.MovieID != 0, "movie_id"); err != nil {
+		return nil, HistoryOut{}, err
+	}
 	if in.SeriesID < 0 || in.EpisodeID < 0 {
 		return nil, HistoryOut{}, bad("series_id and episode_id are positive ids.")
 	}
@@ -413,7 +455,7 @@ func (r *reads) getHistory(ctx context.Context, _ *sdk.CallToolRequest, in Histo
 	if err := r.checkSeriesFilter(ctx, "get_history", in.SeriesID, h.TotalRecords); err != nil {
 		return nil, HistoryOut{}, err
 	}
-	out := HistoryOut{Total: h.TotalRecords, Events: []HistoryEvent{}}
+	out := HistoryOut{App: AppSonarr, Total: h.TotalRecords, Events: []HistoryEvent{}}
 	for _, x := range h.Records {
 		if len(out.Events) == limit {
 			break
@@ -540,7 +582,9 @@ func (r *reads) getEpisodes(ctx context.Context, _ *sdk.CallToolRequest, in Epis
 
 // BlocklistIn is the list_blocklist input.
 type BlocklistIn struct {
-	SeriesID int `json:"series_id,omitempty" jsonschema:"only this series' blocklisted releases"`
+	AppArg
+	SeriesID int `json:"series_id,omitempty" jsonschema:"only this series' blocklisted releases (app sonarr)"`
+	MovieID  int `json:"movie_id,omitempty" jsonschema:"only this movie's blocklisted releases (app radarr)"`
 	Page     int `json:"page,omitempty" jsonschema:"page number from 1 (default 1)"`
 	Limit    int `json:"limit,omitempty" jsonschema:"items per page, 1 to 50 (default 25)"`
 }
@@ -548,9 +592,11 @@ type BlocklistIn struct {
 // BlocklistItem is one blocklisted release.
 type BlocklistItem struct {
 	BlocklistID int      `json:"blocklist_id"`
-	SeriesID    int      `json:"series_id"`
+	SeriesID    int      `json:"series_id,omitempty" jsonschema:"sonarr"`
 	SeriesTitle string   `json:"series_title,omitempty" jsonschema:"untrusted text"`
-	EpisodeIDs  []int    `json:"episode_ids"`
+	EpisodeIDs  []int    `json:"episode_ids,omitzero" jsonschema:"sonarr"`
+	MovieID     int      `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle  string   `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
 	SourceTitle string   `json:"source_title" jsonschema:"the release name; untrusted text"`
 	Quality     string   `json:"quality"`
 	Languages   []string `json:"languages"`
@@ -562,6 +608,7 @@ type BlocklistItem struct {
 
 // BlocklistOut is the list_blocklist output.
 type BlocklistOut struct {
+	App   string          `json:"app" jsonschema:"the app whose blocklist this is"`
 	Total int             `json:"total" jsonschema:"all blocklisted releases matching the filter"`
 	Page  int             `json:"page"`
 	Count int             `json:"count"`
@@ -569,6 +616,9 @@ type BlocklistOut struct {
 }
 
 func (r *reads) listBlocklist(ctx context.Context, _ *sdk.CallToolRequest, in BlocklistIn) (*sdk.CallToolResult, BlocklistOut, error) {
+	if err := wrongAppID(AppSonarr, in.MovieID != 0, "movie_id"); err != nil {
+		return nil, BlocklistOut{}, err
+	}
 	if in.SeriesID < 0 {
 		return nil, BlocklistOut{}, &toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."}
 	}
@@ -583,7 +633,7 @@ func (r *reads) listBlocklist(ctx context.Context, _ *sdk.CallToolRequest, in Bl
 	if err := r.checkSeriesFilter(ctx, "list_blocklist", in.SeriesID, b.TotalRecords); err != nil {
 		return nil, BlocklistOut{}, err
 	}
-	out := BlocklistOut{Total: b.TotalRecords, Page: page, Items: []BlocklistItem{}}
+	out := BlocklistOut{App: AppSonarr, Total: b.TotalRecords, Page: page, Items: []BlocklistItem{}}
 	for _, x := range b.Records {
 		if len(out.Items) == limit {
 			break
@@ -610,6 +660,7 @@ func blocklistItem(x sonarr.BlocklistRecord) BlocklistItem {
 
 // ParseIn is the parse_release input.
 type ParseIn struct {
+	AppArg
 	Title string `json:"title" jsonschema:"a release name to parse, 1 to 500 characters"`
 }
 
@@ -624,20 +675,25 @@ type ParsedEpisode struct {
 
 // ParseOut is the parse_release output.
 type ParseOut struct {
+	App                    string          `json:"app" jsonschema:"the app that parsed the name"`
 	Title                  string          `json:"title" jsonschema:"the release name as given; untrusted text"`
-	Parsed                 bool            `json:"parsed" jsonschema:"false when Sonarr could not read season or episode numbers from the name; the other fields are then empty"`
+	Parsed                 bool            `json:"parsed" jsonschema:"false when the app could not read season or episode numbers (Sonarr) or a movie title (Radarr) from the name; the other fields are then empty"`
 	SeriesID               int             `json:"series_id,omitempty" jsonschema:"the library series it matched, if any"`
 	SeriesTitle            string          `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	MovieID                int             `json:"movie_id,omitempty" jsonschema:"the library movie it matched, if any (radarr)"`
+	MovieTitle             string          `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
+	Year                   int             `json:"year,omitempty" jsonschema:"radarr"`
+	Edition                string          `json:"edition,omitempty" jsonschema:"radarr; untrusted text"`
 	SeasonNumber           *int            `json:"season_number,omitempty"`
-	EpisodeNumbers         []int           `json:"episode_numbers"`
-	AbsoluteEpisodeNumbers []int           `json:"absolute_episode_numbers"`
+	EpisodeNumbers         []int           `json:"episode_numbers,omitzero"`
+	AbsoluteEpisodeNumbers []int           `json:"absolute_episode_numbers,omitzero"`
 	AirDate                string          `json:"air_date,omitempty"`
-	FullSeason             bool            `json:"full_season"`
-	Special                bool            `json:"special"`
+	FullSeason             *bool           `json:"full_season,omitempty" jsonschema:"sonarr"`
+	Special                *bool           `json:"special,omitempty" jsonschema:"sonarr"`
 	Quality                string          `json:"quality"`
 	Languages              []string        `json:"languages"`
 	ReleaseGroup           string          `json:"release_group,omitempty" jsonschema:"untrusted text"`
-	Episodes               []ParsedEpisode `json:"episodes"`
+	Episodes               []ParsedEpisode `json:"episodes,omitzero"`
 	CustomFormats          []string        `json:"custom_formats" jsonschema:"untrusted text"`
 	CustomFormatScore      int             `json:"custom_format_score"`
 }
@@ -651,7 +707,7 @@ func (r *reads) parseRelease(ctx context.Context, _ *sdk.CallToolRequest, in Par
 	if err != nil {
 		return nil, ParseOut{}, sonarrErr(r.log, "parse_release", "", err)
 	}
-	out := ParseOut{Title: Sanitize(title), EpisodeNumbers: []int{}, AbsoluteEpisodeNumbers: []int{}, Languages: languageNames(p.Languages),
+	out := ParseOut{App: AppSonarr, Title: Sanitize(title), EpisodeNumbers: []int{}, AbsoluteEpisodeNumbers: []int{}, FullSeason: new(bool), Special: new(bool), Languages: languageNames(p.Languages),
 		Episodes: []ParsedEpisode{}, CustomFormats: names(p.CustomFormats, func(c sonarr.CustomFormat) string { return c.Name }),
 		CustomFormatScore: p.CustomFormatScore}
 	if p.Series != nil {
@@ -670,7 +726,7 @@ func (r *reads) parseRelease(ctx context.Context, _ *sdk.CallToolRequest, in Par
 		}
 		out.EpisodeNumbers = append(out.EpisodeNumbers, i.EpisodeNumbers...)
 		out.AbsoluteEpisodeNumbers = append(out.AbsoluteEpisodeNumbers, i.AbsoluteEpisodeNumbers...)
-		out.AirDate, out.FullSeason, out.Special = Sanitize(i.AirDate), i.FullSeason, i.Special
+		out.AirDate, *out.FullSeason, *out.Special = Sanitize(i.AirDate), i.FullSeason, i.Special
 		out.Quality, out.ReleaseGroup = qualityName(i.Quality), Sanitize(i.ReleaseGroup)
 	}
 	for _, e := range p.Episodes {
@@ -682,27 +738,39 @@ func (r *reads) parseRelease(ctx context.Context, _ *sdk.CallToolRequest, in Par
 
 // ---- registration ----
 
-func (r reads) registerRelease2(s *sdk.Server) {
+func (r *reads) registerRelease2(s *sdk.Server) {
 	f := false
 	ro := func(title string) *sdk.ToolAnnotations {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &f}
 	}
-	sdk.AddTool(s, &sdk.Tool{Name: "get_calendar", Title: "Get the calendar",
-		Description: "Episodes airing in a window, by air time, at most 200 (truncated: narrow the window). Default: 7 days from today 00:00 UTC; at most 31 days. Unmonitored episodes are left out unless include_unmonitored. " + untrustedShort,
-		Annotations: ro("Get the calendar")}, r.getCalendar)
-	sdk.AddTool(s, &sdk.Tool{Name: "list_wanted", Title: "List wanted episodes",
-		Description: "One page of the monitored episodes Sonarr still wants: kind missing (no file) or cutoff_unmet (a file below the profile's cutoff), newest air date first. limit 1 to 50 (default 25). To act on it: run_command with MissingEpisodeSearch or CutoffUnmetEpisodeSearch. " + untrustedShort,
-		Annotations: ro("List wanted episodes")}, r.listWanted)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_history", Title: "Get history",
-		Description: "Sonarr's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id, episode_id or download_id (at most one) and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why an episode is missing or what a grab did. " + untrustedShort,
-		Annotations: ro("Get history")}, r.getHistory)
-	sdk.AddTool(s, &sdk.Tool{Name: "get_episodes", Title: "Get a series' episodes",
-		Description: "Every episode of one series (or one season, with season_number), ascending, with its monitored flag, air time and file (quality, size, whether below the cutoff). At most 500: when truncated, ask for one season. set_monitored and rename_files take the episode and file ids from here. " + untrustedShort,
-		Annotations: ro("Get a series' episodes")}, r.getEpisodes)
-	sdk.AddTool(s, &sdk.Tool{Name: "list_blocklist", Title: "List the blocklist",
-		Description: "One page of the releases Sonarr will not grab again, newest first (limit 1 to 50, default 25), with the reason. Filter by series_id. A link in the reason keeps only its host. " + untrustedShort,
-		Annotations: ro("List the blocklist")}, r.listBlocklist)
-	sdk.AddTool(s, &sdk.Tool{Name: "parse_release", Title: "Parse a release name",
-		Description: "How Sonarr reads a release name (1 to 500 characters): the series it matches, season and episodes, quality, languages, release group, custom formats and score. Changes nothing; the name is only parsed, never acted on. " + untrustedShort,
-		Annotations: ro("Parse a release name")}, r.parseRelease)
+	a, untrusted := r.apps, r.apps.untrusted()
+	addShared(r, s, &sdk.Tool{Name: "get_calendar", Title: "Get the calendar",
+		Description: a.text("Episodes airing in a window, by air time, at most 200 (truncated: narrow the window). Default: 7 days from today 00:00 UTC; at most 31 days. Unmonitored episodes are left out unless include_unmonitored. ",
+			"What is due in a window, by time, at most 200 (truncated: narrow the window): Sonarr's airing episodes, or Radarr's movies with the release date (cinema, digital or physical) that falls in it. Default: 7 days from today 00:00 UTC; at most 31 days. Unmonitored ones are left out unless include_unmonitored. ") + untrusted,
+		Annotations: ro("Get the calendar")}, map[string]handler[CalendarIn, CalendarOut]{AppSonarr: r.getCalendar, AppRadarr: r.radarrCalendar})
+	title := a.text("List wanted episodes", "List what is wanted")
+	addShared(r, s, &sdk.Tool{Name: "list_wanted", Title: title,
+		Description: a.text("One page of the monitored episodes Sonarr still wants: kind missing (no file) or cutoff_unmet (a file below the profile's cutoff), newest air date first. limit 1 to 50 (default 25). To act on it: run_command with MissingEpisodeSearch or CutoffUnmetEpisodeSearch. ",
+			"One page of what the app still wants, monitored only: kind missing (no file) or cutoff_unmet (a file below the profile's cutoff). limit 1 to 50 (default 25). Sonarr: episodes, newest air date first; to act on it, run_command with MissingEpisodeSearch or CutoffUnmetEpisodeSearch. Radarr: movies by title, with minimum availability, release dates and whether each is available yet. ") + untrusted,
+		Annotations: ro(title)}, map[string]handler[WantedIn, WantedOut]{AppSonarr: r.listWanted, AppRadarr: r.radarrWanted})
+	addShared(r, s, &sdk.Tool{Name: "get_history", Title: "Get history",
+		Description: a.text("Sonarr's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id, episode_id or download_id (at most one) and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why an episode is missing or what a grab did. ",
+			"One app's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id or episode_id (Sonarr), movie_id (Radarr) or download_id, at most one, and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why something is missing or what a grab did. ") + untrusted,
+		Annotations: ro("Get history")}, map[string]handler[HistoryIn, HistoryOut]{AppSonarr: r.getHistory, AppRadarr: r.radarrHistory})
+	if a.has(AppSonarr) {
+		sdk.AddTool(s, &sdk.Tool{Name: "get_episodes", Title: "Get a series' episodes",
+			Description: "Every episode of one series (or one season, with season_number), ascending, with its monitored flag, air time and file (quality, size, whether below the cutoff). At most 500: when truncated, ask for one season. set_monitored and rename_files take the episode and file ids from here. " + untrusted,
+			Annotations: ro("Get a series' episodes")}, r.getEpisodes)
+	}
+	addShared(r, s, &sdk.Tool{Name: "list_blocklist", Title: "List the blocklist",
+		Description: a.text("One page of the releases Sonarr will not grab again, newest first (limit 1 to 50, default 25), with the reason. Filter by series_id. A link in the reason keeps only its host. ",
+			"One page of the releases the app will not grab again, newest first (limit 1 to 50, default 25), with the reason. Filter by series_id (Sonarr) or movie_id (Radarr). A link in the reason keeps only its host. ") + untrusted,
+		Annotations: ro("List the blocklist")}, map[string]handler[BlocklistIn, BlocklistOut]{AppSonarr: r.listBlocklist, AppRadarr: r.radarrBlocklist})
+	addShared(r, s, &sdk.Tool{Name: "parse_release", Title: "Parse a release name",
+		Description: a.text("How Sonarr reads a release name (1 to 500 characters): the series it matches, season and episodes, quality, languages, release group, custom formats and score. Changes nothing; the name is only parsed, never acted on. ",
+			"How the app reads a release name (1 to 500 characters): the series, season and episodes (Sonarr) or the movie, year and edition (Radarr) it matches, quality, languages, release group, custom formats and score. Changes nothing; the name is only parsed, never acted on. ") + untrusted,
+		Annotations: ro("Parse a release name")}, map[string]handler[ParseIn, ParseOut]{AppSonarr: r.parseRelease, AppRadarr: r.radarrParse})
+	if a.has(AppRadarr) {
+		r.registerMovies(s, ro)
+	}
 }

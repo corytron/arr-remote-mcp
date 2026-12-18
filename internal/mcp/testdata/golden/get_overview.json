@@ -1,5 +1,5 @@
 {
-  "sonarr": {
+  "status": {
     "reachable": true,
     "version": "4.0.17.2952",
     "branch": "main",

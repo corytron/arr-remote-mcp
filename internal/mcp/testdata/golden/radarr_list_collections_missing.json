@@ -1,0 +1,26 @@
+{
+  "collections": [
+    {
+      "collection_id": 2,
+      "in_library": 1,
+      "missing": 2,
+      "missing_movies": [
+        {
+          "title": "Paper Moons: Origins",
+          "year": 2021
+        },
+        {
+          "title": "Paper Moons: Return",
+          "year": 2029
+        }
+      ],
+      "monitored": false,
+      "movie_count": 3,
+      "title": "Paper Moons Saga",
+      "tmdb_id": 7002
+    }
+  ],
+  "count": 1,
+  "total": 1,
+  "truncated": false
+}

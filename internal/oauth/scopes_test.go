@@ -8,6 +8,8 @@ import (
 )
 
 // App updates scope (design §3.3, D27).
+var sonarrOnly = []string{"sonarr"}
+
 func TestWriteScope(t *testing.T) {
 	// Off: not advertised, and asking for it is refused.
 	off := newEnv(t, NewMemStore())
@@ -17,13 +19,18 @@ func TestWriteScope(t *testing.T) {
 		t.Fatalf("advertised while off: %v", md["scopes_supported"])
 	}
 	off.login()
-	r := off.get("/authorize?" + off.authParams(map[string]string{"scope": ScopeRead + " " + ScopeWrite}).Encode())
+	// A scope that is not offered is ignored, not refused (D27): the grant is
+	// what is left. A request with nothing offered is refused.
+	if code, tok := off.exchange(off.getCode(map[string]string{"scope": ScopeRead + " " + ScopeWrite + " radarr:read"}), nil); code != 200 || tok["scope"] != ScopeRead {
+		t.Fatalf("unoffered scopes while off: %d %v", code, tok["scope"])
+	}
+	r := off.get("/authorize?" + off.authParams(map[string]string{"scope": ScopeWrite}).Encode())
 	if loc := r.Header.Get("Location"); !strings.Contains(loc, "error=invalid_scope") {
 		t.Fatalf("scope accepted while off: %d %s", r.StatusCode, loc)
 	}
 
 	// On: advertised, granted by default, shown on the consent page.
-	e := newEnvScopes(t, NewMemStore(), ScopesFor(true, false))
+	e := newEnvScopes(t, NewMemStore(), ScopesFor(sonarrOnly, true, false))
 	var prm map[string]any
 	jsonBody(t, e.get("/.well-known/oauth-protected-resource/mcp"), &prm)
 	if !strings.Contains(strings.Join(anyStrings(prm["scopes_supported"]), " "), ScopeWrite) {
@@ -120,8 +127,12 @@ func TestDeleteScope(t *testing.T) {
 		t.Fatalf("advertised while off: %v", md["scopes_supported"])
 	}
 	off.login()
-	if r := off.get("/authorize?" + off.authParams(map[string]string{"scope": ScopeRead + " " + ScopeDelete}).Encode()); !strings.Contains(r.Header.Get("Location"), "error=invalid_scope") {
+	if r := off.get("/authorize?" + off.authParams(map[string]string{"scope": ScopeDelete}).Encode()); !strings.Contains(r.Header.Get("Location"), "error=invalid_scope") {
 		t.Fatalf("scope accepted while off: %d", r.StatusCode)
+	}
+	// Asked for beside an offered scope, it is left out of the grant (D27).
+	if code, tok := off.exchange(off.getCode(map[string]string{"scope": ScopeRead + " " + ScopeDelete}), nil); code != 200 || tok["scope"] != ScopeRead {
+		t.Fatalf("delete granted while off: %d %v", code, tok["scope"])
 	}
 	f, page := off.consent(off.authParams(claude))
 	if strings.Contains(page, "allow_delete") {
@@ -133,7 +144,7 @@ func TestDeleteScope(t *testing.T) {
 	}
 
 	// Logs on, updates off: advertised, own checkbox, no update checkbox.
-	e := newEnvScopes(t, NewMemStore(), ScopesFor(false, true))
+	e := newEnvScopes(t, NewMemStore(), ScopesFor(sonarrOnly, false, true))
 	var prm map[string]any
 	jsonBody(t, e.get("/.well-known/oauth-protected-resource/mcp"), &prm)
 	if !slices.Contains(anyStrings(prm["scopes_supported"]), ScopeDelete) || slices.Contains(anyStrings(prm["scopes_supported"]), ScopeWrite) {
@@ -175,7 +186,7 @@ func TestDeleteScope(t *testing.T) {
 	}
 
 	// Both on: two independent unticked boxes.
-	both := newEnvScopes(t, NewMemStore(), ScopesFor(true, true))
+	both := newEnvScopes(t, NewMemStore(), ScopesFor(sonarrOnly, true, true))
 	both.login()
 	_, page = both.consent(both.authParams(claude))
 	if !strings.Contains(page, box) || !strings.Contains(page, upd) {
@@ -211,3 +222,59 @@ func TestDeleteScope(t *testing.T) {
 }
 
 // App control scope (design §3.3, D32): same rules as the other optional scopes.
+
+// With two apps (multi-app.md §4): each app's read scope is advertised, the
+// consent page has one block per app, a grant covers only what was asked
+// for, and a connection made for Sonarr gains nothing when Radarr appears.
+func TestTwoAppScopes(t *testing.T) {
+	store := NewMemStore()
+	both := []string{"sonarr", "radarr"}
+	e := newEnvScopes(t, store, ScopesFor(both, true, false))
+	var prm map[string]any
+	jsonBody(t, e.get("/.well-known/oauth-protected-resource/mcp"), &prm)
+	want := []string{"sonarr:read", "sonarr:write", "radarr:read", ScopeOffline}
+	if got := anyStrings(prm["scopes_supported"]); !slices.Equal(got, want) {
+		t.Fatalf("scopes_supported: %v, want %v", got, want)
+	}
+	// Radarr has no write tools yet: no radarr:write, whatever is switched on.
+	if got := ScopesFor(both, true, true); slices.Contains(got, "radarr:write") || slices.Contains(got, "radarr:delete") {
+		t.Fatalf("radarr write scopes offered: %v", got)
+	}
+	if got := ScopesFor([]string{"radarr"}, true, true); !slices.Equal(got, []string{"radarr:read", ScopeOffline}) {
+		t.Fatalf("radarr alone: %v", got)
+	}
+
+	e.login()
+	f, page := e.consent(e.authParams(map[string]string{"scope": "sonarr:read radarr:read"}))
+	si, ri := strings.Index(page, ">Sonarr<"), strings.Index(page, ">Radarr<")
+	if si < 0 || ri < si {
+		t.Fatalf("consent page lacks a block per app, Sonarr first: %s", page)
+	}
+	for _, w := range []string{"Read your Sonarr library, queue and health", "Read your Radarr library, queue and health", `name="allow_write"`} {
+		if !strings.Contains(page, w) {
+			t.Fatalf("consent page lacks %q", w)
+		}
+	}
+	if wi := strings.Index(page, `name="allow_write"`); wi > ri {
+		t.Fatal("the write checkbox is not in the Sonarr block")
+	}
+	f.Del("allow_write")
+	code, tok := e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
+	if code != 200 || tok["scope"] != "sonarr:read radarr:read" {
+		t.Fatalf("grant: %d %v", code, tok["scope"])
+	}
+	ti, err := e.srv.Verify(tok["access_token"].(string))
+	if err != nil || !slices.Equal(ti.Scopes, []string{"sonarr:read", "radarr:read"}) {
+		t.Fatalf("verify: %v %v", ti, err)
+	}
+
+	// Asked for Sonarr only: Radarr is not granted, and a refresh cannot add it.
+	_, tok = e.exchange(e.getCode(map[string]string{"scope": "sonarr:read"}), nil)
+	if strings.Contains(tok["scope"].(string), "radarr") {
+		t.Fatalf("radarr granted unasked: %v", tok["scope"])
+	}
+	if c, out := e.token(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok["refresh_token"].(string)},
+		"client_id": {e.clientID}, "scope": {"sonarr:read radarr:read"}}); c != 400 || out["error"] != "invalid_scope" {
+		t.Fatalf("widening refresh: %d %v", c, out)
+	}
+}

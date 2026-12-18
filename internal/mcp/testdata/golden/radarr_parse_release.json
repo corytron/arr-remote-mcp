@@ -1,0 +1,16 @@
+{
+  "app": "radarr",
+  "custom_format_score": 0,
+  "custom_formats": [],
+  "edition": "Extended",
+  "languages": [
+    "English"
+  ],
+  "movie_id": 3,
+  "movie_title": "Paper Moons",
+  "parsed": true,
+  "quality": "WEBDL-1080p",
+  "release_group": "EXAMPLE",
+  "title": "Paper.Moons.2024.Extended.1080p.WEB-DL-EXAMPLE",
+  "year": 2024
+}

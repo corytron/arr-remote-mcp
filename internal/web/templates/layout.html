@@ -15,10 +15,10 @@
 {{sprite}}
 <header class="topbar"><div class="topbar-in">
 <a class="brand" href="/sessions"><img class="mark" src="{{asset "logo-mark.svg"}}" alt="" width="34" height="34"><span class="vh">Arr Remote MCP home</span><b aria-hidden="true">Arr Remote MCP</b></a>
-{{with .Site.Host}}<span class="host" title="Server address"><span class="dot{{if $.Site.Sonarr}}{{if (call $.Site.Sonarr).OK}} live{{else}} off{{end}}{{end}}" aria-hidden="true"></span>{{.}}</span>{{end}}
+{{with .Site.Host}}<span class="host" title="Server address"><span class="dot{{with $.Site.LinkState}} {{.}}{{end}}" aria-hidden="true"></span>{{.}}</span>{{end}}
 </div></header>
 {{template "main" .}}
-<footer class="foot"><div class="foot-in"><span>Arr Remote MCP {{.Site.Version}} · Apache-2.0</span><span>Unofficial · not affiliated with Sonarr</span></div></footer>
+<footer class="foot"><div class="foot-in"><span>Arr Remote MCP {{.Site.Version}} · Apache-2.0</span><span>Unofficial · not affiliated with {{.Site.AppTitles}}</span></div></footer>
 {{if .Script}}<script src="/login/passkey.js"></script>
 {{end}}</body>
 </html>

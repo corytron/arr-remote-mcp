@@ -58,10 +58,21 @@ type pk struct {
 	Backup            bool
 }
 
+type cscope struct{ Name, Text string }
+
+type capp struct {
+	Title    string
+	Scopes   []cscope
+	Optional []struct {
+		Name, Text, Field, Icon, Help string
+		Checked                       bool
+	}
+}
+
 // Every page renders in the shared layout, escapes data, and has no inline
 // style or script.
 func TestPagesRender(t *testing.T) {
-	site := &Site{Version: "1.2.3", Host: "mcp.example.net", Sonarr: func() SonarrLink { return SonarrLink{} }}
+	site := &Site{Version: "1.2.3", Host: "mcp.example.net", Apps: []AppTile{{Name: "sonarr", Title: "Sonarr", Link: func() AppLink { return AppLink{} }}}}
 	evil := `<b onmouseover="x">`
 	cases := []struct {
 		page   string
@@ -74,9 +85,10 @@ func TestPagesRender(t *testing.T) {
 		{"login", map[string]string{"Mode": "add", "CSRF": "tok"}, true, []string{"Add a passkey", "This device", "Phone / security key", `data-csrf="tok"`}},
 		{"error", evil, false, []string{"Authorization error", "&lt;b onmouseover"}},
 		{"consent", map[string]any{"Origin": "claude.ai", "Issuer": "https://mcp.example.net", "CSRF": "c",
-			"Scopes": []struct{ Name, Text string }{{"sonarr:read", "Read your Sonarr library, queue and health"}},
+			"Apps":   []capp{{Title: "Sonarr", Scopes: []cscope{{"sonarr:read", "Read your Sonarr library, queue and health"}}}},
+			"Other":  []cscope{{"offline_access", "Stay connected"}},
 			"Fields": map[string]string{"state": evil}}, false,
-			[]string{"Authorize access", `<button class="btn btn-primary" name="decision" value="approve">`, `<input type="hidden" name="state" value="&lt;b onmouseover=&#34;x&#34;&gt;">`}},
+			[]string{"Authorize access", "Read your Sonarr library, queue and health", "Stay connected", `<button class="btn btn-primary" name="decision" value="approve">`, `<input type="hidden" name="state" value="&lt;b onmouseover=&#34;x&#34;&gt;">`}},
 		{"sessions", map[string]any{"CSRF": "c", "Msg": "Revoked.", "Items": []sess{{ID: "f1", ClientOrigin: "https://claude.ai", Scope: "sonarr:read sonarr:write"}},
 			"Passkeys": []pk{{ID: "p1", ShortID: "p1", Backup: true}}}, false,
 			[]string{"Connected apps", "Revoke all", "Synced", "Sign out everywhere", "Add another passkey", "Not connected", "Disabled", `title="sonarr:write">Add, search, grab, import`}},
@@ -126,5 +138,48 @@ func TestInitialIsFirstRuneUpper(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), `<span class="avatar" aria-hidden="true">É</span>`) {
 		t.Fatal("initial is not the upper-cased first rune")
+	}
+}
+
+// With two apps: a status tile per app, the footer and ledes name both, the
+// header dot is live only when every app is, and a connection's scopes read
+// grouped by app (multi-app.md §8).
+func TestTwoAppPages(t *testing.T) {
+	up := true
+	site := &Site{Version: "2.0", Host: "mcp.example.net", Apps: []AppTile{
+		{Name: "sonarr", Title: "Sonarr", Link: func() AppLink { return AppLink{OK: true, Version: "4.0.1"} }},
+		{Name: "radarr", Title: "Radarr", Link: func() AppLink { return AppLink{OK: up, Version: "6.0.2"} }},
+	}}
+	render := func() string {
+		var b bytes.Buffer
+		data := map[string]any{"CSRF": "c", "Items": []sess{{ID: "f1", ClientOrigin: "https://claude.ai", Scope: "sonarr:read sonarr:write radarr:read offline_access"}}}
+		if err := site.Render(&b, "sessions", data, false); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	p := render()
+	for _, w := range []string{
+		`<span>Sonarr</span><b><span class="dot live" aria-hidden="true"></span>Reachable · 4.0.1`,
+		`<span>Radarr</span><b><span class="dot live" aria-hidden="true"></span>Reachable · 6.0.2`,
+		"not affiliated with Sonarr and Radarr", "tools for Sonarr and Radarr",
+		`title="sonarr:read">Sonarr: read<`, `title="radarr:read">Radarr: read<`, `title="sonarr:write">Sonarr: write<`,
+	} {
+		if !strings.Contains(p, w) {
+			t.Errorf("two-app page lacks %q", w)
+		}
+	}
+	if site.LinkState() != "live" {
+		t.Errorf("link state with both up: %q", site.LinkState())
+	}
+	up = false
+	if p = render(); !strings.Contains(p, `<span>Radarr</span><b><span class="dot off"`) || site.LinkState() != "off" {
+		t.Errorf("Radarr down: state %q", site.LinkState())
+	}
+	if got := JoinAnd([]string{"A", "B", "C"}, "x"); got != "A, B and C" {
+		t.Errorf("JoinAnd: %q", got)
+	}
+	if got := JoinAnd(nil, "the apps"); got != "the apps" {
+		t.Errorf("JoinAnd empty: %q", got)
 	}
 }

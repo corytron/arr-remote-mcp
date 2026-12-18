@@ -71,12 +71,12 @@ Rules:
 - **Shared tools take `app`.** A tool whose request and answer have the same shape in Sonarr and Radarr is one tool with an `app` argument. Its enum lists only the configured apps that support the tool. A few also accept `prowlarr`, `bazarr` or `profilarr` where marked (§5.3).
 - **`app` is required when its enum has more than one value, and optional when it has one.** There is no default among several apps: a call without `app` is then `invalid_input` and names the choices. So a Sonarr-only deployment keeps today's calls working unchanged, and a deployment that adds a second app gets a schema that demands the choice.
 - **Ids are typed and must match the app.** `series_id`, `season_number` and `episode_id(s)` go with `app: "sonarr"`; `movie_id` and `collection_id` go with `app: "radarr"`. A call that mixes them is `invalid_input`, before any request is sent. Release keys are bound to the app that issued them (D17) and are refused by another.
-- **Numeric row ids cannot be checked this way.** A history, blocklist, queue or command id is a plain number in each app, and the server cannot tell one app's 123 from another's. Two guards apply. First, `mark_failed` and `remove_blocklist` require the owning `series_id` or `movie_id` whenever more than one arr app is configured, and the server refuses (`not_found`) when the row does not belong to it. Second, as today (D8, no confirmation token), every write re-reads its target, and both the preview and the confirmed answer name the app and the title acted on; tool descriptions tell the assistant to show the preview first. The remaining risk, a confirm sent with a wrong `app` and no preview, is accepted on those terms.
-- **Every item in an answer names its app**, and every preview of a write starts with the app and the title it will change. This is the guard against a right id sent to the wrong app.
+- **Numeric row ids cannot be checked this way.** A history, blocklist, queue or command id is a plain number in each app, and the server cannot tell one app's 123 from another's. Two guards apply. First, `mark_failed` and `remove_blocklist` require the owning `series_id` or `movie_id` whenever more than one arr app is configured, and the server refuses (`not_found`) when the row does not belong to it. Second, as today (D8, no confirmation token), every write re-reads its target, and both the preview and the confirmed answer name the app and the title acted on; tool descriptions tell the assistant to show the preview first. The remaining risk, a confirm sent with a wrong `app` and no preview, is accepted on those terms. (Step 2 builds the first guard, and `app` in the answers of those two tools; the other writes name their app from step 3, when they take `app`: design.md §5.6.)
+- **Every answer names its app** in a top-level `app` field, its rows carry typed ids (`series_id`, `movie_id`), and every preview of a write starts with the app and the title it will change. This is the guard against a right id sent to the wrong app. (As first written, every row carried `app`; one call is for one app, so the answer says it once: design.md D28.)
 - **Tools for an app that is not configured are not registered.** A shared tool with one configured app has a one-value enum.
-- **Answers that differ by app use one pattern, with no `oneOf` or `anyOf` in any schema.** A list item carries `app` and the union of fields, each optional (`series_id?`, `episode_id?`, `movie_id?`, ...), and only the fields of its app are set. A tool that reports on an app as a whole (`get_overview`, `get_health`) has one optional top-level object per app, with fixed keys: `sonarr?`, `radarr?`, `prowlarr?`, `bazarr?`, `profilarr?`.
+- **Answers that differ by app use one pattern, with no `oneOf` or `anyOf` in any schema.** A list item carries the union of fields, each optional (`series_id?`, `episode_id?`, `movie_id?`, ...), and only the fields of its app are set. Where the rows are a different kind of thing, the answer has one optional list per kind (`get_calendar` and `list_wanted`: `episodes?` for Sonarr, `movies?` for Radarr). A tool that reports on an app as a whole (`get_overview`, `get_health`) has one optional top-level object per app, with fixed keys: `sonarr?`, `radarr?`, `prowlarr?`, `bazarr?`, `profilarr?`.
 - **Per-app tools keep plain names** in the style of today's (`list_movies`, `list_indexers`, `list_wanted_subtitles`). Names that exist today do not change.
-- Locks gain the app: `radarr:movie:<id>`, `sonarr:series:<id>`.
+- Locks gain the app: every lock key starts with its app (`sonarr:series:<id>`, `sonarr:download:<id>`, `sonarr:history:<id>`, `sonarr:blocklist:<id>`, `sonarr:command:<name>`, `sonarr:folder:<path>`, `sonarr:release:<key>`, `sonarr:tvdb:<id>`, and the same kinds under `radarr:` with `movie` and `tmdb`). A release key is made from the app as well as the release, and each app keeps its own store, so a key used with another app is `release_expired`.
 - Every rule of [design.md](design.md) §5.1 holds for every app: structured output with a schema, snake_case, lists never null, sizes in bytes, RFC 3339 UTC times, untrusted text sanitized and labelled, no maps in any schema (#53), writes preview first and act on `confirm: true`.
 
 ### 5.2 The list (52 tools with every app and every write on)
@@ -173,6 +173,8 @@ A value for another app's input is `invalid_input`. Each tool checks `<app>:read
 
 Today's list is 28 tools in 23 KB. The budget for all five apps with every write on is **48 KB** of descriptions plus input schemas, held by the same test (design.md §8). Each build step states its measured size, and a step that would pass the budget trims texts first. A deployment pays only for the apps it configures: Sonarr alone stays near today's size.
 
+Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB).
+
 ## 6. Per-app rules
 
 **Never called, on any app:** a route whose purpose is credentials or host settings (`/config/host`, Bazarr's settings routes, API-key reset); a full-replace `PUT` of a resource (the editor and bulk endpoints are used instead, as D18); backups and restores; restart, shutdown and update; log files.
@@ -217,7 +219,7 @@ Today's list is 28 tools in 23 KB. The budget for all five apps with every write
 | Step | Content |
 |---|---|
 | 1 | The rename alone: names, settings with the old names still read, pages and artwork, image and registry. Sonarr tools unchanged. **Built** (#62, 2.0 beta 1; the owner's mark in 2.0 beta 2, #67) |
-| 2 | The shared core, `app` on the shared tools, scopes and consent per app, Radarr reads |
+| 2 | The shared core, `app` on the shared tools, scopes and consent per app, Radarr reads. **Built** (#69): design.md §3.1, §5.6, §7, D27, D28 |
 | 3 | Radarr writes |
 | 4 | Bazarr: reads, then the three writes |
 | 5 | Profilarr |

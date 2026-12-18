@@ -289,6 +289,7 @@ type MarkFailedIn struct {
 
 // MarkFailedOut is the mark_failed output.
 type MarkFailedOut struct {
+	App       string        `json:"app" jsonschema:"the app this was done in"`
 	Confirmed bool          `json:"confirmed"`
 	HistoryID int           `json:"history_id"`
 	Event     *HistoryEvent `json:"event,omitempty" jsonschema:"the grabbed event, as get_history shows it"`
@@ -302,6 +303,9 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 	}
 	if in.HistoryID <= 0 {
 		return fail(&toolError{CodeInvalidInput, "history_id must be a positive history id from get_history."})
+	}
+	if terr := w.apps.needOwner(in.SeriesID != nil, "series_id", "get_history"); terr != nil {
+		return fail(terr)
 	}
 	seriesID, err := seriesFilter(in.SeriesID)
 	if err != nil {
@@ -333,7 +337,7 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 			return fail(err)
 		}
 		ev := historyEvent(h)
-		return nil, MarkFailedOut{HistoryID: h.ID, Event: &ev, Effects: []string{
+		return nil, MarkFailedOut{App: AppSonarr, HistoryID: h.ID, Event: &ev, Effects: []string{
 			"Sonarr marks this grab as failed.",
 			"This release is blocklisted: Sonarr will not grab it again.",
 			"Sonarr searches for another release if automatic redownload is on in its settings.",
@@ -355,7 +359,7 @@ func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in Ma
 		return fail(sonarrErr(w.log, "mark_failed", "history event "+strconv.Itoa(in.HistoryID), err))
 	}
 	w.log.Warn("mark_failed finish", "history_id", in.HistoryID, "outcome", "marked", "client_id", client)
-	return nil, MarkFailedOut{Confirmed: true, HistoryID: in.HistoryID}, nil
+	return nil, MarkFailedOut{App: AppSonarr, Confirmed: true, HistoryID: in.HistoryID}, nil
 }
 
 // ---- remove_blocklist ----
@@ -369,6 +373,7 @@ type RemoveBlocklistIn struct {
 
 // RemoveBlocklistOut is the remove_blocklist output.
 type RemoveBlocklistOut struct {
+	App         string         `json:"app" jsonschema:"the app this was done in"`
 	Confirmed   bool           `json:"confirmed"`
 	BlocklistID int            `json:"blocklist_id"`
 	Item        *BlocklistItem `json:"item,omitempty" jsonschema:"the blocklist item, as list_blocklist shows it"`
@@ -384,6 +389,9 @@ func (w *writes) removeBlocklist(ctx context.Context, req *sdk.CallToolRequest, 
 	}
 	if in.BlocklistID <= 0 {
 		return fail(&toolError{CodeInvalidInput, "blocklist_id must be a positive id from list_blocklist."})
+	}
+	if terr := w.apps.needOwner(in.SeriesID != nil, "series_id", "list_blocklist"); terr != nil {
+		return fail(terr)
 	}
 	seriesID, err := seriesFilter(in.SeriesID)
 	if err != nil {
@@ -405,7 +413,7 @@ func (w *writes) removeBlocklist(ctx context.Context, req *sdk.CallToolRequest, 
 			return fail(err)
 		}
 		it := blocklistItem(b)
-		return nil, RemoveBlocklistOut{BlocklistID: b.ID, Item: &it, Effects: []string{
+		return nil, RemoveBlocklistOut{App: AppSonarr, BlocklistID: b.ID, Item: &it, Effects: []string{
 			"This release is taken off the blocklist, so Sonarr may grab it again.",
 		}}, nil
 	}
@@ -426,7 +434,7 @@ func (w *writes) removeBlocklist(ctx context.Context, req *sdk.CallToolRequest, 
 		return fail(sonarrErr(w.log, "remove_blocklist", "blocklist item "+strconv.Itoa(in.BlocklistID), err))
 	}
 	w.log.Warn("remove_blocklist finish", "blocklist_id", in.BlocklistID, "outcome", "removed", "client_id", client)
-	return nil, RemoveBlocklistOut{Confirmed: true, BlocklistID: in.BlocklistID}, nil
+	return nil, RemoveBlocklistOut{App: AppSonarr, Confirmed: true, BlocklistID: in.BlocklistID}, nil
 }
 
 // seriesFilter checks an optional series_id: positive when given.
@@ -466,10 +474,10 @@ func (w *writes) registerQueueWrites(s *sdk.Server) {
 	sdk.AddTool(s, &sdk.Tool{Name: "remove_from_queue", Title: "Remove a download from the queue",
 		Description: "Remove a download from the queue (download_id), or several at once (download_ids, 1 to 20), only ones the user named. By default the download and its files are also deleted in the download client. Without confirm it only previews the effects in plain words; show them and confirm only after the user agrees. Never run it on your own initiative. " + untrustedShort,
 		Annotations: ann("Remove a download from the queue", true)}, w.removeFromQueue)
-	sdk.AddTool(s, &sdk.Tool{Name: "mark_failed", Title: "Mark a grab as failed",
+	sdk.AddTool(s, &sdk.Tool{Name: "mark_failed", Title: "Mark a grab as failed", InputSchema: schemaOrNil(ownerSchema[MarkFailedIn](w.apps, "mark_failed", "series_id")),
 		Description: "Mark a grabbed release as failed: Sonarr blocklists it and, if automatic redownload is on, searches for another. history_id is a grabbed event from get_history that the user named or agreed to; pass that event's series_id too. Without confirm it only previews the event and the effects; show them and confirm only after the user agrees. It does not remove a download still in the queue (remove_from_queue does). " + untrustedShort,
 		Annotations: ann("Mark a grab as failed", false)}, w.markFailed)
-	sdk.AddTool(s, &sdk.Tool{Name: "remove_blocklist", Title: "Remove a release from the blocklist",
+	sdk.AddTool(s, &sdk.Tool{Name: "remove_blocklist", Title: "Remove a release from the blocklist", InputSchema: schemaOrNil(ownerSchema[RemoveBlocklistIn](w.apps, "remove_blocklist", "series_id")),
 		Description: "Take one release off the blocklist so Sonarr may grab it again, only one the user named. blocklist_id and series_id come from list_blocklist. Without confirm it only previews the item; show it and confirm only after the user agrees. " + untrustedShort,
 		Annotations: ann("Remove a release from the blocklist", false)}, w.removeBlocklist)
 }

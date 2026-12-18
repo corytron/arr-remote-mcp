@@ -1,0 +1,103 @@
+{
+  "app": "radarr",
+  "count": 3,
+  "groups": [
+    {
+      "count": 1,
+      "download_ids": [
+        "qbit-hash-pending-0003r"
+      ],
+      "example_title": "Mystery.Film.2025.1080p.mystery.release",
+      "reason": "Unknown Movie"
+    },
+    {
+      "count": 1,
+      "download_ids": [
+        "RDL_failedpend04"
+      ],
+      "example_title": "Lighthouse.Letters.II.2022.720p",
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "reason": "Download failed: par2 repair failed"
+    },
+    {
+      "count": 1,
+      "download_ids": [
+        "RDL_blocked0002"
+      ],
+      "example_title": "Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE",
+      "movie_id": 8,
+      "movie_title": "Tidewater Run",
+      "reason": "Found matching movie via grab history, but release was matched to movie by ID. Manual Import required."
+    }
+  ],
+  "items": [
+    {
+      "download_client": "Grabber",
+      "download_id": "RDL_blocked0002",
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Found matching movie via grab history, but release was matched to movie by ID. Manual Import required."
+      ],
+      "movie_id": 8,
+      "movie_title": "Tidewater Run",
+      "output_path": "/downloads/complete/Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE",
+      "protocol": "usenet",
+      "quality": "WEBDL-2160p",
+      "size_bytes": 4294967296,
+      "state": "importBlocked",
+      "status": "completed",
+      "stuck": true,
+      "title": "Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE",
+      "tracked_status": "warning",
+      "year": 2026
+    },
+    {
+      "download_client": "Torrents",
+      "download_id": "qbit-hash-pending-0003r",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Unknown Movie",
+        "sample.mkv: Sample"
+      ],
+      "output_path": "/downloads/complete/Mystery.Film.2025.1080p.mystery.release",
+      "protocol": "torrent",
+      "quality": "WEBDL-1080p",
+      "size_bytes": 1610612736,
+      "state": "importPending",
+      "status": "completed",
+      "stuck": true,
+      "title": "Mystery.Film.2025.1080p.mystery.release",
+      "tracked_status": "warning"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "RDL_failedpend04",
+      "error": "Repair failed",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Download failed: par2 repair failed"
+      ],
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "protocol": "usenet",
+      "quality": "WEBDL-720p",
+      "size_bytes": 734003200,
+      "state": "failedPending",
+      "status": "failed",
+      "stuck": true,
+      "title": "Lighthouse.Letters.II.2022.720p",
+      "tracked_status": "error",
+      "year": 2022
+    }
+  ],
+  "total": 3
+}

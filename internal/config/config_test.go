@@ -359,3 +359,58 @@ func TestLegacyEnvKeyCleared(t *testing.T) {
 		t.Error("API key still in the process environment under its old name")
 	}
 }
+
+// An app is on when its URL is set, each app has its own key, and at least
+// one app is required (multi-app.md §3).
+func TestApps(t *testing.T) {
+	both := base()
+	both[EnvAppURL("radarr")] = "http://radarr:7878/"
+	both[EnvAppKeyFile("radarr")] = "/k/radarr"
+	f := map[string]string{"/k/api": "1-key", "/k/session": strings.Repeat("s", 32), "/k/radarr": "2-key"}
+	c, err := Load(nil, env(both), files(f), stat600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.AppList(), ","); got != "sonarr,radarr" {
+		t.Fatalf("apps %q", got)
+	}
+	r, ok := c.App("radarr")
+	if !ok || r.URL != "http://radarr:7878" || r.APIKey != "2-key" || c.SonarrAPIKey != "1-key" {
+		t.Errorf("radarr %+v, sonarr key %q", r, c.SonarrAPIKey)
+	}
+
+	only := map[string]string{EnvPublicURL: "https://arr-mcp.example.net", EnvSessionKeyFile: "/k/session",
+		EnvAppURL("radarr"): "http://radarr:7878", EnvAppKey("radarr"): "2-key"}
+	c, err = Load(nil, env(only), files(f), stat600)
+	if err != nil || strings.Join(c.AppList(), ",") != "radarr" || c.SonarrURL != "" {
+		t.Errorf("Radarr alone: %v %v %q", c.AppList(), err, c.SonarrURL)
+	}
+
+	for name, m := range map[string]map[string]string{
+		"no app":          {EnvPublicURL: "https://arr-mcp.example.net", EnvSessionKeyFile: "/k/session"},
+		"url without key": {EnvPublicURL: "https://arr-mcp.example.net", EnvSessionKeyFile: "/k/session", EnvAppURL("radarr"): "http://radarr:7878"},
+		"key without url": {EnvPublicURL: "https://arr-mcp.example.net", EnvSessionKeyFile: "/k/session", EnvSonarrURL: "http://sonarr:8989", EnvSonarrKeyFile: "/k/api", EnvAppKeyFile("radarr"): "/k/radarr"},
+	} {
+		_, err := Load(nil, env(m), files(f), stat600)
+		if err == nil {
+			t.Errorf("%s: no error", name)
+			continue
+		}
+		if name != "no app" && !strings.Contains(err.Error(), "RADARR") {
+			t.Errorf("%s: the error should name the app's setting: %v", name, err)
+		}
+		if strings.Contains(err.Error(), "2-key") || strings.Contains(err.Error(), "1-key") {
+			t.Errorf("%s: a key in the error: %v", name, err)
+		}
+	}
+
+	// A setting added after the rename never had an old name (D22).
+	if LegacyName(EnvAppURL("radarr")) != "" {
+		t.Error("a Radarr setting has no SONARR_MCP_ name")
+	}
+	old := map[string]string{EnvPublicURL: "https://arr-mcp.example.net", EnvSessionKeyFile: "/k/session",
+		"SONARR_MCP_RADARR_URL": "http://radarr:7878", "SONARR_MCP_RADARR_API_KEY": "2-key"}
+	if _, err := Load(nil, env(old), files(f), stat600); err == nil {
+		t.Error("SONARR_MCP_RADARR_URL must not be read")
+	}
+}

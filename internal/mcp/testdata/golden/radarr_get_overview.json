@@ -1,0 +1,256 @@
+{
+  "sonarr": {
+    "status": {
+      "reachable": true,
+      "version": "4.0.17.2952",
+      "branch": "main",
+      "os": "debian",
+      "docker": true,
+      "start_time": "2026-12-01T10:00:00Z"
+    },
+    "health": {
+      "counts": {
+        "error": 1,
+        "warning": 2,
+        "notice": 1
+      },
+      "issues": [
+        {
+          "source": "RootFolderCheck",
+          "type": "error",
+          "message": "Missing root folder: /old-tv/",
+          "wiki_url": "https://wiki.servarr.com/sonarr/system#missing-root-folder"
+        },
+        {
+          "source": "IndexerStatusCheck",
+          "type": "warning",
+          "message": "Indexers unavailable due to failures: Indexer Two",
+          "wiki_url": "https://wiki.servarr.com/sonarr/system#indexers-are-unavailable-due-to-failures"
+        },
+        {
+          "source": "DownloadClientRootFolderCheck",
+          "type": "warning",
+          "message": "Download client Grabber places downloads in the root folder /tv/.",
+          "wiki_url": "https://wiki.servarr.com/sonarr/system"
+        },
+        {
+          "source": "UpdateCheck",
+          "type": "notice",
+          "message": "New update is available"
+        }
+      ]
+    },
+    "queue": {
+      "total": 6,
+      "stuck": 3,
+      "by_status": [
+        {
+          "status": "completed",
+          "count": 2
+        },
+        {
+          "status": "delay",
+          "count": 1
+        },
+        {
+          "status": "downloading",
+          "count": 2
+        },
+        {
+          "status": "failed",
+          "count": 1
+        }
+      ]
+    },
+    "stuck": {
+      "total": 3,
+      "groups": [
+        {
+          "reason": "Unknown Series",
+          "count": 1,
+          "season_numbers": [],
+          "download_ids": [
+            "qbit-hash-pending-0003"
+          ],
+          "example_title": "QH.s2e5.mystery.release"
+        },
+        {
+          "series_id": 2,
+          "series_title": "Lanterns of Vell",
+          "reason": "Download failed: par2 repair failed",
+          "count": 1,
+          "season_numbers": [
+            1
+          ],
+          "download_ids": [
+            "DL_failedpend04"
+          ],
+          "example_title": "Lanterns.of.Vell.S01E02.720p"
+        },
+        {
+          "series_id": 1,
+          "series_title": "The Quiet Harbor",
+          "reason": "Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details.",
+          "count": 1,
+          "season_numbers": [
+            2
+          ],
+          "download_ids": [
+            "DL_blocked0002"
+          ],
+          "example_title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL"
+        }
+      ]
+    },
+    "upcoming": {
+      "days": 7,
+      "count": 1,
+      "episodes": [
+        {
+          "episode_id": 116,
+          "series_id": 1,
+          "series_title": "The Quiet Harbor",
+          "season_number": 2,
+          "episode_number": 6,
+          "title": "Episode 6",
+          "air_date_utc": "2026-12-21T02:00:00Z",
+          "has_file": false
+        }
+      ]
+    },
+    "wanted": {
+      "missing": 2,
+      "cutoff_unmet": 2
+    },
+    "commands": []
+  },
+  "radarr": {
+    "status": {
+      "reachable": true,
+      "version": "7.1.1.11035",
+      "branch": "develop",
+      "os": "debian",
+      "docker": true,
+      "start_time": "2026-12-01T10:00:00Z"
+    },
+    "health": {
+      "counts": {
+        "error": 0,
+        "warning": 1,
+        "notice": 1
+      },
+      "issues": [
+        {
+          "source": "IndexerStatusCheck",
+          "type": "warning",
+          "message": "Indexers unavailable due to failures: Indexer Two",
+          "wiki_url": "https://wiki.example.net/radarr/system#indexers"
+        },
+        {
+          "source": "UpdateCheck",
+          "type": "notice",
+          "message": "New update is available"
+        }
+      ]
+    },
+    "queue": {
+      "total": 5,
+      "stuck": 3,
+      "by_status": [
+        {
+          "status": "completed",
+          "count": 2
+        },
+        {
+          "status": "delay",
+          "count": 1
+        },
+        {
+          "status": "downloading",
+          "count": 1
+        },
+        {
+          "status": "failed",
+          "count": 1
+        }
+      ]
+    },
+    "stuck": {
+      "total": 3,
+      "groups": [
+        {
+          "reason": "Unknown Movie",
+          "count": 1,
+          "download_ids": [
+            "qbit-hash-pending-0003r"
+          ],
+          "example_title": "Mystery.Film.2025.1080p.mystery.release"
+        },
+        {
+          "movie_id": 2,
+          "movie_title": "Lighthouse Letters II",
+          "reason": "Download failed: par2 repair failed",
+          "count": 1,
+          "download_ids": [
+            "RDL_failedpend04"
+          ],
+          "example_title": "Lighthouse.Letters.II.2022.720p"
+        },
+        {
+          "movie_id": 8,
+          "movie_title": "Tidewater Run",
+          "reason": "Found matching movie via grab history, but release was matched to movie by ID. Manual Import required.",
+          "count": 1,
+          "download_ids": [
+            "RDL_blocked0002"
+          ],
+          "example_title": "Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE"
+        }
+      ]
+    },
+    "upcoming": {
+      "days": 7,
+      "count": 2,
+      "movies": [
+        {
+          "movie_id": 4,
+          "title": "Desert Radio",
+          "year": 2026,
+          "date": "2026-12-18T00:00:00Z",
+          "date_kind": "cinema",
+          "monitored": true,
+          "has_file": false,
+          "status": "inCinemas",
+          "minimum_availability": "inCinemas",
+          "is_available": true
+        },
+        {
+          "movie_id": 8,
+          "title": "Tidewater Run",
+          "year": 2026,
+          "date": "2026-12-20T00:00:00Z",
+          "date_kind": "digital",
+          "monitored": true,
+          "has_file": false,
+          "status": "released",
+          "minimum_availability": "released",
+          "is_available": true
+        }
+      ]
+    },
+    "wanted": {
+      "missing": 3,
+      "cutoff_unmet": 2
+    },
+    "commands": [
+      {
+        "command_id": 703,
+        "name": "RescanMovie",
+        "status": "queued",
+        "result": "unknown",
+        "queued": "2026-12-14T12:00:00Z"
+      }
+    ]
+  },
+  "not_granted": []
+}

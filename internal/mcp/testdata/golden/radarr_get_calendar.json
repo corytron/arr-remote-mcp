@@ -1,0 +1,45 @@
+{
+  "app": "radarr",
+  "count": 3,
+  "end": "2027-01-01T00:00:00Z",
+  "movies": [
+    {
+      "date": "2026-12-18T00:00:00Z",
+      "date_kind": "cinema",
+      "has_file": false,
+      "is_available": true,
+      "minimum_availability": "inCinemas",
+      "monitored": true,
+      "movie_id": 4,
+      "status": "inCinemas",
+      "title": "Desert Radio",
+      "year": 2026
+    },
+    {
+      "date": "2026-12-20T00:00:00Z",
+      "date_kind": "digital",
+      "has_file": false,
+      "is_available": true,
+      "minimum_availability": "released",
+      "monitored": true,
+      "movie_id": 8,
+      "status": "released",
+      "title": "Tidewater Run",
+      "year": 2026
+    },
+    {
+      "date": "2026-12-22T00:00:00Z",
+      "date_kind": "physical",
+      "has_file": true,
+      "is_available": true,
+      "minimum_availability": "inCinemas",
+      "monitored": true,
+      "movie_id": 3,
+      "status": "released",
+      "title": "Paper Moons",
+      "year": 2024
+    }
+  ],
+  "start": "2026-12-14T00:00:00Z",
+  "truncated": false
+}

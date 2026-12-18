@@ -62,7 +62,7 @@ func TestPagesCSPAndAssets(t *testing.T) {
 			t.Fatalf("page has inline %q", bad)
 		}
 	}
-	for _, want := range []string{`href="/assets/app.css?v=`, `src="/assets/logo-mark.svg?v=`, `href="/favicon.svg?v=`, `<script src="/login/passkey.js"></script>`, "Unofficial · not affiliated with Sonarr"} {
+	for _, want := range []string{`href="/assets/app.css?v=`, `src="/assets/logo-mark.svg?v=`, `href="/favicon.svg?v=`, `<script src="/login/passkey.js"></script>`, "Unofficial · not affiliated with the apps it connects to"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("page lacks %q", want)
 		}

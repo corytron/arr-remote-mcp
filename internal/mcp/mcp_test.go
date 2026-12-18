@@ -102,7 +102,7 @@ func newRig(t *testing.T, mod func(*Options)) *rig {
 	if mod != nil {
 		mod(&o)
 	}
-	a := newAuthScopes(t, oauth.ScopesFor(o.Writes, o.Delete))
+	a := newAuthScopes(t, oauth.ScopesFor(o.apps(), o.Writes, o.Delete))
 	if o.Verify == nil {
 		o.Verify = a.as.Verify
 	}
@@ -115,7 +115,7 @@ func newRig(t *testing.T, mod func(*Options)) *rig {
 	mux.Handle("/.well-known/", a.as.Handler())
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &rig{srv, a, a.tokenScope(t, "good", resource, time.Hour, strings.Join(oauth.ScopesFor(o.Writes, o.Delete), " ")), f}
+	return &rig{srv, a, a.tokenScope(t, "good", resource, time.Hour, strings.Join(oauth.ScopesFor(o.apps(), o.Writes, o.Delete), " ")), f}
 }
 
 type bearer struct{ tok string }
@@ -128,9 +128,15 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func (r *rig) session(t *testing.T) *sdk.ClientSession {
 	t.Helper()
+	return r.sessionAs(t, r.good)
+}
+
+// sessionAs is a session with the given access token.
+func (r *rig) sessionAs(t *testing.T, tok string) *sdk.ClientSession {
+	t.Helper()
 	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "0"}, nil)
 	cs, err := c.Connect(context.Background(), &sdk.StreamableClientTransport{
-		Endpoint: r.srv.URL + "/mcp", HTTPClient: &http.Client{Transport: bearer{r.good}}, DisableStandaloneSSE: true}, nil)
+		Endpoint: r.srv.URL + "/mcp", HTTPClient: &http.Client{Transport: bearer{tok}}, DisableStandaloneSSE: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

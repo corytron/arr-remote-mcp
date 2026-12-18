@@ -1,0 +1,78 @@
+{
+  "app": "radarr",
+  "definitions": [
+    {
+      "max_size": 100,
+      "min_size": 0,
+      "preferred_size": 95,
+      "quality": "SDTV",
+      "resolution": 480,
+      "source": "tv",
+      "title": "SDTV"
+    },
+    {
+      "max_size": 137,
+      "min_size": 3,
+      "preferred_size": 95,
+      "quality": "WEBDL-720p",
+      "resolution": 720,
+      "source": "webdl",
+      "title": "WEBDL-720p"
+    },
+    {
+      "max_size": 258,
+      "min_size": 4,
+      "preferred_size": 195,
+      "quality": "WEBDL-1080p",
+      "resolution": 1080,
+      "source": "webdl",
+      "title": "WEBDL-1080p"
+    },
+    {
+      "min_size": 5,
+      "quality": "Bluray-1080p",
+      "resolution": 1080,
+      "source": "bluray",
+      "title": "Bluray-1080p"
+    },
+    {
+      "max_size": 1000,
+      "min_size": 35,
+      "preferred_size": 995,
+      "quality": "Bluray-2160p",
+      "resolution": 2160,
+      "source": "bluray",
+      "title": "Bluray-2160p"
+    }
+  ],
+  "profiles": [
+    {
+      "allowed_qualities": [
+        "WEB 1080p: WEBRip-1080p, WEBDL-1080p",
+        "Bluray-1080p"
+      ],
+      "cutoff": "Bluray-1080p",
+      "cutoff_format_score": 0,
+      "id": 1,
+      "language": "Any",
+      "min_format_score": 0,
+      "min_upgrade_format_score": 1,
+      "name": "HD Bluray and WEB",
+      "upgrade_allowed": true
+    },
+    {
+      "allowed_qualities": [
+        "WEBDL-2160p",
+        "Bluray-2160p"
+      ],
+      "cutoff": "Bluray-2160p",
+      "cutoff_format_score": 0,
+      "id": 2,
+      "language": "Original",
+      "min_format_score": 0,
+      "min_upgrade_format_score": 0,
+      "name": "Ultra-HD",
+      "upgrade_allowed": false
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "app": "radarr",
+  "count": 5,
+  "items": [
+    {
+      "download_client": "Grabber",
+      "download_id": "RDL_downloading01",
+      "eta": "2026-12-14T12:10:00Z",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 1073741824,
+      "messages": [],
+      "movie_id": 4,
+      "movie_title": "Desert Radio",
+      "protocol": "usenet",
+      "quality": "WEBDL-1080p",
+      "size_bytes": 2147483648,
+      "state": "downloading",
+      "status": "downloading",
+      "title": "Desert.Radio.2026.1080p.WEB-DL-EXAMPLE",
+      "year": 2026
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "RDL_blocked0002",
+      "indexer": "Indexer Two",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Found matching movie via grab history, but release was matched to movie by ID. Manual Import required."
+      ],
+      "movie_id": 8,
+      "movie_title": "Tidewater Run",
+      "output_path": "/downloads/complete/Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE",
+      "protocol": "usenet",
+      "quality": "WEBDL-2160p",
+      "size_bytes": 4294967296,
+      "state": "importBlocked",
+      "status": "completed",
+      "stuck": true,
+      "title": "Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE",
+      "tracked_status": "warning",
+      "year": 2026
+    },
+    {
+      "download_client": "Torrents",
+      "download_id": "qbit-hash-pending-0003r",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Unknown Movie",
+        "sample.mkv: Sample"
+      ],
+      "output_path": "/downloads/complete/Mystery.Film.2025.1080p.mystery.release",
+      "protocol": "torrent",
+      "quality": "WEBDL-1080p",
+      "size_bytes": 1610612736,
+      "state": "importPending",
+      "status": "completed",
+      "stuck": true,
+      "title": "Mystery.Film.2025.1080p.mystery.release",
+      "tracked_status": "warning"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "RDL_failedpend04",
+      "error": "Repair failed",
+      "indexer": "Indexer One",
+      "languages": [
+        "English"
+      ],
+      "messages": [
+        "Download failed: par2 repair failed"
+      ],
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "protocol": "usenet",
+      "quality": "WEBDL-720p",
+      "size_bytes": 734003200,
+      "state": "failedPending",
+      "status": "failed",
+      "stuck": true,
+      "title": "Lighthouse.Letters.II.2022.720p",
+      "tracked_status": "error",
+      "year": 2022
+    },
+    {
+      "languages": [
+        "English"
+      ],
+      "left_bytes": 524288000,
+      "messages": [],
+      "movie_id": 7,
+      "movie_title": "Glass Orchard",
+      "protocol": "usenet",
+      "quality": "WEBDL-720p",
+      "size_bytes": 524288000,
+      "status": "delay",
+      "title": "Glass.Orchard.2023.720p",
+      "year": 2023
+    }
+  ],
+  "total": 5
+}

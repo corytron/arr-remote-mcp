@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "definitions": [
     {
       "max_size": 100,

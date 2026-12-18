@@ -1,0 +1,22 @@
+{
+  "app": "radarr",
+  "count": 1,
+  "files": [
+    {
+      "custom_format_score": 0,
+      "importable": true,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 6,
+      "movie_title": "Copper Hill",
+      "path": "/downloads/manual/Copper.Hill.2018.mkv",
+      "quality": "WEBDL-1080p",
+      "rejections": [],
+      "relative_path": "Copper.Hill.2018.mkv",
+      "size_bytes": 1073741824,
+      "year": 2018
+    }
+  ],
+  "folder": "/downloads/manual"
+}

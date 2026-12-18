@@ -1,0 +1,61 @@
+{
+  "app": "radarr",
+  "count": 3,
+  "events": [
+    {
+      "date": "2026-12-05T08:00:00Z",
+      "details": {},
+      "event_type": "file_renamed",
+      "history_id": 10,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 1,
+      "movie_title": "The Lighthouse Letters",
+      "quality": "Bluray-1080p",
+      "source_title": "The.Lighthouse.Letters.2019.1080p.BluRay-EXAMPLE"
+    },
+    {
+      "date": "2026-11-01T11:00:00Z",
+      "details": {
+        "custom_format_score": 120,
+        "download_client": "Grabber",
+        "imported_path": "/movies/The Lighthouse Letters (2019)/The Lighthouse Letters (2019).mkv",
+        "release_group": "EXAMPLE",
+        "size_bytes": 8589934592
+      },
+      "download_id": "RDL_m1",
+      "event_type": "imported",
+      "history_id": 2,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 1,
+      "movie_title": "The Lighthouse Letters",
+      "quality": "Bluray-1080p",
+      "source_title": "The.Lighthouse.Letters.2019.1080p.BluRay-EXAMPLE"
+    },
+    {
+      "date": "2026-11-01T10:00:00Z",
+      "details": {
+        "custom_format_score": 0,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 2147483648
+      },
+      "download_id": "RDL_m1",
+      "event_type": "grabbed",
+      "history_id": 1,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 1,
+      "movie_title": "The Lighthouse Letters",
+      "quality": "Bluray-1080p",
+      "source_title": "The.Lighthouse.Letters.2019.1080p.BluRay-EXAMPLE"
+    }
+  ],
+  "total": 3
+}

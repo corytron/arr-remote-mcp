@@ -1,0 +1,44 @@
+{
+  "app": "radarr",
+  "count": 2,
+  "events": [
+    {
+      "date": "2026-11-20T10:00:00Z",
+      "details": {
+        "imported_path": "/movies/Paper Moons (2024)/Paper Moons (2024).mkv",
+        "release_group": "EXAMPLE"
+      },
+      "download_id": "RDL_m3",
+      "event_type": "imported",
+      "history_id": 4,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 3,
+      "movie_title": "Paper Moons",
+      "quality": "WEBDL-720p",
+      "source_title": "Paper.Moons.2024.720p.WEB-DL-EXAMPLE"
+    },
+    {
+      "date": "2026-11-01T11:00:00Z",
+      "details": {
+        "custom_format_score": 120,
+        "download_client": "Grabber",
+        "imported_path": "/movies/The Lighthouse Letters (2019)/The Lighthouse Letters (2019).mkv",
+        "release_group": "EXAMPLE",
+        "size_bytes": 8589934592
+      },
+      "download_id": "RDL_m1",
+      "event_type": "imported",
+      "history_id": 2,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 1,
+      "movie_title": "The Lighthouse Letters",
+      "quality": "Bluray-1080p",
+      "source_title": "The.Lighthouse.Letters.2019.1080p.BluRay-EXAMPLE"
+    }
+  ],
+  "total": 2
+}

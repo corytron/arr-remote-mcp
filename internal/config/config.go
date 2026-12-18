@@ -21,7 +21,7 @@ import (
 const (
 	EnvListen         = "ARR_MCP_LISTEN"               // default :8080
 	EnvPublicURL      = "ARR_MCP_PUBLIC_URL"           // required: https origin, e.g. https://arr-mcp.example.net
-	EnvSonarrURL      = "ARR_MCP_SONARR_URL"           // required: http(s)://host:port[/urlbase]
+	EnvSonarrURL      = "ARR_MCP_SONARR_URL"           // http(s)://host:port[/urlbase]; an app is on when its URL is set, and at least one app is required
 	EnvSonarrKeyFile  = "ARR_MCP_SONARR_API_KEY_FILE"  // file holding the API key (or use ARR_MCP_SONARR_API_KEY)
 	EnvSonarrKey      = "ARR_MCP_SONARR_API_KEY"       // alternative to the file; the file wins; cleared from the environment after reading
 	EnvDataDir        = "ARR_MCP_DATA_DIR"             // default /data
@@ -34,13 +34,46 @@ const (
 	EnvDelete         = "ARR_MCP_ENABLE_DELETE"        // default false: delete_series (D8)
 )
 
-// LegacyName is the name a setting had before the project was renamed (D22):
-// ARR_MCP_X was SONARR_MCP_X. It is "" for a name without the prefix.
-func LegacyName(name string) string {
-	if rest, ok := strings.CutPrefix(name, "ARR_MCP_"); ok {
-		return "SONARR_MCP_" + rest
+// AppNames are the apps this build can serve, in the order they are shown
+// (multi-app.md §3). An app is on when its URL is set.
+var AppNames = []string{"sonarr", "radarr"}
+
+// AppTitle is an app's name as people write it.
+func AppTitle(app string) string {
+	if app == "" {
+		return ""
 	}
-	return ""
+	return strings.ToUpper(app[:1]) + app[1:]
+}
+
+// The settings of one app: ARR_MCP_<APP>_URL, _API_KEY_FILE and _API_KEY.
+func EnvAppURL(app string) string     { return "ARR_MCP_" + strings.ToUpper(app) + "_URL" }
+func EnvAppKeyFile(app string) string { return "ARR_MCP_" + strings.ToUpper(app) + "_API_KEY_FILE" }
+func EnvAppKey(app string) string     { return "ARR_MCP_" + strings.ToUpper(app) + "_API_KEY" }
+
+// AppConfig is one configured app.
+type AppConfig struct {
+	Name   string // "sonarr", "radarr"
+	URL    string // no trailing slash
+	APIKey string
+}
+
+// hadLegacyName lists the settings that existed before the rename (D22).
+// Only these are still read under SONARR_MCP_: a setting added later never
+// had an old name.
+var hadLegacyName = map[string]bool{
+	EnvListen: true, EnvPublicURL: true, EnvSonarrURL: true, EnvSonarrKeyFile: true, EnvSonarrKey: true,
+	EnvDataDir: true, EnvSessionKeyFile: true, EnvClients: true, EnvProxyHeader: true, EnvProxyCIDRs: true,
+	EnvLogLevel: true, EnvWrites: true, EnvDelete: true,
+}
+
+// LegacyName is the name a setting had before the project was renamed (D22):
+// ARR_MCP_X was SONARR_MCP_X. It is "" for a setting that did not exist then.
+func LegacyName(name string) string {
+	if !hadLegacyName[name] {
+		return ""
+	}
+	return "SONARR_MCP_" + strings.TrimPrefix(name, "ARR_MCP_")
 }
 
 // withLegacy wraps getenv so that a setting still given under its old name is
@@ -59,7 +92,13 @@ func withLegacy(getenv func(string) string, warn func(string)) func(string) stri
 		v := getenv(old)
 		if v != "" && warn != nil && !seen[old] {
 			seen[old] = true
-			warn(old + " is the old name of " + name + ": it still works, rename it when convenient")
+			note := ""
+			if name == EnvWrites || name == EnvDelete {
+				// D27: the switch is for the whole server, so a value set
+				// for Sonarr alone now covers every configured app.
+				note = " (it applies to every configured app)"
+			}
+			warn(old + " is the old name of " + name + ": it still works, rename it when convenient" + note)
 		}
 		return v
 	}
@@ -67,8 +106,12 @@ func withLegacy(getenv func(string) string, warn func(string)) func(string) stri
 
 // Config is the validated configuration.
 type Config struct {
-	Listen       string
-	PublicURL    string // https origin, no path: the OAuth issuer
+	Listen    string
+	PublicURL string // https origin, no path: the OAuth issuer
+	// Apps are the configured apps, in the order of AppNames. At least one.
+	Apps []AppConfig
+	// SonarrURL and SonarrAPIKey repeat the Sonarr entry of Apps ("" when
+	// Sonarr is not configured).
 	SonarrURL    string // no trailing slash
 	SonarrAPIKey string
 	DataDir      string
@@ -97,6 +140,25 @@ type Config struct {
 // admin commands use it without loading the full configuration).
 func DataDirFrom(getenv func(string) string) string {
 	return orDefault(withLegacy(getenv, nil)(EnvDataDir), "/data")
+}
+
+// App returns the configured app of that name.
+func (c Config) App(name string) (AppConfig, bool) {
+	for _, a := range c.Apps {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return AppConfig{}, false
+}
+
+// AppList is the names of the configured apps, in order.
+func (c Config) AppList() []string {
+	out := make([]string, 0, len(c.Apps))
+	for _, a := range c.Apps {
+		out = append(out, a.Name)
+	}
+	return out
 }
 
 // Issuer is the OAuth issuer (the public origin).
@@ -156,17 +218,6 @@ func Load(args []string, getenv func(string) string, readFile func(string) ([]by
 		}
 		c.PublicURL = pub
 	}
-	c.SonarrURL = strings.TrimRight(strings.TrimSpace(getenv(EnvSonarrURL)), "/")
-	req(EnvSonarrURL, c.SonarrURL)
-	if c.SonarrURL != "" {
-		u, err := url.Parse(c.SonarrURL)
-		switch {
-		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "":
-			errs = append(errs, fmt.Errorf("%s must be an http(s) URL such as http://192.0.2.8:8989, with no query or credentials", EnvSonarrURL))
-		case u.Scheme == "http" && !privateHost(u.Hostname()):
-			c.Warnings = append(c.Warnings, EnvSonarrURL+" is plain http to a host that is not a private or loopback address: the API key crosses the network unencrypted")
-		}
-	}
 	// secret reads a secret file. With no path configured it generates (or
 	// reuses) <data>/<genName> when genName is set, else the value is required.
 	secret := func(env string, min int, genName string, genSize int) []byte {
@@ -206,29 +257,59 @@ func Load(args []string, getenv func(string) string, readFile func(string) ([]by
 		}
 		return b
 	}
-	// The API key: the file wins over the environment value. The value is
-	// removed from the process environment once read, so children and
+	// The apps (multi-app.md §3): an app is on when its URL is set. For its
+	// API key the file wins over the environment value. The value is removed
+	// from the process environment once read, so children and
 	// /proc/self/environ readers do not see it. It is never logged.
-	rawEnvKey := getenv(EnvSonarrKey)
-	if rawEnvKey != "" {
-		os.Unsetenv(EnvSonarrKey) // also when it is only whitespace
-		os.Unsetenv(LegacyName(EnvSonarrKey))
-	}
-	envKey := strings.TrimSpace(rawEnvKey)
-	switch {
-	case getenv(EnvSonarrKeyFile) != "":
-		if envKey != "" {
-			c.Warnings = append(c.Warnings, EnvSonarrKey+" and "+EnvSonarrKeyFile+" are both set; using the file")
+	var envURLs []string
+	for _, name := range AppNames {
+		envURL, envFile, envKey := EnvAppURL(name), EnvAppKeyFile(name), EnvAppKey(name)
+		envURLs = append(envURLs, envURL)
+		rawEnvKey := getenv(envKey)
+		if rawEnvKey != "" {
+			os.Unsetenv(envKey) // also when it is only whitespace
+			if old := LegacyName(envKey); old != "" {
+				os.Unsetenv(old)
+			}
 		}
-		c.SonarrAPIKey = strings.TrimSpace(string(secret(EnvSonarrKeyFile, 1, "", 0)))
-	case envKey != "":
-		c.SonarrAPIKey = envKey
-	default:
-		errs = append(errs, fmt.Errorf("%s or %s is required", EnvSonarrKey, EnvSonarrKeyFile))
+		keyVal := strings.TrimSpace(rawEnvKey)
+		a := AppConfig{Name: name, URL: strings.TrimRight(strings.TrimSpace(getenv(envURL)), "/")}
+		if a.URL == "" && getenv(envFile) == "" && rawEnvKey == "" {
+			continue // this app is off
+		}
+		if a.URL == "" {
+			errs = append(errs, fmt.Errorf("%s is required: %s has an API key but no URL", envURL, AppTitle(name)))
+		} else {
+			u, err := url.Parse(a.URL)
+			switch {
+			case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "":
+				errs = append(errs, fmt.Errorf("%s must be an http(s) URL such as http://192.0.2.8:8989, with no query or credentials", envURL))
+			case u.Scheme == "http" && !privateHost(u.Hostname()):
+				c.Warnings = append(c.Warnings, envURL+" is plain http to a host that is not a private or loopback address: the API key crosses the network unencrypted")
+			}
+		}
+		switch {
+		case getenv(envFile) != "":
+			if keyVal != "" {
+				c.Warnings = append(c.Warnings, envKey+" and "+envFile+" are both set; using the file")
+			}
+			a.APIKey = strings.TrimSpace(string(secret(envFile, 1, "", 0)))
+		case keyVal != "":
+			a.APIKey = keyVal
+		default:
+			errs = append(errs, fmt.Errorf("%s or %s is required", envKey, envFile))
+		}
+		if (getenv(envFile) != "" || keyVal != "") && !validKey(a.APIKey) {
+			errs = append(errs, fmt.Errorf("the %s API key is empty or contains spaces or control characters (copy it from %s's Settings > General)", AppTitle(name), AppTitle(name)))
+			a.APIKey = ""
+		}
+		c.Apps = append(c.Apps, a)
+		if name == "sonarr" {
+			c.SonarrURL, c.SonarrAPIKey = a.URL, a.APIKey
+		}
 	}
-	if (getenv(EnvSonarrKeyFile) != "" || envKey != "") && !validKey(c.SonarrAPIKey) {
-		errs = append(errs, errors.New("the Sonarr API key is empty or contains spaces or control characters (copy it from Sonarr's Settings > General)"))
-		c.SonarrAPIKey = ""
+	if len(c.Apps) == 0 {
+		errs = append(errs, fmt.Errorf("no app is configured: set %s, with its API key", strings.Join(envURLs, " or ")))
 	}
 	c.SessionKey = secret(EnvSessionKeyFile, 32, "session_key", 48)
 	for _, s := range strings.Split(getenv(EnvClients), ",") {

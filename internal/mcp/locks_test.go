@@ -7,7 +7,7 @@ import (
 )
 
 func TestKeyLocks(t *testing.T) {
-	l := newKeyLocks()
+	l := newKeyLocks(AppSonarr)
 	if !l.tryLock("series:1") || l.tryLock("series:1") {
 		t.Fatal("second lock on a held key succeeded")
 	}
