@@ -156,6 +156,10 @@
         "already_in_library": {
           "type": "boolean"
         },
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -268,6 +272,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "series",
         "quality_profile",
@@ -325,6 +330,10 @@
         "add_import_exclusion": {
           "type": "boolean"
         },
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -370,6 +379,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "series_id",
         "title",
@@ -427,6 +437,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "changes": {
           "description": "only what differs, e.g. \"series_type: anime → standard\" (a profile name is untrusted text). After a confirm: the changes as Sonarr now stores them",
           "items": {
@@ -463,6 +477,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "series_id",
         "title",
@@ -3236,6 +3251,12 @@
           "description": "grab a release Sonarr rejected; only after explaining each rejection and the user agreeing",
           "type": "boolean"
         },
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -3254,6 +3275,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -3376,6 +3401,7 @@
         }
       },
       "required": [
+        "app",
         "release",
         "effects",
         "confirmed"
@@ -4390,6 +4416,12 @@
           "description": "import files Sonarr still rejects; only after explaining each rejection and the user agreeing",
           "type": "boolean"
         },
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -4571,6 +4603,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "blocked_count": {
           "description": "downloads form, preview: files that are not importable",
           "type": "integer"
@@ -4579,6 +4615,10 @@
           "additionalProperties": false,
           "description": "the ManualImport command, after confirm",
           "properties": {
+            "app": {
+              "description": "the app this ran in, in a write's answer",
+              "type": "string"
+            },
             "command_id": {
               "type": "integer"
             },
@@ -4976,6 +5016,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed"
       ],
       "type": "object"
@@ -4994,6 +5035,12 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -5371,6 +5418,12 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "blocklist_id": {
           "description": "the blocklist_id from list_blocklist",
           "type": "integer"
@@ -5515,6 +5568,12 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "blocklist": {
           "description": "also blocklist the release; default false",
           "type": "boolean"
@@ -5555,6 +5614,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -5705,6 +5768,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed"
       ],
       "type": "object"
@@ -5723,6 +5787,12 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -5752,10 +5822,18 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "command": {
           "additionalProperties": false,
           "description": "after a confirm: how the RenameFiles command stood when the call returned",
           "properties": {
+            "app": {
+              "description": "the app this ran in, in a write's answer",
+              "type": "string"
+            },
             "command_id": {
               "type": "integer"
             },
@@ -5863,8 +5941,8 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
-        "series_id",
         "title",
         "count",
         "plan_id",
@@ -5887,6 +5965,12 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "episode_ids": {
           "description": "for EpisodeSearch: 1 to 100 episode ids",
           "items": {
@@ -5926,6 +6010,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this ran in, in a write's answer",
+          "type": "string"
+        },
         "command_id": {
           "type": "integer"
         },
@@ -5978,6 +6066,12 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "episode_id": {
           "description": "search one episode (an id from get_series episodes or list_queue)",
           "type": "integer"
@@ -6000,6 +6094,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "count": {
           "type": "integer"
         },
@@ -6111,6 +6209,7 @@
         }
       },
       "required": [
+        "app",
         "count",
         "releases"
       ],
@@ -6130,6 +6229,12 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "enum": [
+            "sonarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -6168,8 +6273,8 @@
         }
       },
       "required": [
-        "series_id",
-        "monitored"
+        "monitored",
+        "series_id"
       ],
       "type": "object"
     },
@@ -6177,6 +6282,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "changes": {
           "description": "only what differs, e.g. \"season 2: unmonitored → monitored\" or \"S02E04 Title: monitored → unmonitored\" (the title is untrusted text). After a confirm: the changes as Sonarr now stores them",
           "items": {
@@ -6213,8 +6322,8 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
-        "series_id",
         "title",
         "target",
         "changes",

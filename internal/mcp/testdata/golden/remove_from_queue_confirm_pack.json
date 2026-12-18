@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "confirmed": true,
   "download_id": "DL_seasonpack06",
   "removed_records": 2

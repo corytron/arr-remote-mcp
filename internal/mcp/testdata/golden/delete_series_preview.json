@@ -1,5 +1,6 @@
 {
   "add_import_exclusion": false,
+  "app": "sonarr",
   "confirmed": false,
   "delete_files": true,
   "episode_file_count": 6,

@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "confirmed": true,
   "effects": [
     "Sonarr sends this release to the download client"

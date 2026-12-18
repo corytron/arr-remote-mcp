@@ -246,13 +246,19 @@ func NewServer(o Options) *sdk.Server {
 	apps := o.apps()
 	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now), toolDeadline(), toolRecovery(o.Log), toolScope(apps))
 	(&reads{c: o.Sonarr, rc: o.Radarr, apps: apps, log: o.Log}).register(s)
-	if (o.Writes || o.Delete) && apps.has(AppSonarr) {
+	if o.Writes || o.Delete {
 		bg := o.Background
 		if bg == nil {
 			bg = context.Background()
 		}
-		w := &writes{c: o.Sonarr, apps: o.apps(), log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
-		w.register(s, o.Writes, o.Delete)
+		t := &writeTools{apps: apps}
+		if apps.has(AppSonarr) {
+			t.s = &writes{c: o.Sonarr, apps: apps, log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
+		}
+		if apps.has(AppRadarr) {
+			t.r = &radarrWrites{c: o.Radarr, apps: apps, log: o.Log, locks: newKeyLocks(AppRadarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppRadarr, o.Now)}
+		}
+		t.register(s, o.Writes, o.Delete)
 	}
 	return s
 }

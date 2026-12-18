@@ -43,12 +43,15 @@ var toolApps = map[string][]string{
 	"get_calendar": {AppSonarr, AppRadarr}, "list_wanted": {AppSonarr, AppRadarr},
 	"get_history": {AppSonarr, AppRadarr}, "list_blocklist": {AppSonarr, AppRadarr},
 	"parse_release": {AppSonarr, AppRadarr},
-	// Shared writes: Sonarr only until Radarr's write step (multi-app.md §10).
-	"run_command": {AppSonarr}, "manual_import": {AppSonarr}, "set_monitored": {AppSonarr}, "rename_files": {AppSonarr},
-	"search_releases": {AppSonarr}, "grab_release": {AppSonarr}, "remove_from_queue": {AppSonarr},
-	"mark_failed": {AppSonarr}, "remove_blocklist": {AppSonarr},
+	// Shared writes (multi-app.md §5.2).
+	"run_command": {AppSonarr, AppRadarr}, "manual_import": {AppSonarr, AppRadarr},
+	"set_monitored": {AppSonarr, AppRadarr}, "rename_files": {AppSonarr, AppRadarr},
+	"search_releases": {AppSonarr, AppRadarr}, "grab_release": {AppSonarr, AppRadarr},
+	"remove_from_queue": {AppSonarr, AppRadarr}, "mark_failed": {AppSonarr, AppRadarr},
+	"remove_blocklist": {AppSonarr, AppRadarr},
 	// Radarr only (multi-app.md §5.2).
 	"list_movies": {AppRadarr}, "get_movie": {AppRadarr}, "lookup_movie": {AppRadarr}, "list_collections": {AppRadarr},
+	"add_movie": {AppRadarr}, "edit_movie": {AppRadarr}, "delete_movie": {AppRadarr},
 }
 
 // appTitle is an app's name as people write it.
@@ -126,60 +129,91 @@ func appSchema[In any](a appSet, tool string) *jsonschema.Schema {
 			s.Required = append(s.Required, "app")
 		}
 	}
-	// An id of an app that is not behind this tool here is not offered: a
-	// Sonarr-only server has no movie_id.
-	for name, app := range idApp {
-		if !slices.Contains(choices, app) {
-			delete(s.Properties, name)
+	// An input of an app that is not behind this tool here is not offered: a
+	// Sonarr-only server has no movie_id, at any depth.
+	pruneInputs(s, choices)
+	if len(choices) == 1 {
+		// What the one app needs is required again (a shared input type
+		// cannot require an id only one of its apps takes).
+		for _, name := range soleRequired[tool][choices[0]] {
+			if s.Properties[name] != nil && !slices.Contains(s.Required, name) {
+				s.Required = append(s.Required, name)
+			}
+		}
+	}
+	if a.multi() {
+		// With more than Sonarr alone, an input's text speaks for every app.
+		for name, text := range multiProps[tool] {
+			if p := s.Properties[name]; p != nil {
+				p.Description = text
+			}
 		}
 	}
 	return s
 }
 
-// ownerSchema is the input schema of a write on a plain numeric row id
-// (mark_failed, remove_blocklist): with more than one app configured the
-// owning id is required, so one app's row id cannot be acted on in another
-// (multi-app.md §5.1). With one app it is nil: the SDK infers the schema.
-func ownerSchema[In any](a appSet, tool, owner string) *jsonschema.Schema {
-	if len(a) < 2 {
-		return nil
-	}
-	s, err := jsonschema.For[In](nil)
-	if err != nil {
-		panic("mcp: schema of " + tool + ": " + err.Error())
-	}
-	if s.Properties[owner] == nil {
-		panic("mcp: " + tool + " takes no " + owner)
-	}
-	if !slices.Contains(s.Required, owner) {
-		s.Required = append(s.Required, owner)
-	}
-	return s
-}
-
-// schemaOrNil is s as a tool's InputSchema: an untyped nil when there is
-// none, so the SDK infers it.
-func schemaOrNil(s *jsonschema.Schema) any {
+// pruneInputs drops, at any depth, the inputs that belong to an app outside
+// choices.
+func pruneInputs(s *jsonschema.Schema, choices []string) {
 	if s == nil {
-		return nil
+		return
 	}
-	return s
+	for name, app := range idApp {
+		if s.Properties[name] != nil && !slices.Contains(choices, app) {
+			delete(s.Properties, name)
+			s.Required = slices.DeleteFunc(s.Required, func(r string) bool { return r == name })
+		}
+	}
+	for _, p := range s.Properties {
+		pruneInputs(p, choices)
+	}
+	pruneInputs(s.Items, choices)
 }
 
-// needOwner refuses a write on a plain numeric row id that does not name its
-// owner, when more than one app is configured.
-func (a appSet) needOwner(given bool, owner, from string) *toolError {
+// soleRequired are the inputs a shared tool requires when one app alone
+// serves it: tool, then app.
+var soleRequired = map[string]map[string][]string{
+	"set_monitored":   {AppSonarr: {"series_id"}},
+	"rename_files":    {AppSonarr: {"series_id"}, AppRadarr: {"movie_id"}},
+	"search_releases": {AppRadarr: {"movie_id"}},
+}
+
+// multiTool is a write tool's title and description for a deployment that
+// is more than Sonarr alone (radarr_texts.go fills it).
+var multiTool = map[string][2]string{}
+
+// toolText is a tool's title and description here: its Sonarr text on a
+// Sonarr-only server, its app-neutral one otherwise (when it has one).
+func (a appSet) toolText(tool, title, description string) (string, string) {
+	if m, ok := multiTool[tool]; ok && a.multi() {
+		return m[0], m[1]
+	}
+	return title, description
+}
+
+// multiProps are input descriptions for a deployment that is more than
+// Sonarr alone: tool, then input. An input not listed keeps the text of its
+// struct tag (radarr_texts.go fills it).
+var multiProps = map[string]map[string]string{}
+
+// needOwner refuses a write on a plain numeric row id (a history or
+// blocklist id) that does not name the row's owner, when more than one app
+// is configured: the server cannot tell one app's 123 from another's, so the
+// owner makes sure the row is the one the caller read (multi-app.md §5.1).
+func (a appSet) needOwner(app string, given bool, owner, from string) *toolError {
 	if len(a) < 2 || given {
 		return nil
 	}
-	return &toolError{CodeInvalidInput, owner + " is required when more than one app is configured: pass the row's " + owner + " from " + from + `(app: "sonarr"). A row of another app cannot be changed with this tool.`}
+	return &toolError{CodeInvalidInput, owner + " is required when more than one app is configured: pass the row's " + owner + " from " + from + `(app: "` + app + `"). A row of another app cannot be changed with this call.`}
 }
 
-// idApp says which app each typed id of a shared tool's input belongs to
-// (multi-app.md §5.1).
+// idApp says which app each typed id, or other single-app input, of a
+// shared tool belongs to (multi-app.md §5.1).
 var idApp = map[string]string{
 	"series_id": AppSonarr, "episode_id": AppSonarr, "season_number": AppSonarr,
-	"movie_id": AppRadarr, "collection_id": AppRadarr,
+	"episode_ids": AppSonarr, "season_numbers": AppSonarr, "episode_numbers": AppSonarr,
+	"release_type": AppSonarr, "monitor_new_items": AppSonarr,
+	"movie_id": AppRadarr, "movie_ids": AppRadarr, "collection_id": AppRadarr,
 }
 
 // toolScope is the scope guard of every tool call (multi-app.md §4): a tool
@@ -269,19 +303,19 @@ type handler[In, Out any] = func(context.Context, *sdk.CallToolRequest, In) (*sd
 // its app enum lists the configured ones (multi-app.md §5.1). toolScope has
 // already checked the app's read scope when a handler runs. Each handler
 // names its app in the answer's app field.
-func addShared[In appInput, Out any](r *reads, s *sdk.Server, t *sdk.Tool, by map[string]handler[In, Out]) {
-	if !r.apps.on(t.Name) {
+func addShared[In appInput, Out any](a appSet, s *sdk.Server, t *sdk.Tool, by map[string]handler[In, Out]) {
+	if !a.on(t.Name) {
 		return
 	}
-	for _, app := range r.apps.of(t.Name) {
+	for _, app := range a.of(t.Name) {
 		if by[app] == nil {
 			panic("mcp: " + t.Name + " has no handler for " + app)
 		}
 	}
-	t.InputSchema = appSchema[In](r.apps, t.Name)
+	t.InputSchema = appSchema[In](a, t.Name)
 	name := t.Name
 	sdk.AddTool(s, t, func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
-		app, terr := r.apps.pick(name, in.appName())
+		app, terr := a.pick(name, in.appName())
 		if terr != nil {
 			var zero Out
 			return nil, zero, terr
@@ -292,8 +326,32 @@ func addShared[In appInput, Out any](r *reads, s *sdk.Server, t *sdk.Tool, by ma
 			var zero Out
 			return nil, zero, err
 		}
-		return by[app](ctx, req, in)
+		res, out, err := by[app](ctx, req, in)
+		if o, ok := any(&out).(interface{ setApp(string) }); ok && err == nil {
+			o.setApp(app)
+		}
+		return res, out, err
 	})
+}
+
+// AppOut names the app in a write's answer (multi-app.md §5.1): embedded in
+// the output, set where the tool is registered.
+type AppOut struct {
+	App string `json:"app" jsonschema:"the app this was done in"`
+}
+
+func (a *AppOut) setApp(app string) { a.App = app }
+
+// ownTool is the handler of an app's own tool (add_series, add_movie) with
+// its app named in the answer.
+func ownTool[In, Out any](app string, h handler[In, Out]) handler[In, Out] {
+	return func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
+		res, out, err := h(ctx, req, in)
+		if o, ok := any(&out).(interface{ setApp(string) }); ok && err == nil {
+			o.setApp(app)
+		}
+		return res, out, err
+	}
 }
 
 // multi reports whether this deployment is more than Sonarr alone. A

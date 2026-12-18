@@ -156,6 +156,10 @@
         "already_in_library": {
           "type": "boolean"
         },
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -268,6 +272,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "series",
         "quality_profile",
@@ -325,6 +330,10 @@
         "add_import_exclusion": {
           "type": "boolean"
         },
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -370,6 +379,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "series_id",
         "title",
@@ -427,6 +437,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "changes": {
           "description": "only what differs, e.g. \"series_type: anime → standard\" (a profile name is untrusted text). After a confirm: the changes as Sonarr now stores them",
           "items": {
@@ -463,6 +477,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "series_id",
         "title",
@@ -3492,6 +3507,14 @@
           "description": "grab a release Sonarr rejected; only after explaining each rejection and the user agreeing",
           "type": "boolean"
         },
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -3502,7 +3525,8 @@
         }
       },
       "required": [
-        "release_key"
+        "release_key",
+        "app"
       ],
       "type": "object"
     },
@@ -3510,6 +3534,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -3632,6 +3660,7 @@
         }
       },
       "required": [
+        "app",
         "release",
         "effects",
         "confirmed"
@@ -5007,6 +5036,14 @@
           "description": "import files Sonarr still rejects; only after explaining each rejection and the user agreeing",
           "type": "boolean"
         },
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -5058,6 +5095,10 @@
                         "null",
                         "array"
                       ]
+                    },
+                    "movie_id": {
+                      "description": "Radarr: the movie this file is",
+                      "type": "integer"
                     },
                     "path": {
                       "type": "string"
@@ -5139,6 +5180,10 @@
                   "array"
                 ]
               },
+              "movie_id": {
+                "description": "Radarr: the movie this file is",
+                "type": "integer"
+              },
               "path": {
                 "type": "string"
               },
@@ -5182,12 +5227,19 @@
           "type": "string"
         }
       },
+      "required": [
+        "app"
+      ],
       "type": "object"
     },
     "name": "manual_import",
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "blocked_count": {
           "description": "downloads form, preview: files that are not importable",
           "type": "integer"
@@ -5196,6 +5248,10 @@
           "additionalProperties": false,
           "description": "the ManualImport command, after confirm",
           "properties": {
+            "app": {
+              "description": "the app this ran in, in a write's answer",
+              "type": "string"
+            },
             "command_id": {
               "type": "integer"
             },
@@ -5593,6 +5649,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed"
       ],
       "type": "object"
@@ -5611,6 +5668,14 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -5618,6 +5683,13 @@
         "history_id": {
           "description": "the history_id of a grabbed event, from get_history",
           "type": "integer"
+        },
+        "movie_id": {
+          "description": "Radarr: the event's movie_id as get_history shows it",
+          "type": [
+            "null",
+            "integer"
+          ]
         },
         "series_id": {
           "description": "the event's series_id as get_history shows it: narrows the search, so an old event is found fast",
@@ -5629,7 +5701,7 @@
       },
       "required": [
         "history_id",
-        "series_id"
+        "app"
       ],
       "type": "object"
     },
@@ -5992,6 +6064,14 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "blocklist_id": {
           "description": "the blocklist_id from list_blocklist",
           "type": "integer"
@@ -5999,6 +6079,13 @@
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
+        },
+        "movie_id": {
+          "description": "Radarr: the item's movie_id as list_blocklist shows it",
+          "type": [
+            "null",
+            "integer"
+          ]
         },
         "series_id": {
           "description": "the item's series_id as list_blocklist shows it: narrows the search, so an old item is found fast",
@@ -6010,7 +6097,7 @@
       },
       "required": [
         "blocklist_id",
-        "series_id"
+        "app"
       ],
       "type": "object"
     },
@@ -6137,6 +6224,14 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "blocklist": {
           "description": "also blocklist the release; default false",
           "type": "boolean"
@@ -6171,12 +6266,19 @@
           "type": "boolean"
         }
       },
+      "required": [
+        "app"
+      ],
       "type": "object"
     },
     "name": "remove_from_queue",
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -6327,6 +6429,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed"
       ],
       "type": "object"
@@ -6345,9 +6448,21 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
+        },
+        "movie_id": {
+          "description": "Radarr: the movie id from list_movies",
+          "type": "integer"
         },
         "plan_id": {
           "description": "required with confirm: the plan_id of the preview the user agreed to",
@@ -6366,7 +6481,7 @@
         }
       },
       "required": [
-        "series_id"
+        "app"
       ],
       "type": "object"
     },
@@ -6374,10 +6489,18 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "command": {
           "additionalProperties": false,
           "description": "after a confirm: how the RenameFiles command stood when the call returned",
           "properties": {
+            "app": {
+              "description": "the app this ran in, in a write's answer",
+              "type": "string"
+            },
             "command_id": {
               "type": "integer"
             },
@@ -6485,8 +6608,8 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
-        "series_id",
         "title",
         "count",
         "plan_id",
@@ -6509,8 +6632,26 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "episode_ids": {
           "description": "for EpisodeSearch: 1 to 100 episode ids",
+          "items": {
+            "type": "integer"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "movie_ids": {
+          "description": "Radarr: 1 to 100 movie ids; required for MoviesSearch, optional for RefreshMovie and RescanMovie",
           "items": {
             "type": "integer"
           },
@@ -6540,7 +6681,8 @@
         }
       },
       "required": [
-        "name"
+        "name",
+        "app"
       ],
       "type": "object"
     },
@@ -6548,6 +6690,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this ran in, in a write's answer",
+          "type": "string"
+        },
         "command_id": {
           "type": "integer"
         },
@@ -6600,8 +6746,20 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
         "episode_id": {
           "description": "search one episode (an id from get_series episodes or list_queue)",
+          "type": "integer"
+        },
+        "movie_id": {
+          "description": "Radarr: search one movie",
           "type": "integer"
         },
         "season_number": {
@@ -6616,12 +6774,19 @@
           "type": "integer"
         }
       },
+      "required": [
+        "app"
+      ],
       "type": "object"
     },
     "name": "search_releases",
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "count": {
           "type": "integer"
         },
@@ -6733,6 +6898,7 @@
         }
       },
       "required": [
+        "app",
         "count",
         "releases"
       ],
@@ -6752,6 +6918,18 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "which app to ask",
+          "enum": [
+            "sonarr",
+            "radarr"
+          ],
+          "type": "string"
+        },
+        "collection_id": {
+          "description": "Radarr: a collection id from list_collections, instead of movie_id",
+          "type": "integer"
+        },
         "confirm": {
           "description": "true: apply, only after the user agreed to the preview; otherwise preview only",
           "type": "boolean"
@@ -6774,6 +6952,10 @@
           "description": "true to monitor the target, false to stop monitoring it",
           "type": "boolean"
         },
+        "movie_id": {
+          "description": "Radarr: the movie id from list_movies",
+          "type": "integer"
+        },
         "season_numbers": {
           "description": "these seasons (1 to 100 numbers; 0 is specials) instead of the whole series",
           "items": {
@@ -6790,8 +6972,8 @@
         }
       },
       "required": [
-        "series_id",
-        "monitored"
+        "monitored",
+        "app"
       ],
       "type": "object"
     },
@@ -6799,6 +6981,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "changes": {
           "description": "only what differs, e.g. \"season 2: unmonitored → monitored\" or \"S02E04 Title: monitored → unmonitored\" (the title is untrusted text). After a confirm: the changes as Sonarr now stores them",
           "items": {
@@ -6835,8 +7021,8 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
-        "series_id",
         "title",
         "target",
         "changes",

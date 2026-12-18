@@ -232,16 +232,16 @@ func TestTwoAppScopes(t *testing.T) {
 	e := newEnvScopes(t, store, ScopesFor(both, true, false))
 	var prm map[string]any
 	jsonBody(t, e.get("/.well-known/oauth-protected-resource/mcp"), &prm)
-	want := []string{"sonarr:read", "sonarr:write", "radarr:read", ScopeOffline}
+	want := []string{"sonarr:read", "sonarr:write", "radarr:read", "radarr:write", ScopeOffline}
 	if got := anyStrings(prm["scopes_supported"]); !slices.Equal(got, want) {
 		t.Fatalf("scopes_supported: %v, want %v", got, want)
 	}
-	// Radarr has no write tools yet: no radarr:write, whatever is switched on.
-	if got := ScopesFor(both, true, true); slices.Contains(got, "radarr:write") || slices.Contains(got, "radarr:delete") {
-		t.Fatalf("radarr write scopes offered: %v", got)
-	}
-	if got := ScopesFor([]string{"radarr"}, true, true); !slices.Equal(got, []string{"radarr:read", ScopeOffline}) {
+	// Each app's write and delete scopes follow the whole-server switches (D27).
+	if got := ScopesFor([]string{"radarr"}, true, true); !slices.Equal(got, []string{"radarr:read", "radarr:write", "radarr:delete", ScopeOffline}) {
 		t.Fatalf("radarr alone: %v", got)
+	}
+	if got := ScopesFor(both, false, false); !slices.Equal(got, []string{"sonarr:read", "radarr:read", ScopeOffline}) {
+		t.Fatalf("read only: %v", got)
 	}
 
 	e.login()
@@ -250,7 +250,7 @@ func TestTwoAppScopes(t *testing.T) {
 	if si < 0 || ri < si {
 		t.Fatalf("consent page lacks a block per app, Sonarr first: %s", page)
 	}
-	for _, w := range []string{"Read your Sonarr library, queue and health", "Read your Radarr library, queue and health", `name="allow_write"`} {
+	for _, w := range []string{"Read your Sonarr library, queue and health", "Read your Radarr library, queue and health", `name="allow_write"`, `name="allow_radarr_write"`} {
 		if !strings.Contains(page, w) {
 			t.Fatalf("consent page lacks %q", w)
 		}
@@ -258,8 +258,18 @@ func TestTwoAppScopes(t *testing.T) {
 	if wi := strings.Index(page, `name="allow_write"`); wi > ri {
 		t.Fatal("the write checkbox is not in the Sonarr block")
 	}
-	f.Del("allow_write")
+	if wi := strings.Index(page, `name="allow_radarr_write"`); wi < ri {
+		t.Fatal("Radarr's write checkbox is not in the Radarr block")
+	}
+	// Sonarr's box unticked, Radarr's ticked: each app's write is its own.
+	// (The helper's form holds the hidden fields only: a box is ticked by setting it.)
+	f.Set("allow_radarr_write", "1")
 	code, tok := e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
+	if code != 200 || tok["scope"] != "sonarr:read radarr:read radarr:write" {
+		t.Fatalf("grant: %d %v", code, tok["scope"])
+	}
+	f, _ = e.consent(e.authParams(map[string]string{"scope": "sonarr:read radarr:read"}))
+	code, tok = e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
 	if code != 200 || tok["scope"] != "sonarr:read radarr:read" {
 		t.Fatalf("grant: %d %v", code, tok["scope"])
 	}
@@ -268,8 +278,14 @@ func TestTwoAppScopes(t *testing.T) {
 		t.Fatalf("verify: %v %v", ti, err)
 	}
 
-	// Asked for Sonarr only: Radarr is not granted, and a refresh cannot add it.
-	_, tok = e.exchange(e.getCode(map[string]string{"scope": "sonarr:read"}), nil)
+	// Asked for Sonarr only: Radarr's write box is not offered, a forged
+	// tick is ignored, nothing of Radarr is granted, and a refresh cannot add it.
+	f, page = e.consent(e.authParams(map[string]string{"scope": "sonarr:read"}))
+	if strings.Contains(page, "allow_radarr_write") {
+		t.Fatal("Radarr's write box offered to a request that does not read Radarr")
+	}
+	f.Set("allow_radarr_write", "1")
+	_, tok = e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
 	if strings.Contains(tok["scope"].(string), "radarr") {
 		t.Fatalf("radarr granted unasked: %v", tok["scope"])
 	}

@@ -282,6 +282,8 @@ var chipLabels = map[string]string{
 	"sonarr:write":   "Add, search, grab, import",
 	"sonarr:delete":  "Delete series",
 	"radarr:read":    "Read",
+	"radarr:write":   "Add, search, grab, import",
+	"radarr:delete":  "Delete movies",
 	"offline_access": "Stay connected",
 }
 

@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "changes": [
     "series: unmonitored → monitored",
     "new seasons: all → none"
