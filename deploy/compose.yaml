@@ -41,6 +41,9 @@ services:
       # Optional: Profilarr 2.x (docs/install.md, "Adding Profilarr"), the same way.
       # ARR_MCP_PROFILARR_URL: ${ARR_MCP_PROFILARR_URL}
       # ARR_MCP_PROFILARR_API_KEY_FILE: /run/secrets/profilarr_api_key
+      # Optional: Prowlarr (docs/install.md, "Adding Prowlarr"), the same way.
+      # ARR_MCP_PROWLARR_URL: ${ARR_MCP_PROWLARR_URL}
+      # ARR_MCP_PROWLARR_API_KEY_FILE: /run/secrets/prowlarr_api_key
       ARR_MCP_TRUSTED_PROXY_HEADER: ${ARR_MCP_TRUSTED_PROXY_HEADER:-}
       ARR_MCP_TRUSTED_PROXY_CIDRS: ${ARR_MCP_TRUSTED_PROXY_CIDRS:-}
       ARR_MCP_LOG_LEVEL: ${ARR_MCP_LOG_LEVEL:-info}
@@ -53,6 +56,7 @@ services:
       # - radarr_api_key
       # - bazarr_api_key
       # - profilarr_api_key
+      # - prowlarr_api_key
     volumes:
       # A host folder or a named volume; it holds the passkey, sessions and grants.
       - ${ARR_MCP_DATA_PATH}:/data
@@ -69,6 +73,8 @@ secrets:
   #   file: ${ARR_MCP_BAZARR_API_KEY_PATH:-./bazarr_api_key}
   # profilarr_api_key:
   #   file: ${ARR_MCP_PROFILARR_API_KEY_PATH:-./profilarr_api_key}
+  # prowlarr_api_key:
+  #   file: ${ARR_MCP_PROWLARR_API_KEY_PATH:-./prowlarr_api_key}
 networks:
   mcp:
     driver: bridge

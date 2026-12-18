@@ -37,6 +37,9 @@ type Radarr struct {
 	// unreadable; Slow delays every answer.
 	Down, Garbage bool
 	Slow          time.Duration
+	// ProwlarrSynced lists Prowlarr indexer ids: GET /indexer then also
+	// answers one indexer synced from each (nil: none).
+	ProwlarrSynced []int
 	// RecycleBin is the path GET /config/mediamanagement reports ("" = none).
 	RecycleBin string
 
@@ -76,7 +79,7 @@ func NewRadarr() *Radarr {
 	mux.HandleFunc("GET /api/v3/diskspace", s.static(rdDiskSpace))
 	mux.HandleFunc("GET /api/v3/health", s.static(rdHealth))
 	mux.HandleFunc("GET /api/v3/downloadclient", s.static(rdDownloadClients))
-	mux.HandleFunc("GET /api/v3/indexer", s.static(rdIndexers))
+	mux.HandleFunc("GET /api/v3/indexer", s.listIndexers)
 	mux.HandleFunc("GET /api/v3/importlist", s.static(rdImportLists))
 	mux.HandleFunc("GET /api/v3/notification", s.static(rdNotifications))
 	mux.HandleFunc("GET /api/v3/queue", s.listQueue)

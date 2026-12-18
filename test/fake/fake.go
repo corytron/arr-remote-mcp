@@ -45,6 +45,9 @@ type Server struct {
 	// CommandSteps is how many reads a command takes to finish (default 2:
 	// queued, started, then completed).
 	CommandSteps int
+	// ProwlarrSynced lists Prowlarr indexer ids: GET /indexer then also
+	// answers one indexer synced from each (nil: none).
+	ProwlarrSynced []int
 
 	series     []*series
 	episodes   []*episode
@@ -183,7 +186,7 @@ func New() *Server {
 	mux.HandleFunc("GET /api/v3/diskspace", s.static(diskSpace))
 	mux.HandleFunc("GET /api/v3/health", s.static(health))
 	mux.HandleFunc("GET /api/v3/downloadclient", s.static(downloadClients))
-	mux.HandleFunc("GET /api/v3/indexer", s.static(indexers))
+	mux.HandleFunc("GET /api/v3/indexer", s.listIndexers)
 	mux.HandleFunc("GET /api/v3/importlist", s.static([]any{}))
 	mux.HandleFunc("GET /api/v3/notification", s.static(notifications))
 	mux.HandleFunc("GET /api/v3/config/mediamanagement", s.mediaManagement)

@@ -17,6 +17,7 @@ const (
 	AppRadarr    = "radarr"
 	AppBazarr    = "bazarr"
 	AppProfilarr = "profilarr"
+	AppProwlarr  = "prowlarr"
 )
 
 // CodeAppNotConfigured answers an app value that exists in general but is
@@ -25,7 +26,7 @@ const (
 const CodeAppNotConfigured = "app_not_configured"
 
 // knownApps are the values of app this build knows, in display order.
-var knownApps = []string{AppSonarr, AppRadarr, AppBazarr, AppProfilarr}
+var knownApps = []string{AppSonarr, AppRadarr, AppProwlarr, AppBazarr, AppProfilarr}
 
 // toolApps says which apps each tool serves. A tool with one app is that
 // app's own tool. A tool with several is shared: it takes the app argument,
@@ -39,14 +40,14 @@ var toolApps = map[string][]string{
 	"list_series": {AppSonarr}, "get_series": {AppSonarr}, "lookup_series": {AppSonarr}, "get_episodes": {AppSonarr},
 	"add_series": {AppSonarr}, "edit_series": {AppSonarr}, "delete_series": {AppSonarr},
 	// Shared reads (multi-app.md §5.2).
-	"get_health": {AppSonarr, AppRadarr, AppBazarr, AppProfilarr}, "get_quality_profiles": {AppSonarr, AppRadarr},
+	"get_health": {AppSonarr, AppRadarr, AppProwlarr, AppBazarr, AppProfilarr}, "get_quality_profiles": {AppSonarr, AppRadarr},
 	"list_queue": {AppSonarr, AppRadarr}, "list_stuck_imports": {AppSonarr, AppRadarr},
-	"get_import_candidates": {AppSonarr, AppRadarr}, "get_command": {AppSonarr, AppRadarr},
+	"get_import_candidates": {AppSonarr, AppRadarr}, "get_command": {AppSonarr, AppRadarr, AppProwlarr},
 	"get_calendar": {AppSonarr, AppRadarr}, "list_wanted": {AppSonarr, AppRadarr},
-	"get_history": {AppSonarr, AppRadarr}, "list_blocklist": {AppSonarr, AppRadarr},
+	"get_history": {AppSonarr, AppRadarr, AppProwlarr}, "list_blocklist": {AppSonarr, AppRadarr},
 	"parse_release": {AppSonarr, AppRadarr},
 	// Shared writes (multi-app.md §5.2).
-	"run_command": {AppSonarr, AppRadarr}, "manual_import": {AppSonarr, AppRadarr},
+	"run_command": {AppSonarr, AppRadarr, AppProwlarr}, "manual_import": {AppSonarr, AppRadarr},
 	"set_monitored": {AppSonarr, AppRadarr}, "rename_files": {AppSonarr, AppRadarr},
 	"search_releases": {AppSonarr, AppRadarr}, "grab_release": {AppSonarr, AppRadarr},
 	"remove_from_queue": {AppSonarr, AppRadarr}, "mark_failed": {AppSonarr, AppRadarr},
@@ -58,6 +59,9 @@ var toolApps = map[string][]string{
 	"list_wanted_subtitles": {AppBazarr}, "get_subtitles": {AppBazarr}, "get_subtitle_history": {AppBazarr},
 	"list_subtitle_profiles": {AppBazarr}, "list_subtitle_jobs": {AppBazarr},
 	"download_subtitles": {AppBazarr}, "search_missing_subtitles": {AppBazarr}, "set_subtitle_profile": {AppBazarr},
+	// Prowlarr only (multi-app.md §5.2).
+	"list_indexers": {AppProwlarr}, "get_indexer": {AppProwlarr}, "get_indexer_stats": {AppProwlarr},
+	"list_indexer_apps": {AppProwlarr}, "search_indexers": {AppProwlarr}, "set_indexer_enabled": {AppProwlarr},
 	// Profilarr only (multi-app.md §5.2).
 	"list_profile_databases": {AppProfilarr}, "get_profilarr_job": {AppProfilarr}, "sync_profile_database": {AppProfilarr},
 }
@@ -156,6 +160,20 @@ func appSchema[In any](a appSet, tool string) *jsonschema.Schema {
 				p.Description = text
 			}
 		}
+		// And where each app has its own values, for the apps offered here.
+		for name, byApp := range appProps[tool] {
+			p := s.Properties[name]
+			if p == nil {
+				continue
+			}
+			var parts []string
+			for _, app := range choices {
+				if t := byApp[app]; t != "" {
+					parts = append(parts, appTitle(app)+": "+t)
+				}
+			}
+			p.Description = strings.Join(parts, ". ")
+		}
 	}
 	return s
 }
@@ -212,6 +230,7 @@ var idApp = map[string]string{
 	"series_id": AppSonarr, "episode_id": AppSonarr, "season_number": AppSonarr,
 	"episode_ids": AppSonarr, "season_numbers": AppSonarr, "episode_numbers": AppSonarr,
 	"release_type": AppSonarr, "monitor_new_items": AppSonarr,
+	"indexer_id": AppProwlarr, "failed_only": AppProwlarr,
 	"movie_id": AppRadarr, "movie_ids": AppRadarr, "collection_id": AppRadarr,
 }
 

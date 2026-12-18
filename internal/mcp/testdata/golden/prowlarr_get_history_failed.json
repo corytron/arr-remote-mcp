@@ -1,0 +1,51 @@
+{
+  "app": "prowlarr",
+  "count": 3,
+  "events": [
+    {
+      "categories": "5030",
+      "date": "2026-12-17T11:46:00Z",
+      "details": {},
+      "elapsed_ms": 30001,
+      "event_type": "query",
+      "history_id": 10,
+      "indexer_id": 3,
+      "languages": [],
+      "quality": "",
+      "query": "Show Gamma",
+      "query_type": "tvsearch",
+      "results": 0,
+      "source": "Sonarr",
+      "source_title": "",
+      "successful": false
+    },
+    {
+      "date": "2026-12-17T11:18:00Z",
+      "details": {},
+      "elapsed_ms": 30002,
+      "event_type": "rss",
+      "history_id": 6,
+      "indexer_id": 3,
+      "languages": [],
+      "quality": "",
+      "results": 0,
+      "source": "Sonarr",
+      "source_title": "",
+      "successful": false
+    },
+    {
+      "date": "2026-12-17T10:57:00Z",
+      "details": {},
+      "elapsed_ms": 5004,
+      "event_type": "auth",
+      "history_id": 3,
+      "indexer_id": 3,
+      "languages": [],
+      "quality": "",
+      "source": "Prowlarr",
+      "source_title": "",
+      "successful": false
+    }
+  ],
+  "total": 3
+}

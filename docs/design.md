@@ -2,7 +2,7 @@
 
 Status: **built on the owner's answers of 2026-12-14** (issue #1). This is the text every change builds against. A change that departs from it updates this file in the same PR. It records current decisions only: history lives in issues.
 
-The project was named `sonarr-remote-mcp` until 2.0 (D22, D26). The rename changed names only. Radarr (§5.6), Bazarr (§5.7) and Profilarr (§5.8) are built. Prowlarr is not built yet: its target is [multi-app.md](multi-app.md), and its build step moves its part here.
+The project was named `sonarr-remote-mcp` until 2.0 (D22, D26). The rename changed names only. Radarr (§5.6), Bazarr (§5.7), Profilarr (§5.8) and Prowlarr (§5.9) are built: the five apps of [multi-app.md](multi-app.md) are all here.
 
 Placeholders (the repository is public):
 - public hostname `arr-mcp.example.net`, zone `example.net`
@@ -90,16 +90,18 @@ Summary:
 | `radarr:read` | Radarr's read tools and the Radarr side of the shared ones (§5.6) | always, when Radarr is configured | a plain line in Radarr's own block: "Read your Radarr library, queue and health" |
 | `radarr:write` | Radarr's side of the nine shared write tools, `add_movie`, `edit_movie` (§5.6) | when writes are on and Radarr is configured | a checkbox in Radarr's block, **ticked by default**: "Add and edit movies, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
 | `radarr:delete` | `delete_movie` | only when deleting is on and Radarr is configured | a checkbox in Radarr's block, **unticked by default**: "Delete movies (and, when asked, their files)" |
+| `prowlarr:read` | `list_indexers`, `get_indexer`, `get_indexer_stats`, `list_indexer_apps`, and Prowlarr's side of `get_health`, `get_overview`, `get_command` and `get_history` (§5.9) | always, when Prowlarr is configured | a plain line in Prowlarr's own block: "Read Prowlarr's indexers, their health and statistics" |
+| `prowlarr:write` | `search_indexers`, `set_indexer_enabled`, and `run_command` with `app: "prowlarr"` (§5.9) | when writes are on and Prowlarr is configured | a checkbox in Prowlarr's block, **ticked by default**: "Search across indexers, run sync and health commands, enable or disable an indexer" |
 | `bazarr:read` | Bazarr's five read tools and its side of `get_health` and `get_overview` (§5.7) | always, when Bazarr is configured | a plain line in Bazarr's own block: "Read Bazarr's subtitle state, history and health" |
 | `bazarr:write` | `download_subtitles`, `search_missing_subtitles`, `set_subtitle_profile` (§5.7) | when writes are on and Bazarr is configured | a checkbox in Bazarr's block, **ticked by default**: "Download subtitles, search for missing ones, change subtitle profiles" |
 | `profilarr:read` | `list_profile_databases`, `get_profilarr_job`, and Profilarr's side of `get_health` and `get_overview` (§5.8) | always, when Profilarr is configured | a plain line in Profilarr's own block: "Read Profilarr's databases and sync state" |
 | `profilarr:write` | `sync_profile_database` (§5.8) | when writes are on and Profilarr is configured | a checkbox in Profilarr's block, **ticked by default**: "Pull a profile database" |
 | `offline_access` | refresh tokens | always | "Stay connected" |
 
-**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Sonarr's two boxes keep their form fields (`allow_write`, `allow_delete`); another app's are `allow_<app>_write` and `allow_<app>_delete`. An app with no delete tool (Bazarr, Profilarr) has no delete scope and no delete box, whatever the switch says. **An app's write or delete box is offered, and its scope granted, only in a request that holds that app's read scope** (D29): a connection that may not read Radarr cannot be given a way to change it.
+**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Sonarr's two boxes keep their form fields (`allow_write`, `allow_delete`); another app's are `allow_<app>_write` and `allow_<app>_delete`. An app with no delete tool (Prowlarr, Bazarr, Profilarr) has no delete scope and no delete box, whatever the switch says. **An app's write or delete box is offered, and its scope granted, only in a request that holds that app's read scope** (D29): a connection that may not read Radarr cannot be given a way to change it.
 - `/mcp` accepts a token that holds **at least one** configured app's read scope; a token with none is refused with 403 `insufficient_scope`. The SDK's bearer check verifies the token, and the one-of-several rule and the challenge's `scope` are ours (the SDK's own check wants every listed scope).
 - Every tool call is checked against the app it is for, before the tool runs: an app's own tool against that app, a shared tool against its `app` argument. Without that app's read scope the answer is `insufficient_scope` with a message to reconnect, and nothing is asked of the app. `get_overview` answers for the apps the token may read and names the others in `not_granted`.
-- The consent page has one block per configured app, in the order Sonarr, Radarr, Bazarr, Profilarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
+- The consent page has one block per configured app, in the order Sonarr, Radarr, Prowlarr, Bazarr, Profilarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
 - **A connection made before an app was added gains nothing** (a refresh never widens a grant): the owner reconnects to approve the new app.
 - **A requested scope that this server does not offer is left out of the grant, not refused** (D27): a client may ask for the scope of an app or feature that is off here. A request in which nothing is offered is still `invalid_scope`, and a refresh that names an unknown scope is refused as before.
 
@@ -341,7 +343,7 @@ Errors are tool errors (`isError: true`) with the text `{"error":{"code","messag
 
 | Codes | Meaning |
 |---|---|
-| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on. Each has a twin per app, with the app's name in the message: `radarr_unreachable`, `radarr_unauthorized`, `radarr_error`, and `radarr_rejected` beside `sonarr_rejected`; `bazarr_unreachable`, `bazarr_unauthorized`, `bazarr_error`, `bazarr_rejected`; and the same four for `profilarr` |
+| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on. Each has a twin per app, with the app's name in the message: `radarr_unreachable`, `radarr_unauthorized`, `radarr_error`, and `radarr_rejected` beside `sonarr_rejected`; `bazarr_unreachable`, `bazarr_unauthorized`, `bazarr_error`, `bazarr_rejected`; and the same four for `profilarr` and for `prowlarr` |
 | `app_not_configured` | An `app` value that this build knows but that is off in this deployment. A client can only send it by ignoring the tool's schema |
 | `sonarr_rejected` | Sonarr refused a write with a validation message (sanitized) |
 | `not_found` | Not found in Sonarr. Sonarr's error body for an unknown id (a .NET stack trace in `description`) is never passed on |
@@ -505,6 +507,39 @@ Built in step 5 of [multi-app.md](multi-app.md) (#76). The API facts are in [res
 
 **Seen on a real Profilarr 2.3.** The read tools were run through the server with a transport that refuses anything but `GET` (2026-12-18): `get_health`, `get_overview`, `list_profile_databases` and `get_profilarr_job`. That run showed the scheduled job's shape above. The pull itself has run against the fake Profilarr only, apart from the one pull sent during the research (a database with nothing new: the job ended `success`, result `skipped`). Unseen: a pull that brings changes, a failed pull's texts, and a key that lacks an area.
 
+### 5.9 Prowlarr (D32)
+
+Built in step 6 of [multi-app.md](multi-app.md) (#77). The API facts are in [research/prowlarr-api.md](research/prowlarr-api.md).
+
+**What it is here.** One Prowlarr, configured like any app (§7), with the scopes `prowlarr:read` and `prowlarr:write` and no delete scope. It is a Servarr app, so its client sits on the shared core (`internal/arr`) like Sonarr's and Radarr's. Indexer, application and download-client settings (`fields`) are never read into output or logs (D13): they hold cookies, passkeys and API keys. No answer carries an address, a link, a guid or a hash.
+
+**Shared tools.**
+
+| Tool | For Prowlarr |
+|---|---|
+| `get_health(app: "prowlarr")` | `{app, prowlarr{reachable, version, ...}, issues[], counts, indexers[], applications[]}`. `indexers` is each indexer with its name, kind, protocol, whether it is enabled, and what is wrong with it lately. `applications` is each app Prowlarr syncs to, with its sync level. A part that could not be read is named in `errors`. An issue has no wiki link here |
+| `get_overview` | The `prowlarr` section: `{status, health, indexers{total, up, failing, disabled, failing_names (at most 10)}, apps{total, synced}}` |
+| `get_command(app: "prowlarr")` | As for Sonarr. A link in a command's message is cut to its host, for every app |
+| `get_history(app: "prowlarr")` | Queries and grabs per indexer: `indexer_id?`, `event_type?` (`grabbed`, `query`, `rss`, `auth`), `failed_only?`, `limit` 1–50. An event has the query, its kind and categories, the elapsed time, the result count and the calling app; never the URL or host Prowlarr stores with it. An `indexer_id` that no indexer has is `not_found`. `indexer_id` and `failed_only` with another app, and `series_id`, `episode_id`, `movie_id` or `download_id` with Prowlarr, are `invalid_input` before anything is asked |
+| `run_command(app: "prowlarr")` | Under `prowlarr:write`. The allowlist is `ApplicationIndexerSync`, `CheckHealth` and `IndexerDefinitionUpdate`, and there is no input beyond `name`. Waiting and the lock `prowlarr:command:<name>` are as for Sonarr (§5.3) |
+
+**Own tools** (no `app` argument):
+
+| Tool | Scope | Rules |
+|---|---|---|
+| `list_indexers` | read | `{count, counts{total, up, failing, disabled}, indexers[]}` by name: protocol, privacy, enabled, priority, and whether each is failing lately (since when, paused until when) |
+| `get_indexer(indexer_id)` | read | The `list_indexers` row plus what the indexer supports (RSS, search, the search parameters of each kind) and its categories (at most 100, `truncated` beyond). Unknown id: `not_found` |
+| `get_indexer_stats(days?)` | read | Per indexer: queries, grabs, RSS and auth queries, the failures of each, and average response times. `apps[]` is the split by calling app. `days` is 1–3,650; without it, all time. The callers' addresses that Prowlarr also returns are never decoded |
+| `list_indexer_apps` | read | The apps Prowlarr syncs to, and for each indexer whether a synced copy exists in the configured Sonarr and Radarr (`in_sonarr?`, `in_radarr?`), matched by the Prowlarr indexer id at the end of the synced indexer's address, which is read and never shown. An app that is not configured is not listed. One the token may not read, or that failed, is named in `not_checked[]` with the reason |
+| `search_indexers(query, kind?, indexer_ids?, limit?)` | write, registered only when writes are on; `openWorldHint`, not idempotent | A search across indexers, as `search_releases` is in Sonarr: it queries outside indexers, takes seconds and counts against their limits, and the description says so. `kind` is `search`, `tv` or `movie`. `indexer_ids` (at most 100) are checked to exist first. `limit` is 1–100 (default 50), applied by the server after the answer. A row has title, indexer, protocol, size, age, seeders, leechers and categories. A link in a title is cut to its host. Nothing can be grabbed through Prowlarr: grabs stay with Sonarr and Radarr |
+| `set_indexer_enabled(indexer_ids, enabled, confirm?)` | write, registered only when writes are on | The preview lists each indexer, whether it differs from the wanted state, and the effect (a switched-off indexer is no longer searched, and Prowlarr's app sync takes it out of the synced apps). The confirm locks `prowlarr:indexer:<id>` for each indexer that differs, sends one bulk change with only those ids and only the enabled flag, on a context the caller cannot cancel, then reads the indexers again: `status: "done"`, or `not_applied` with the names Prowlarr did not change. A re-read that fails does not turn a sent change into an error: the answer says the change was sent and that `list_indexers` shows the state. A change that fails on the way (a timeout, a dropped connection, a server error) answers the app's error code and says that it may still have been applied. Nothing differing on a confirm is `nothing_to_change` |
+
+**Never called:** adding, editing or deleting an indexer, an application, a download client, a proxy or a notification; anything that writes a `fields` value; a grab or download through Prowlarr; `GET /indexer/schema`; any command outside the allowlist.
+
+**Size (multi-app.md §5.5):** with all five apps, writes and delete on, the list is 52 tools and 42,263 bytes of descriptions plus input schemas, of the 48 KB budget. Prowlarr's six own tools are 2,824 bytes of it.
+
+**Seen on a real Prowlarr 3.2.** The read tools were run through the server with a transport that refuses anything but `GET` (2026-12-18): `get_health`, `get_overview`, `get_command`, `get_history` with each filter, `list_indexers`, `get_indexer`, `get_indexer_stats` with and without `days`, and `list_indexer_apps` beside a real Sonarr and Radarr. `search_indexers`, `set_indexer_enabled` and `run_command` have run against the fake Prowlarr only. Unseen: a failing indexer's status, an auth event, and Prowlarr's answer to the bulk change and to a command.
+
 ## 6. Change tracking
 
 None in release 1. Sonarr has its own history and notifications. A change feed (as in the sister project) is a later decision (§11).
@@ -524,7 +559,7 @@ The image is `ghcr.io/corytron/arr-remote-mcp`, pinned to version and digest, co
 | Variable | Default | Meaning |
 |---|---|---|
 | `PUBLIC_URL` | required | https origin, the OAuth issuer; the MCP URL is this plus `/mcp` |
-| `SONARR_URL`, `RADARR_URL`, `BAZARR_URL`, `PROFILARR_URL` | at least one | `http(s)://host:port[/urlbase]`. An app is configured when its URL is set, and the server needs at least one app ([multi-app.md](multi-app.md) §3). `RADARR_*`, `BAZARR_*` and `PROFILARR_*` have no pre-2.0 name |
+| `SONARR_URL`, `RADARR_URL`, `PROWLARR_URL`, `BAZARR_URL`, `PROFILARR_URL` | at least one | `http(s)://host:port[/urlbase]`. An app is configured when its URL is set, and the server needs at least one app ([multi-app.md](multi-app.md) §3). `RADARR_*`, `PROWLARR_*`, `BAZARR_*` and `PROFILARR_*` have no pre-2.0 name |
 | `<APP>_API_KEY` or `<APP>_API_KEY_FILE` | one, for each configured app | The file wins. The env value is cleared from the process environment after reading and never logged. A URL without a key, or a key without a URL, stops the start with an error that names the app's setting |
 | `ENABLE_WRITES` | `true` | `false` turns off every write tool and every `<app>:write` scope |
 | `ENABLE_DELETE` | `false` | `true` turns on the delete tools and the `<app>:delete` scopes. Both switches are for the whole server: they cover every configured app that has such tools, also when set under the old `SONARR_MCP_` name (D27) |
@@ -625,6 +660,7 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 | D29 | Radarr's writes (#74). **The nine write tools that Sonarr and Radarr share take `app`**, as the read tools do; every write's preview and answer names its app and the title it changes. **An app's write and delete boxes are offered only with that app's read scope.** **A collection is monitored through its own endpoint with the id and the flag only**, previewed with the movies Radarr will add, and `add_movie` never asks Radarr to add a collection. **`RescanMovie` takes one movie**, as Radarr's command does. With two apps, a Sonarr write call now needs `app: "sonarr"` | 2026-12-18 |
 | D30 | Bazarr (#75). **Bazarr's tools take Sonarr's and Radarr's ids**, as Bazarr itself does, and none takes `app`. **No delete scope:** an app without a delete tool has no delete box. **Three writes, each for one item:** a subtitle download, the missing-subtitle search of one series or movie (`search-missing` only), and a profile change. **A Bazarr write that has not answered in 20 s is reported as `queued`** and finishes in the background under its lock; it is never retried. **`get_health`'s six Sonarr and Radarr lists became optional in the output schema**, so that an app without them leaves them out. `get_overview`'s output schema lists only the configured apps | 2026-12-18 |
 | D31 | Profilarr (#76). **Profilarr 2.x only, through its public `/api/v1`:** a 1.x is refused by its version. **One write, the pull of one database**, previewed, sent once, followed by its job id; nothing that links, changes or deletes a database, and nothing that pushes to Sonarr or Radarr, is offered. **A repository is shown as host and path**, and a private one not at all. `get_health` for Profilarr reports the linked apps' sync state; the databases are in `get_overview` and `list_profile_databases` (a change to multi-app.md §5.2 as first written, which also listed backups) | 2026-12-18 |
+| D32 | Prowlarr (#77). **Indexers are read, searched and switched on or off, nothing more:** no indexer, application or download client is added, edited or deleted, and no settings value is read into output or written. **`search_indexers` sits under `prowlarr:write`** and is registered only with writes on, because it queries outside indexers. **`set_indexer_enabled` changes one flag** through Prowlarr's bulk route, previewed, sent on a context the caller cannot cancel, and checked by a re-read. **The sync check reads Sonarr's and Radarr's indexer list** for the Prowlarr id in a synced indexer's address, under those apps' read scopes. A health issue from Prowlarr carries no wiki link | 2026-12-18 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.

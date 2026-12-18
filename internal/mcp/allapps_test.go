@@ -11,10 +11,12 @@ func allApps(t *testing.T) *rig {
 	_, addR := withRadarr(t)
 	_, addB := withBazarr(t)
 	_, addP := withProfilarr(t)
+	_, addW := withProwlarr(t)
 	return newRig(t, func(o *Options) {
 		addR(o)
 		addB(o)
 		addP(o)
+		addW(o)
 		o.Writes, o.Delete = true, true
 	})
 }

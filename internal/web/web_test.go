@@ -187,7 +187,7 @@ func TestTwoAppPages(t *testing.T) {
 // Every app beyond Sonarr and Radarr has chip labels for its scopes, alone
 // and beside another app, and the delete tile names only what can be deleted.
 func TestOtherAppChips(t *testing.T) {
-	for _, app := range []string{"bazarr", "profilarr"} {
+	for _, app := range []string{"prowlarr", "bazarr", "profilarr"} {
 		title := strings.ToUpper(app[:1]) + app[1:]
 		for _, verb := range []string{"read", "write"} {
 			sc := app + ":" + verb

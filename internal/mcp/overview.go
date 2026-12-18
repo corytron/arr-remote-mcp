@@ -85,6 +85,7 @@ type OverviewWanted struct {
 type OverviewOut struct {
 	Sonarr     *SonarrOverview    `json:"sonarr,omitempty"`
 	Radarr     *RadarrOverview    `json:"radarr,omitempty"`
+	Prowlarr   *ProwlarrOverview  `json:"prowlarr,omitempty"`
 	Bazarr     *BazarrOverview    `json:"bazarr,omitempty"`
 	Profilarr  *ProfilarrOverview `json:"profilarr,omitempty"`
 	NotGranted []string           `json:"not_granted" jsonschema:"configured apps this connection was not granted: nothing about them is returned; reconnect and approve them on the consent page"`
@@ -134,6 +135,8 @@ func (r *reads) getOverview(ctx context.Context, req *sdk.CallToolRequest, _ str
 			out.Sonarr = r.sonarrOverview(ctx)
 		case AppRadarr:
 			out.Radarr = r.radarrOverview(ctx)
+		case AppProwlarr:
+			out.Prowlarr = r.pw.overview(ctx)
 		case AppBazarr:
 			out.Bazarr = r.bz.overview(ctx)
 		case AppProfilarr:

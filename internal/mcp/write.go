@@ -1489,6 +1489,7 @@ type writeTools struct {
 	apps appSet
 	s    *writes
 	r    *radarrWrites
+	pw   *prowlarrTools // run_command's Prowlarr side
 }
 
 func (t *writeTools) register(srv *sdk.Server, writes, del bool) {
@@ -1511,7 +1512,7 @@ func (t *writeTools) register(srv *sdk.Server, writes, del bool) {
 		title, d := a.toolText("run_command", "Run a Sonarr command",
 			"Run one of Sonarr's commands (name lists them): refresh, rescan, RSS sync, import scan, searches, health check. Only searches the user asked for: one without series_id hits every indexer for the whole library, so never start it on your own initiative. Waits up to 80 seconds; state running means it goes on in Sonarr and get_command reads it later. "+untrustedShort)
 		addShared(a, srv, &sdk.Tool{Name: "run_command", Title: title, Description: d, Annotations: ann(title, false)},
-			map[string]handler[RunCommandIn, CommandState]{AppSonarr: t.s.runCommand, AppRadarr: t.r.runCommand})
+			map[string]handler[RunCommandIn, CommandState]{AppSonarr: t.s.runCommand, AppRadarr: t.r.runCommand, AppProwlarr: t.pw.runCommand})
 		title, d = a.toolText("manual_import", "Import a stuck download",
 			"Import files of stuck downloads (or a folder), with corrections. Look at get_import_candidates first, explain each rejection in plain words and propose the correction: each file is {path (from the candidates), series_id, season_number, episode_numbers or episode_ids, quality, languages, release_group, release_type}, and a corrected series or season clears the episodes unless given. For several downloads (a list_stuck_imports group) pass downloads: [{download_id, files?}], up to 20 downloads and 100 files; no files means every candidate as Sonarr matched it; one preview and one confirm for all. Without confirm it only previews: Sonarr re-evaluates the corrected files, nothing changes, and changes lists what the corrections changed. Confirm only when the user agrees; files that are not importable are skipped. Importing can replace an episode's file. Waits up to 80 seconds. "+untrustedShort)
 		addShared(a, srv, &sdk.Tool{Name: "manual_import", Title: title, Description: d, Annotations: ann(title, true)},

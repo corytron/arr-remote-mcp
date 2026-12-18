@@ -1,0 +1,47 @@
+{
+  "count": 3,
+  "results": [
+    {
+      "age_hours": 6,
+      "categories": [
+        "TV"
+      ],
+      "indexer": "Indexer One",
+      "indexer_id": 1,
+      "leechers": 4,
+      "protocol": "torrent",
+      "published": "2026-12-17T06:00:00Z",
+      "seeders": 52,
+      "size_bytes": 1500000000,
+      "title": "Show Alpha S01E01 1080p WEB-DL"
+    },
+    {
+      "age_hours": 9,
+      "categories": [
+        "TV"
+      ],
+      "indexer": "Indexer Two",
+      "indexer_id": 2,
+      "leechers": 2,
+      "protocol": "torrent",
+      "published": "2026-12-17T03:00:00Z",
+      "seeders": 18,
+      "size_bytes": 6200000000,
+      "title": "Show Alpha S01E01 2160p WEB-DL"
+    },
+    {
+      "age_hours": 120,
+      "categories": [
+        "TV"
+      ],
+      "indexer": "Indexer Three",
+      "indexer_id": 3,
+      "protocol": "usenet",
+      "published": "2026-12-12T12:00:00Z",
+      "size_bytes": 9800000000,
+      "title": "Show Alpha S01 Complete 720p"
+    }
+  ],
+  "total": 5,
+  "truncated": true
+}

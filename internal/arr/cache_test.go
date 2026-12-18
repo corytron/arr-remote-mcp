@@ -362,3 +362,23 @@ func TestCachedTimeoutIsMarkedAndKeyScrubbed(t *testing.T) {
 		t.Fatalf("%d requests", n)
 	}
 }
+
+// A transport failure's detail is logged: it names the route and never the
+// query string, which can hold what the user searched for.
+func TestTransportErrorHasNoQuery(t *testing.T) {
+	quickRetry(t)
+	s := newStub(t, func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	c, err := New(Config{App: "prowlarr", NoRetry: []string{"/search"}, URL: s.URL, APIKey: "k", Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := map[string][]string{"query": {"what-the-user-typed"}}
+	err = c.Do(context.Background(), http.MethodGet, "/search", q, nil, new([]any), 50*time.Millisecond)
+	var se *Error
+	if !errors.As(err, &se) || !se.Timeout {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "what-the-user-typed") || strings.Contains(se.Detail, "query=") || !strings.Contains(se.Detail, "GET /search") {
+		t.Fatalf("detail = %q", se.Detail)
+	}
+}

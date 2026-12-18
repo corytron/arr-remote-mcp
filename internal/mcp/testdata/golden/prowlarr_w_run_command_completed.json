@@ -1,0 +1,10 @@
+{
+  "app": "prowlarr",
+  "command_id": 1,
+  "duration_seconds": 2,
+  "ended": "2026-12-17T12:00:03Z",
+  "message": "Completed",
+  "name": "CheckHealth",
+  "started": "2026-12-17T12:00:01Z",
+  "state": "completed"
+}

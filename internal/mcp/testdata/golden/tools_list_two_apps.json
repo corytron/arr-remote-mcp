@@ -1315,6 +1315,44 @@
           "description": "the app this answer is for",
           "type": "string"
         },
+        "applications": {
+          "description": "with app prowlarr: the apps it syncs indexers to",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "app_id": {
+                "type": "integer"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "implementation": {
+                "description": "Sonarr, Radarr and so on",
+                "type": "string"
+              },
+              "name": {
+                "description": "untrusted text",
+                "type": "string"
+              },
+              "sync_level": {
+                "description": "disabled, addOnly or fullSync",
+                "type": "string"
+              }
+            },
+            "required": [
+              "app_id",
+              "name",
+              "implementation",
+              "sync_level",
+              "enabled"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "bazarr": {
           "additionalProperties": false,
           "description": "with app bazarr",
@@ -1831,6 +1869,41 @@
             "object"
           ]
         },
+        "prowlarr": {
+          "additionalProperties": false,
+          "description": "with app prowlarr",
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "docker": {
+              "type": "boolean"
+            },
+            "error": {
+              "description": "unreachable, unauthorized or bad_response, when not reachable",
+              "type": "string"
+            },
+            "os": {
+              "type": "string"
+            },
+            "reachable": {
+              "type": "boolean"
+            },
+            "start_time": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reachable"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
         "radarr": {
           "additionalProperties": false,
           "description": "with app radarr",
@@ -2003,7 +2076,7 @@
           "type": "integer"
         },
         "event_type": {
-          "description": "grabbed, imported, failed, file_deleted, file_renamed or ignored",
+          "description": "Sonarr: grabbed, imported, failed, file_deleted, file_renamed or ignored. Radarr: grabbed, imported, failed, file_deleted, file_renamed or ignored",
           "type": "string"
         },
         "limit": {
@@ -2039,6 +2112,10 @@
           "items": {
             "additionalProperties": false,
             "properties": {
+              "categories": {
+                "description": "prowlarr; untrusted text",
+                "type": "string"
+              },
               "date": {
                 "type": "string"
               },
@@ -2090,6 +2167,13 @@
               "download_id": {
                 "type": "string"
               },
+              "elapsed_ms": {
+                "description": "prowlarr",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
               "episode_id": {
                 "description": "sonarr",
                 "type": "integer"
@@ -2103,7 +2187,15 @@
               "event_type": {
                 "type": "string"
               },
+              "grab_title": {
+                "description": "prowlarr; untrusted text",
+                "type": "string"
+              },
               "history_id": {
+                "type": "integer"
+              },
+              "indexer_id": {
+                "description": "prowlarr",
                 "type": "integer"
               },
               "languages": {
@@ -2126,6 +2218,21 @@
               "quality": {
                 "type": "string"
               },
+              "query": {
+                "description": "prowlarr; untrusted text",
+                "type": "string"
+              },
+              "query_type": {
+                "description": "prowlarr; untrusted text",
+                "type": "string"
+              },
+              "results": {
+                "description": "prowlarr: results returned",
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
               "season_number": {
                 "type": [
                   "null",
@@ -2140,9 +2247,20 @@
                 "description": "untrusted text",
                 "type": "string"
               },
+              "source": {
+                "description": "prowlarr: the calling app; untrusted text",
+                "type": "string"
+              },
               "source_title": {
                 "description": "the release name; untrusted text",
                 "type": "string"
+              },
+              "successful": {
+                "description": "prowlarr",
+                "type": [
+                  "null",
+                  "boolean"
+                ]
               }
             },
             "required": [
@@ -6268,6 +6386,10 @@
           "additionalProperties": false,
           "description": "the grabbed event, as get_history shows it",
           "properties": {
+            "categories": {
+              "description": "prowlarr; untrusted text",
+              "type": "string"
+            },
             "date": {
               "type": "string"
             },
@@ -6319,6 +6441,13 @@
             "download_id": {
               "type": "string"
             },
+            "elapsed_ms": {
+              "description": "prowlarr",
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
             "episode_id": {
               "description": "sonarr",
               "type": "integer"
@@ -6332,7 +6461,15 @@
             "event_type": {
               "type": "string"
             },
+            "grab_title": {
+              "description": "prowlarr; untrusted text",
+              "type": "string"
+            },
             "history_id": {
+              "type": "integer"
+            },
+            "indexer_id": {
+              "description": "prowlarr",
               "type": "integer"
             },
             "languages": {
@@ -6355,6 +6492,21 @@
             "quality": {
               "type": "string"
             },
+            "query": {
+              "description": "prowlarr; untrusted text",
+              "type": "string"
+            },
+            "query_type": {
+              "description": "prowlarr; untrusted text",
+              "type": "string"
+            },
+            "results": {
+              "description": "prowlarr: results returned",
+              "type": [
+                "null",
+                "integer"
+              ]
+            },
             "season_number": {
               "type": [
                 "null",
@@ -6369,9 +6521,20 @@
               "description": "untrusted text",
               "type": "string"
             },
+            "source": {
+              "description": "prowlarr: the calling app; untrusted text",
+              "type": "string"
+            },
             "source_title": {
               "description": "the release name; untrusted text",
               "type": "string"
+            },
+            "successful": {
+              "description": "prowlarr",
+              "type": [
+                "null",
+                "boolean"
+              ]
             }
           },
           "required": [

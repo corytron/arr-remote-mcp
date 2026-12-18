@@ -1,0 +1,37 @@
+{
+  "apps": {
+    "synced": 2,
+    "total": 2
+  },
+  "health": {
+    "counts": {
+      "error": 0,
+      "notice": 0,
+      "warning": 1
+    },
+    "issues": [
+      {
+        "message": "Indexers unavailable due to failures: Indexer Three",
+        "source": "IndexerStatusCheck",
+        "type": "warning"
+      }
+    ]
+  },
+  "indexers": {
+    "disabled": 1,
+    "failing": 1,
+    "failing_names": [
+      "Indexer Three"
+    ],
+    "total": 6,
+    "up": 4
+  },
+  "status": {
+    "branch": "develop",
+    "docker": true,
+    "os": "alpine",
+    "reachable": true,
+    "start_time": "2026-12-01T10:00:00Z",
+    "version": "3.2.0.5840"
+  }
+}

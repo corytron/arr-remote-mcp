@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+- **Prowlarr (#77).** Set `ARR_MCP_PROWLARR_URL` and Prowlarr's API key and the server also works with one Prowlarr ([Adding Prowlarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-prowlarr)). `list_indexers`, `get_indexer` and `get_indexer_stats` show which indexers are up, failing or disabled and how each was used; `list_indexer_apps` shows whether each indexer reached your Sonarr and Radarr; `get_health`, `get_command` and `get_history` take `app: "prowlarr"`, and `get_overview` has a `prowlarr` section. With writes on: `search_indexers` searches across the indexers (it goes out to them, so Claude is told to use it only when you ask), `run_command` runs Prowlarr's app sync, health check and definition update, and `set_indexer_enabled` switches an indexer on or off after a preview. No indexer setting, address or key is ever shown, and nothing is grabbed through Prowlarr. The read tools were run against a real Prowlarr 3.2; the write tools were tested against a fake one.
+- **Two new permissions, `prowlarr:read` and `prowlarr:write` (#77).** Prowlarr has its own block on the consent page, with one checkbox for its write tools (ticked by default). Reconnect Claude after adding Prowlarr. It has no delete tool and no delete permission.
+
 ## 2.0 beta 6 (2026-12-18)
 
 Profilarr joins: the server can now work with one Profilarr, to see the linked profile databases, whether each linked Sonarr and Radarr is in sync, and how a pull ended, and, with a preview first, to have Profilarr pull a profile database. Nothing changes for a server without Profilarr. After adding Profilarr, reconnect Claude to approve it.

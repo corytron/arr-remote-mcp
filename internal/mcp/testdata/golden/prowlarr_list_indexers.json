@@ -1,0 +1,73 @@
+{
+  "count": 6,
+  "counts": {
+    "disabled": 1,
+    "failing": 1,
+    "total": 6,
+    "up": 4
+  },
+  "indexers": [
+    {
+      "enabled": false,
+      "failing": false,
+      "implementation": "Cardigann",
+      "indexer_id": 5,
+      "name": "Indexer Five",
+      "priority": 40,
+      "privacy": "public",
+      "protocol": "torrent"
+    },
+    {
+      "enabled": true,
+      "failing": false,
+      "implementation": "Newznab",
+      "indexer_id": 4,
+      "name": "Indexer Four",
+      "priority": 30,
+      "privacy": "semiPrivate",
+      "protocol": "usenet"
+    },
+    {
+      "enabled": true,
+      "failing": false,
+      "implementation": "Cardigann",
+      "indexer_id": 1,
+      "name": "Indexer One",
+      "priority": 25,
+      "privacy": "public",
+      "protocol": "torrent"
+    },
+    {
+      "enabled": true,
+      "failing": false,
+      "implementation": "Newznab",
+      "indexer_id": 6,
+      "name": "Indexer Six",
+      "priority": 25,
+      "privacy": "private",
+      "protocol": "usenet"
+    },
+    {
+      "disabled_till": "2026-12-17T14:40:00Z",
+      "enabled": true,
+      "failing": true,
+      "implementation": "Newznab",
+      "indexer_id": 3,
+      "most_recent_failure": "2026-12-17T11:40:00Z",
+      "name": "Indexer Three",
+      "priority": 10,
+      "privacy": "private",
+      "protocol": "usenet"
+    },
+    {
+      "enabled": true,
+      "failing": false,
+      "implementation": "Torznab",
+      "indexer_id": 2,
+      "name": "Indexer Two",
+      "priority": 25,
+      "privacy": "private",
+      "protocol": "torrent"
+    }
+  ]
+}

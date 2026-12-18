@@ -1,0 +1,22 @@
+{
+  "app": "prowlarr",
+  "confirmed": false,
+  "effects": [
+    "A switched-off indexer is no longer searched, and Prowlarr's app sync then takes it out of the synced apps."
+  ],
+  "enabled": false,
+  "indexers": [
+    {
+      "changes": true,
+      "enabled": true,
+      "indexer_id": 1,
+      "name": "Indexer One"
+    },
+    {
+      "changes": false,
+      "enabled": false,
+      "indexer_id": 5,
+      "name": "Indexer Five"
+    }
+  ]
+}

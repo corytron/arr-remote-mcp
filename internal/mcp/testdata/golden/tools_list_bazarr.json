@@ -143,6 +143,44 @@
           "description": "the app this answer is for",
           "type": "string"
         },
+        "applications": {
+          "description": "with app prowlarr: the apps it syncs indexers to",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "app_id": {
+                "type": "integer"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "implementation": {
+                "description": "Sonarr, Radarr and so on",
+                "type": "string"
+              },
+              "name": {
+                "description": "untrusted text",
+                "type": "string"
+              },
+              "sync_level": {
+                "description": "disabled, addOnly or fullSync",
+                "type": "string"
+              }
+            },
+            "required": [
+              "app_id",
+              "name",
+              "implementation",
+              "sync_level",
+              "enabled"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "bazarr": {
           "additionalProperties": false,
           "description": "with app bazarr",
@@ -627,6 +665,41 @@
         "profilarr": {
           "additionalProperties": false,
           "description": "with app profilarr",
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "docker": {
+              "type": "boolean"
+            },
+            "error": {
+              "description": "unreachable, unauthorized or bad_response, when not reachable",
+              "type": "string"
+            },
+            "os": {
+              "type": "string"
+            },
+            "reachable": {
+              "type": "boolean"
+            },
+            "start_time": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reachable"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
+        "prowlarr": {
+          "additionalProperties": false,
+          "description": "with app prowlarr",
           "properties": {
             "branch": {
               "type": "string"

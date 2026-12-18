@@ -303,6 +303,8 @@ var chipLabels = map[string]string{
 	"bazarr:read":     "Read",
 	"bazarr:write":    "Download subtitles",
 	"profilarr:read":  "Read",
+	"prowlarr:read":   "Read",
+	"prowlarr:write":  "Search, sync, enable",
 	"profilarr:write": "Pull databases",
 	"offline_access":  "Stay connected",
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/corytron/arr-remote-mcp/internal/bazarr"
 	"github.com/corytron/arr-remote-mcp/internal/oauth"
 	"github.com/corytron/arr-remote-mcp/internal/profilarr"
+	"github.com/corytron/arr-remote-mcp/internal/prowlarr"
 	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	"github.com/corytron/arr-remote-mcp/internal/web"
@@ -48,6 +49,8 @@ type Options struct {
 	Bazarr *bazarr.Client
 	// Profilarr is the client of the configured Profilarr; nil means off.
 	Profilarr *profilarr.Client
+	// Prowlarr is the client of the configured Prowlarr; nil means off.
+	Prowlarr *prowlarr.Client
 	// AppWait is how long a call waits for an app that does its work inside
 	// the request (multi-app.md §5.4, the waiting rule). Zero: DefaultAppWait.
 	AppWait time.Duration
@@ -135,6 +138,9 @@ func (o Options) apps() appSet {
 	}
 	if o.Radarr != nil {
 		a = append(a, AppRadarr)
+	}
+	if o.Prowlarr != nil {
+		a = append(a, AppProwlarr)
 	}
 	if o.Bazarr != nil {
 		a = append(a, AppBazarr)
@@ -255,6 +261,10 @@ func NewServer(o Options) *sdk.Server {
 		if len(parts) == 0 {
 			lead = "View of "
 		}
+		if apps.has(AppProwlarr) {
+			instr += lead + "one Prowlarr instance: its indexers, which are failing and why, their statistics, and whether they are synced to the apps. "
+			lead = "Also "
+		}
 		if apps.has(AppBazarr) {
 			instr += lead + "one Bazarr instance: which episodes and movies lack subtitles, what Bazarr downloaded, its providers and jobs. " +
 				"Bazarr's tools take Sonarr's series_id and episode_id and Radarr's movie_id. "
@@ -286,6 +296,9 @@ func NewServer(o Options) *sdk.Server {
 	if o.Writes && o.Bazarr != nil {
 		instr += "It can download a subtitle, search for the missing subtitles of one series or movie, and change a subtitle profile, only when the user asks (preview first). "
 	}
+	if o.Writes && o.Prowlarr != nil {
+		instr += "It can search across Prowlarr's indexers, run its sync and health commands, and enable or disable an indexer, only when the user asks. "
+	}
 	if o.Writes && o.Profilarr != nil {
 		instr += "It can have Profilarr pull a linked database, only when the user asks (preview first). "
 	}
@@ -308,14 +321,20 @@ func NewServer(o Options) *sdk.Server {
 		bz = &bazarrTools{c: o.Bazarr, apps: apps, log: o.Log, locks: newKeyLocks(AppBazarr), wait: o.AppWait, bg: bg, now: o.Now}
 		bz.register(s, o.Writes)
 	}
+	var pw *prowlarrTools
+	if apps.has(AppProwlarr) {
+		pw = &prowlarrTools{c: o.Prowlarr, sonarr: o.Sonarr, radarr: o.Radarr, apps: apps, log: o.Log, locks: newKeyLocks(AppProwlarr),
+			responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, now: o.Now}
+		pw.register(s, o.Writes)
+	}
 	var pf *profilarrTools
 	if apps.has(AppProfilarr) {
 		pf = &profilarrTools{c: o.Profilarr, apps: apps, log: o.Log, locks: newKeyLocks(AppProfilarr), wait: o.AppWait, poll: o.CommandPoll, bg: bg}
 		pf.register(s, o.Writes)
 	}
-	(&reads{c: o.Sonarr, rc: o.Radarr, bz: bz, pf: pf, apps: apps, log: o.Log}).register(s)
+	(&reads{c: o.Sonarr, rc: o.Radarr, bz: bz, pf: pf, pw: pw, apps: apps, log: o.Log}).register(s)
 	if o.Writes || o.Delete {
-		t := &writeTools{apps: apps}
+		t := &writeTools{apps: apps, pw: pw}
 		if apps.has(AppSonarr) {
 			t.s = &writes{c: o.Sonarr, apps: apps, log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
 		}
