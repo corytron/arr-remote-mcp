@@ -185,6 +185,7 @@ func TestAuthorizeNegatives(t *testing.T) {
 		{"short challenge", map[string]string{"code_challenge": "abc"}, false, "invalid_request"},
 		{"wrong resource", map[string]string{"resource": "https://other.example/mcp"}, false, "invalid_target"},
 		{"unknown scope", map[string]string{"scope": "admin"}, false, "invalid_scope"},
+		{"no read scope", map[string]string{"scope": "offline_access"}, false, "invalid_scope"},
 		{"bad response_type", map[string]string{"response_type": "token"}, false, "unsupported_response_type"},
 		{"client not allowlisted", map[string]string{"client_id": "https://evil.example/client.json"}, true, ""},
 		{"client http", map[string]string{"client_id": "http://claude.ai/client.json"}, true, ""},

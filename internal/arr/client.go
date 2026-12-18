@@ -261,13 +261,27 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values, out any) er
 }
 
 // Do sends one request and decodes a JSON answer into out (nil: ignore the
-// body). Any method but GET empties the read cache.
+// body). Any method but GET empties the read cache, and runs to its answer,
+// its timeout or the deadline of ctx: a ctx that is cancelled does not end it.
 func (c *Client) Do(ctx context.Context, method, path string, q url.Values, body, out any, timeout time.Duration) error {
 	if method != http.MethodGet {
 		// A write empties the cache before it is sent and again when it
 		// is done, so no read that overlaps it can store a stale body.
 		c.Invalidate()
 		defer c.Invalidate()
+		// A write that is on its way is not abandoned when its caller
+		// leaves: the app may already have taken it, and a caller that
+		// saw it fail would free the item's lock and let a second write
+		// through (design §5.3, D33; found by the waiting-rule
+		// simulation, #94). It keeps its own timeout and the caller's
+		// deadline, which Bazarr's long writes take their time from.
+		dl, bounded := ctx.Deadline()
+		ctx = context.WithoutCancel(ctx)
+		if bounded {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithDeadline(ctx, dl)
+			defer cancel()
+		}
 	}
 	b, err := c.fetch(ctx, method, path, q, body, timeout)
 	if err != nil {

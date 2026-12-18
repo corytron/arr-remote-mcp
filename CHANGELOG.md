@@ -9,6 +9,11 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Fixed
+- **A command could be started twice when the caller disconnected at the wrong moment (#94).** If a connection dropped while a command was being sent to Sonarr, Radarr or Prowlarr, the server answered "unreachable" and freed the item, although the app had taken the command; a second call could then start it again. A write that is on its way is no longer given up when the caller disconnects.
+- **A list could show the state from before a command for up to 30 seconds after the command finished (#94).** The read cache is now also emptied when a command, or a Profilarr pull, is seen to have ended.
+- **A connection request that asks for no read permission is refused (#94)** instead of ending in a connection that can do nothing and still shows on the Connected apps page.
+
 ## 2.0 beta 7 (2026-12-18)
 
 Prowlarr joins, and with it all five apps of the 2.0 plan are here: the server can now work with one Prowlarr, to see which indexers are up, failing or disabled, how each was used, and whether each reached Sonarr and Radarr, and, with writes on, to search across the indexers, run Prowlarr's app sync, and switch an indexer on or off after a preview. Nothing changes for a server without Prowlarr. After adding Prowlarr, reconnect Claude to approve it.

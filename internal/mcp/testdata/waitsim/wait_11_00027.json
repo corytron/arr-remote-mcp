@@ -1,0 +1,1 @@
+{"name":"wait_11_00027","flow":"command","poll":250000,"wait":10000000,"lat":146000,"win":null,"calls":[{"at":184137,"leave":4273331,"work":1799345520,"forget":null,"post":"ok","term":"failed"}],"probes":[1799736331,1799738331,1237298877,310278877],"want":{"calls":[{"class":"running","ret":4273331,"write":184137,"free":1799737331,"polls":4544,"writes":1}],"held":[1,0,1,1]}}

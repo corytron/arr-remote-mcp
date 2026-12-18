@@ -509,6 +509,12 @@ func (s *Server) parseAuthorize(v url.Values) (authRequest, *oauthError) {
 	if err != nil {
 		return req, err
 	}
+	if len(ReadScopes(scopes)) == 0 {
+		// Every tool needs its app's read scope, and a write or delete
+		// scope is granted only beside it (design §3.1, D29): a request
+		// with no read scope could only end in a grant of nothing.
+		return req, oerr("invalid_scope", "no read scope requested")
+	}
 	req.Scopes = scopes
 	return req, nil
 }

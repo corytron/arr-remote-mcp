@@ -368,6 +368,7 @@ func (p *profilarrTools) awaitJob(ctx context.Context, started time.Time, last p
 		}
 		last = next
 	}
+	p.c.Invalidate() // the pull is done: what it changed shows now
 	return last, true
 }
 
@@ -399,6 +400,7 @@ func (p *profilarrTools) release(key string, last profilarr.Job, ended bool, log
 			}
 			last = next
 		}
+		p.c.Invalidate()
 		log(last, true)
 	}()
 }
