@@ -6,7 +6,7 @@
 <div class="tile"><span>Server</span><b><svg class="ico" aria-hidden="true"><use href="#i-server"/></svg>{{$site.Version}}</b></div>
 {{range $site.Apps}}{{$l := call .Link}}<div class="tile"><span>{{.Title}}</span><b>{{if $l.OK}}<span class="dot live" aria-hidden="true"></span>Reachable{{with $l.Version}} · {{.}}{{end}}{{else}}<span class="dot off" aria-hidden="true"></span>Not connected{{end}}</b></div>
 {{end}}<div class="tile"><span>Writes</span><b>{{if $site.Writes}}<span class="badge b-warn"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>Enabled</span>{{else}}<span class="badge b-mute"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>Disabled</span>{{end}}</b></div>
-<div class="tile"><span>Delete series</span><b>{{if $site.Delete}}<span class="badge b-warn"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>Enabled</span>{{else}}<span class="badge b-mute"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>Disabled</span>{{end}}</b></div>
+<div class="tile"><span>{{$site.DeleteLabel}}</span><b>{{if $site.Delete}}<span class="badge b-warn"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>Enabled</span>{{else}}<span class="badge b-mute"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>Disabled</span>{{end}}</b></div>
 {{with $site.Host}}<div class="tile"><span>Address</span><b><code>{{.}}</code></b></div>
 {{end}}</section>
 <section class="card" aria-labelledby="c-h">

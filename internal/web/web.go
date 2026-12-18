@@ -64,6 +64,22 @@ func (s Site) AppTitles() string {
 	return JoinAnd(t, "the apps it connects to")
 }
 
+// DeleteLabel names the delete switch's tile after what the configured
+// apps can delete: "Delete series", "Delete movies", "Delete series and
+// movies".
+func (s Site) DeleteLabel() string {
+	var t []string
+	for _, a := range s.Apps {
+		switch a.Name {
+		case "sonarr":
+			t = append(t, "series")
+		case "radarr":
+			t = append(t, "movies")
+		}
+	}
+	return "Delete " + JoinAnd(t, "series")
+}
+
 // JoinAnd joins names as prose; none is the text for an empty list.
 func JoinAnd(names []string, none string) string {
 	switch len(names) {

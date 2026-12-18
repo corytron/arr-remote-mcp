@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -217,15 +218,33 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 		clients = append(clients, oauth.AllowedClient{ID: id})
 	}
 	scopes := oauth.ScopesFor(cfg.AppList(), cfg.Writes, cfg.Delete)
-	if cfg.Writes { // D7: on by default
+	// The scopes of each kind that this deployment offers, for the log.
+	ofKind := func(verb string) (out []string) {
+		for _, sc := range scopes {
+			if _, v, ok := oauth.ScopeApp(sc); ok && v == verb {
+				out = append(out, sc)
+			}
+		}
+		return out
+	}
+	sonarrOnly := len(cfg.AppList()) == 1 && cfg.AppList()[0] == "sonarr"
+	switch {
+	case cfg.Writes && sonarrOnly: // D7: on by default
 		log.Info("writes enabled: add_series, run_command and manual_import (preview first)", "scope", oauth.ScopeWrite)
-	} else {
+	case cfg.Writes:
+		log.Info("writes enabled (preview first): each app's write tools need its write scope", "scopes", strings.Join(ofKind("write"), " "))
+	default:
 		log.Info("writes disabled (" + config.EnvWrites + "=false): read-only tools only")
 	}
-	if cfg.Delete { // D8: off by default
+	switch {
+	case cfg.Delete && sonarrOnly: // D8: off by default
 		log.Warn("delete enabled: delete_series may delete series and, when asked, their files", "scope", oauth.ScopeDelete)
-	} else {
+	case cfg.Delete:
+		log.Warn("delete enabled: delete_series and delete_movie may delete from the library and, when asked, the files", "scopes", strings.Join(ofKind("delete"), " "))
+	case sonarrOnly:
 		log.Info("delete disabled (set " + config.EnvDelete + "=true to enable delete_series)")
+	default:
+		log.Info("delete disabled (set " + config.EnvDelete + "=true to enable the delete tools)")
 	}
 	as, err = oauth.New(oauth.Config{
 		Issuer: cfg.Issuer(), Resource: cfg.Resource(), Scopes: scopes, Store: ostore, Owner: owner, Sessions: sm,

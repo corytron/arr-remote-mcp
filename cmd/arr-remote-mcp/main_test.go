@@ -185,7 +185,7 @@ func TestServeTwoApps(t *testing.T) {
 	}
 	json.NewDecoder(resp.Body).Decode(&prm)
 	resp.Body.Close()
-	if got := strings.Join(prm.Scopes, " "); got != "sonarr:read sonarr:write radarr:read offline_access" {
+	if got := strings.Join(prm.Scopes, " "); got != "sonarr:read sonarr:write radarr:read radarr:write offline_access" {
 		t.Fatalf("scopes_supported: %q", got)
 	}
 	// Each link monitor reads its app's status once at start.
