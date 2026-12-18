@@ -68,7 +68,7 @@ func appErr(app string, log *slog.Logger, tool, what string, err error) error {
 	case arr.KindRejected:
 		var se *arr.Error
 		if errors.As(err, &se) && len(se.Messages) > 0 {
-			return &toolError{appCode(app, "rejected"), name + " refused: " + Sanitize(strings.Join(se.Messages, "; "))}
+			return &toolError{appCode(app, "rejected"), name + " refused: " + RedactURLs(Sanitize(strings.Join(se.Messages, "; ")))}
 		}
 		return &toolError{appCode(app, "rejected"), name + " refused the request."}
 	case "":

@@ -32,6 +32,15 @@ func (b *bazarrTools) err(tool, what string, err error) error {
 	return appErr(AppBazarr, b.log, tool, what, err)
 }
 
+// bzText cleans free text that Bazarr passes on from a provider or a job:
+// sanitised, and every link cut to its scheme and host, because a failed
+// request's text quotes the request URL and a provider's key can be in its
+// query (#42, design §5.1).
+func bzText(s string) string { return RedactURLs(Sanitize(s)) }
+
+// bzCut is bzText capped at n runes; the link is cut before the cap.
+func bzCut(s string, n int) string { return cutText(bzText(s), n) }
+
 // partErrors names the failed parts of a combined answer, in the order of parts.
 func (b *bazarrTools) partErrors(tool string, parts []string, errs []error) []PartError {
 	var out []PartError
@@ -107,14 +116,14 @@ func (b *bazarrTools) health(ctx context.Context, _ *sdk.CallToolRequest, _ AppI
 	})
 	out.Errors = b.partErrors("get_health", bazarrHealthParts, errs)
 	for _, h := range hs {
-		out.Issues = append(out.Issues, HealthIssue{Source: Sanitize(h.Object), Type: "warning", Message: Sanitize(h.Issue)})
+		out.Issues = append(out.Issues, HealthIssue{Source: Sanitize(h.Object), Type: "warning", Message: bzText(h.Issue)})
 		out.Counts.Warning++
 	}
 	if errs[1] == nil {
 		out.SubtitleProviders = []ThrottledProvider{}
 		for _, p := range provs {
 			if p.Throttled {
-				out.SubtitleProviders = append(out.SubtitleProviders, ThrottledProvider{Name: Sanitize(p.Name), Status: Sanitize(p.Status), Retry: Sanitize(p.Retry)})
+				out.SubtitleProviders = append(out.SubtitleProviders, ThrottledProvider{Name: Sanitize(p.Name), Status: bzText(p.Status), Retry: bzText(p.Retry)})
 			}
 		}
 	}

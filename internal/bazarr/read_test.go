@@ -300,7 +300,7 @@ func TestJobs(t *testing.T) {
 	if err != nil || fl.Total != 2 || len(fl.Jobs) != 2 || fl.Status != "failed" || fl.Jobs[0].ID != 9006 || fl.Jobs[1].ID != 9007 {
 		t.Fatalf("failed %+v %v", fl, err)
 	}
-	if j := fl.Jobs[0]; j.Status != "failed" || !j.LastRun.Equal(time.Date(2026, 12, 17, 16, 0, 0, 0, time.UTC)) || !strings.Contains(j.ProgressMessage, "daily limit") {
+	if j := fl.Jobs[0]; j.Status != "failed" || !j.LastRun.Equal(time.Date(2026, 12, 17, 16, 0, 0, 0, time.UTC)) || !strings.Contains(j.ProgressMessage, "429 for url") {
 		t.Fatalf("job %+v", j)
 	}
 	run, _ := c.Jobs(bg, JobRunning, 10)

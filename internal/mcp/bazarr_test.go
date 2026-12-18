@@ -275,6 +275,35 @@ func TestBazarrDownloadWaiting(t *testing.T) {
 	time.Sleep(700 * time.Millisecond) // let the goroutine end before the fake closes
 }
 
+// The profile change follows the rule too (design §5.7): a slow Bazarr is
+// answered as queued, the item's lock is held until Bazarr has answered, the
+// change is sent once, and it lands although the tool call has ended.
+func TestBazarrProfileWaiting(t *testing.T) {
+	r, f := bazarrOnly(t, func(o *Options) { o.AppWait = 100 * time.Millisecond })
+	cs := r.session(t)
+	f.SetSlowWrites(500 * time.Millisecond)
+	args := map[string]any{"series_id": 2, "profile": "English", "confirm": true}
+	m := structured(t, call(t, cs, "set_subtitle_profile", args))
+	if m["status"] != "queued" || m["confirmed"] != true || !strings.Contains(m["note"].(string), "get_subtitles") {
+		t.Fatalf("slow: %v", m)
+	}
+	wantCode(t, call(t, cs, "set_subtitle_profile", args), CodeBusy)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		res := call(t, cs, "set_subtitle_profile", args)
+		if res.IsError && strings.Contains(text(res), CodeNothingToChange) {
+			break // the lock is free and the profile is set
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the change never landed: %s", text(res))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := len(f.Writes()); n != 1 {
+		t.Fatalf("%d writes: a queued write is never retried", n)
+	}
+}
+
 // ---- input checks ----
 
 func TestBazarrInputChecks(t *testing.T) {
@@ -491,7 +520,17 @@ func TestBazarrNoLeaks(t *testing.T) {
 		all.WriteString(text(res))
 	}
 	_ = f
-	for _, bad := range []string{fake.BazarrLeakMarker, "http://", "https://", ".srt", "/config", "/opt/"} {
+	// A link in a provider's or a job's text is cut to its host (#42).
+	if !strings.Contains(all.String(), "https://subs.example/…") {
+		t.Error("the provider error's link is not there cut to its host: the fixture proves nothing")
+	}
+	rest := strings.ReplaceAll(all.String(), "https://subs.example/…", "")
+	for _, bad := range []string{"http://", "https://", "api_key"} {
+		if strings.Contains(rest, bad) {
+			t.Errorf("an answer holds %q outside the cut link", bad)
+		}
+	}
+	for _, bad := range []string{fake.BazarrLeakMarker, fake.BazarrProviderKey, ".srt", "/config", "/opt/"} {
 		if strings.Contains(all.String(), bad) {
 			i := strings.Index(all.String(), bad)
 			t.Errorf("an answer holds %q: ...%s...", bad, all.String()[max(0, i-60):min(all.Len(), i+60)])
