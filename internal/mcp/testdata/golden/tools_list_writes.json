@@ -4710,6 +4710,7 @@
                       ]
                     },
                     "episodes": {
+                      "description": "sonarr",
                       "items": {
                         "additionalProperties": false,
                         "properties": {
@@ -4746,7 +4747,7 @@
                       ]
                     },
                     "importable": {
-                      "description": "no permanent rejection, and series and episodes are known",
+                      "description": "no permanent rejection, and the series and episodes (sonarr) or the movie (radarr) are known",
                       "type": "boolean"
                     },
                     "languages": {
@@ -4757,6 +4758,14 @@
                         "null",
                         "array"
                       ]
+                    },
+                    "movie_id": {
+                      "description": "radarr",
+                      "type": "integer"
+                    },
+                    "movie_title": {
+                      "description": "radarr; untrusted text",
+                      "type": "string"
                     },
                     "path": {
                       "description": "untrusted text",
@@ -4805,11 +4814,14 @@
                     "series_title": {
                       "description": "untrusted text",
                       "type": "string"
+                    },
+                    "year": {
+                      "description": "radarr",
+                      "type": "integer"
                     }
                   },
                   "required": [
                     "path",
-                    "episodes",
                     "quality",
                     "languages",
                     "rejections",
@@ -4851,6 +4863,7 @@
                 ]
               },
               "episodes": {
+                "description": "sonarr",
                 "items": {
                   "additionalProperties": false,
                   "properties": {
@@ -4887,7 +4900,7 @@
                 ]
               },
               "importable": {
-                "description": "no permanent rejection, and series and episodes are known",
+                "description": "no permanent rejection, and the series and episodes (sonarr) or the movie (radarr) are known",
                 "type": "boolean"
               },
               "languages": {
@@ -4898,6 +4911,14 @@
                   "null",
                   "array"
                 ]
+              },
+              "movie_id": {
+                "description": "radarr",
+                "type": "integer"
+              },
+              "movie_title": {
+                "description": "radarr; untrusted text",
+                "type": "string"
               },
               "path": {
                 "description": "untrusted text",
@@ -4946,11 +4967,14 @@
               "series_title": {
                 "description": "untrusted text",
                 "type": "string"
+              },
+              "year": {
+                "description": "radarr",
+                "type": "integer"
               }
             },
             "required": [
               "path",
-              "episodes",
               "quality",
               "languages",
               "rejections",
@@ -5209,6 +5233,14 @@
         },
         "history_id": {
           "type": "integer"
+        },
+        "movie_id": {
+          "description": "radarr",
+          "type": "integer"
+        },
+        "movie_title": {
+          "description": "radarr; untrusted text",
+          "type": "string"
         }
       },
       "required": [
@@ -5545,6 +5577,14 @@
             "null",
             "object"
           ]
+        },
+        "movie_id": {
+          "description": "radarr",
+          "type": "integer"
+        },
+        "movie_title": {
+          "description": "radarr; untrusted text",
+          "type": "string"
         }
       },
       "required": [
@@ -5664,6 +5704,14 @@
                 "description": "not_found: the download is not in the queue",
                 "type": "string"
               },
+              "movie_id": {
+                "description": "radarr",
+                "type": "integer"
+              },
+              "movie_title": {
+                "description": "radarr; untrusted text",
+                "type": "string"
+              },
               "series_id": {
                 "type": "integer"
               },
@@ -5711,6 +5759,14 @@
             "array"
           ]
         },
+        "movie_id": {
+          "description": "radarr",
+          "type": "integer"
+        },
+        "movie_title": {
+          "description": "radarr; untrusted text",
+          "type": "string"
+        },
         "not_found": {
           "description": "download_ids form, confirm: ids that were not in the queue",
           "items": {
@@ -5728,6 +5784,14 @@
             "properties": {
               "download_id": {
                 "description": "untrusted text",
+                "type": "string"
+              },
+              "movie_id": {
+                "description": "radarr",
+                "type": "integer"
+              },
+              "movie_title": {
+                "description": "radarr; untrusted text",
                 "type": "string"
               },
               "removed_records": {

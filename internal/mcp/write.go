@@ -631,13 +631,16 @@ type ImportFileOut struct {
 	Path         string             `json:"path" jsonschema:"untrusted text"`
 	SeriesID     int                `json:"series_id,omitempty"`
 	SeriesTitle  string             `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	MovieID      int                `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle   string             `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
+	Year         int                `json:"year,omitempty" jsonschema:"radarr"`
 	SeasonNumber *int               `json:"season_number,omitempty"`
-	Episodes     []CandidateEpisode `json:"episodes"`
+	Episodes     []CandidateEpisode `json:"episodes,omitzero" jsonschema:"sonarr"`
 	Quality      string             `json:"quality"`
 	Languages    []string           `json:"languages"`
 	ReleaseGroup string             `json:"release_group,omitempty" jsonschema:"untrusted text"`
 	Rejections   []RejectionOut     `json:"rejections"`
-	Importable   bool               `json:"importable" jsonschema:"no permanent rejection, and series and episodes are known"`
+	Importable   bool               `json:"importable" jsonschema:"no permanent rejection, and the series and episodes (sonarr) or the movie (radarr) are known"`
 	Changes      []string           `json:"changes" jsonschema:"what the corrections changed"`
 }
 
