@@ -1,0 +1,91 @@
+{
+  "app": "prowlarr",
+  "applications": [
+    {
+      "app_id": 1,
+      "enabled": true,
+      "implementation": "Sonarr",
+      "name": "Sonarr",
+      "sync_level": "fullSync"
+    },
+    {
+      "app_id": 2,
+      "enabled": true,
+      "implementation": "Radarr",
+      "name": "Radarr",
+      "sync_level": "fullSync"
+    }
+  ],
+  "counts": {
+    "error": 0,
+    "notice": 0,
+    "warning": 1
+  },
+  "indexers": [
+    {
+      "enabled": false,
+      "id": 5,
+      "implementation": "Cardigann",
+      "issues": [],
+      "name": "Indexer Five",
+      "protocol": "torrent"
+    },
+    {
+      "enabled": true,
+      "id": 4,
+      "implementation": "Newznab",
+      "issues": [],
+      "name": "Indexer Four",
+      "protocol": "usenet"
+    },
+    {
+      "enabled": true,
+      "id": 1,
+      "implementation": "Cardigann",
+      "issues": [],
+      "name": "Indexer One",
+      "protocol": "torrent"
+    },
+    {
+      "enabled": true,
+      "id": 6,
+      "implementation": "Newznab",
+      "issues": [],
+      "name": "Indexer Six",
+      "protocol": "usenet"
+    },
+    {
+      "enabled": true,
+      "id": 3,
+      "implementation": "Newznab",
+      "issues": [
+        "Indexers unavailable due to failures: Indexer Three"
+      ],
+      "name": "Indexer Three",
+      "protocol": "usenet"
+    },
+    {
+      "enabled": true,
+      "id": 2,
+      "implementation": "Torznab",
+      "issues": [],
+      "name": "Indexer Two",
+      "protocol": "torrent"
+    }
+  ],
+  "issues": [
+    {
+      "message": "Indexers unavailable due to failures: Indexer Three",
+      "source": "IndexerStatusCheck",
+      "type": "warning"
+    }
+  ],
+  "prowlarr": {
+    "branch": "develop",
+    "docker": true,
+    "os": "alpine",
+    "reachable": true,
+    "start_time": "2026-12-01T10:00:00Z",
+    "version": "3.2.0.5840"
+  }
+}

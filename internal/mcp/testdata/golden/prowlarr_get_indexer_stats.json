@@ -1,0 +1,105 @@
+{
+  "apps": [
+    {
+      "app": "Sonarr",
+      "grabs": 20,
+      "queries": 210
+    },
+    {
+      "app": "Radarr",
+      "grabs": 17,
+      "queries": 150
+    },
+    {
+      "app": "Prowlarr",
+      "grabs": 0,
+      "queries": 5
+    }
+  ],
+  "indexers": [
+    {
+      "auth_queries": 0,
+      "average_grab_response_ms": 0,
+      "average_response_ms": 0,
+      "failed_auth": 0,
+      "failed_grabs": 0,
+      "failed_queries": 0,
+      "failed_rss": 0,
+      "grabs": 0,
+      "indexer_id": 5,
+      "name": "Indexer Five",
+      "queries": 0,
+      "rss_queries": 0
+    },
+    {
+      "auth_queries": 0,
+      "average_grab_response_ms": 700,
+      "average_response_ms": 640,
+      "failed_auth": 0,
+      "failed_grabs": 0,
+      "failed_queries": 2,
+      "failed_rss": 0,
+      "grabs": 5,
+      "indexer_id": 4,
+      "name": "Indexer Four",
+      "queries": 60,
+      "rss_queries": 150
+    },
+    {
+      "auth_queries": 4,
+      "average_grab_response_ms": 880,
+      "average_response_ms": 410,
+      "failed_auth": 0,
+      "failed_grabs": 0,
+      "failed_queries": 3,
+      "failed_rss": 1,
+      "grabs": 9,
+      "indexer_id": 1,
+      "name": "Indexer One",
+      "queries": 120,
+      "rss_queries": 300
+    },
+    {
+      "auth_queries": 3,
+      "average_grab_response_ms": 910,
+      "average_response_ms": 530,
+      "failed_auth": 0,
+      "failed_grabs": 0,
+      "failed_queries": 1,
+      "failed_rss": 0,
+      "grabs": 7,
+      "indexer_id": 6,
+      "name": "Indexer Six",
+      "queries": 77,
+      "rss_queries": 210
+    },
+    {
+      "auth_queries": 2,
+      "average_grab_response_ms": 3100,
+      "average_response_ms": 1900,
+      "failed_auth": 0,
+      "failed_grabs": 1,
+      "failed_queries": 31,
+      "failed_rss": 12,
+      "grabs": 2,
+      "indexer_id": 3,
+      "name": "Indexer Three",
+      "queries": 40,
+      "rss_queries": 90
+    },
+    {
+      "auth_queries": 6,
+      "average_grab_response_ms": 520,
+      "average_response_ms": 290,
+      "failed_auth": 0,
+      "failed_grabs": 0,
+      "failed_queries": 0,
+      "failed_rss": 0,
+      "grabs": 14,
+      "indexer_id": 2,
+      "name": "Indexer Two",
+      "queries": 95,
+      "rss_queries": 280
+    }
+  ]
+}

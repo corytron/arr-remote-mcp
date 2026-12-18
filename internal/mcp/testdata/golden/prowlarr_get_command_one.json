@@ -1,0 +1,17 @@
+{
+  "app": "prowlarr",
+  "commands": [
+    {
+      "command_id": 1,
+      "duration_seconds": 2,
+      "ended": "2026-12-17T12:00:03Z",
+      "message": "Completed",
+      "name": "CheckHealth",
+      "queued": "2026-12-17T12:00:00Z",
+      "result": "",
+      "started": "2026-12-17T12:00:01Z",
+      "status": "completed"
+    }
+  ],
+  "count": 1
+}

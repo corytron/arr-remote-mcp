@@ -1,0 +1,65 @@
+{
+  "apps": [
+    {
+      "app_id": 1,
+      "enabled": true,
+      "implementation": "Sonarr",
+      "name": "Sonarr",
+      "sync_level": "fullSync",
+      "synced": true
+    },
+    {
+      "app_id": 2,
+      "enabled": true,
+      "implementation": "Radarr",
+      "name": "Radarr",
+      "sync_level": "fullSync",
+      "synced": true
+    }
+  ],
+  "indexers": [
+    {
+      "enabled": false,
+      "in_radarr": false,
+      "in_sonarr": false,
+      "indexer_id": 5,
+      "name": "Indexer Five"
+    },
+    {
+      "enabled": true,
+      "in_radarr": true,
+      "in_sonarr": false,
+      "indexer_id": 4,
+      "name": "Indexer Four"
+    },
+    {
+      "enabled": true,
+      "in_radarr": true,
+      "in_sonarr": true,
+      "indexer_id": 1,
+      "name": "Indexer One"
+    },
+    {
+      "enabled": true,
+      "in_radarr": false,
+      "in_sonarr": false,
+      "indexer_id": 6,
+      "name": "Indexer Six"
+    },
+    {
+      "enabled": true,
+      "in_radarr": false,
+      "in_sonarr": true,
+      "indexer_id": 3,
+      "name": "Indexer Three"
+    },
+    {
+      "enabled": true,
+      "in_radarr": false,
+      "in_sonarr": true,
+      "indexer_id": 2,
+      "name": "Indexer Two"
+    }
+  ],
+  "not_checked": []
+}

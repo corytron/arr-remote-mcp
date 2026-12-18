@@ -296,6 +296,8 @@ type HistoryIn struct {
 	DownloadID string `json:"download_id,omitempty" jsonschema:"only the events of this download"`
 	EventType  string `json:"event_type,omitempty" jsonschema:"grabbed, imported, failed, file_deleted, file_renamed or ignored"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"events to return, 1 to 50 (default 25)"`
+	IndexerID  int    `json:"indexer_id,omitempty" jsonschema:"only this indexer's events (app prowlarr)"`
+	FailedOnly bool   `json:"failed_only,omitempty" jsonschema:"only failed events (app prowlarr)"`
 }
 
 // HistoryDetails is the allowlisted part of a history event's data.
@@ -328,6 +330,16 @@ type HistoryEvent struct {
 	Languages     []string       `json:"languages"`
 	DownloadID    string         `json:"download_id,omitempty"`
 	Details       HistoryDetails `json:"details"`
+	// Prowlarr's events: a search, an RSS sync, a login or a grab by an app.
+	IndexerID  int    `json:"indexer_id,omitempty" jsonschema:"prowlarr"`
+	Successful *bool  `json:"successful,omitempty" jsonschema:"prowlarr"`
+	Query      string `json:"query,omitempty" jsonschema:"prowlarr; untrusted text"`
+	QueryType  string `json:"query_type,omitempty" jsonschema:"prowlarr; untrusted text"`
+	Categories string `json:"categories,omitempty" jsonschema:"prowlarr; untrusted text"`
+	Source     string `json:"source,omitempty" jsonschema:"prowlarr: the calling app; untrusted text"`
+	ElapsedMS  *int   `json:"elapsed_ms,omitempty" jsonschema:"prowlarr"`
+	Results    *int   `json:"results,omitempty" jsonschema:"prowlarr: results returned"`
+	GrabTitle  string `json:"grab_title,omitempty" jsonschema:"prowlarr; untrusted text"`
 }
 
 // HistoryOut is the get_history output.
@@ -756,7 +768,7 @@ func (r *reads) registerRelease2(s *sdk.Server) {
 	addShared(r.apps, s, &sdk.Tool{Name: "get_history", Title: "Get history",
 		Description: a.text("Sonarr's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id, episode_id or download_id (at most one) and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why an episode is missing or what a grab did. ",
 			"One app's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id or episode_id (Sonarr), movie_id (Radarr) or download_id, at most one, and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why something is missing or what a grab did. ") + untrusted,
-		Annotations: ro("Get history")}, map[string]handler[HistoryIn, HistoryOut]{AppSonarr: r.getHistory, AppRadarr: r.radarrHistory, AppProwlarr: r.pw.history})
+		Annotations: ro("Get history")}, map[string]handler[HistoryIn, HistoryOut]{AppSonarr: notProwlarrHistory(AppSonarr, r.getHistory), AppRadarr: notProwlarrHistory(AppRadarr, r.radarrHistory), AppProwlarr: r.pw.history})
 	if a.has(AppSonarr) {
 		sdk.AddTool(s, &sdk.Tool{Name: "get_episodes", Title: "Get a series' episodes",
 			Description: "Every episode of one series (or one season, with season_number), ascending, with its monitored flag, air time and file (quality, size, whether below the cutoff). At most 500: when truncated, ask for one season. set_monitored and rename_files take the episode and file ids from here. " + untrusted,

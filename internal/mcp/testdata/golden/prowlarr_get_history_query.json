@@ -1,0 +1,58 @@
+{
+  "app": "prowlarr",
+  "count": 3,
+  "events": [
+    {
+      "categories": "5030,5040",
+      "date": "2026-12-17T12:00:00Z",
+      "details": {},
+      "elapsed_ms": 412,
+      "event_type": "query",
+      "history_id": 12,
+      "indexer_id": 1,
+      "languages": [],
+      "quality": "",
+      "query": "Show Alpha S01E01",
+      "query_type": "tvsearch",
+      "results": 12,
+      "source": "Sonarr",
+      "source_title": "",
+      "successful": true
+    },
+    {
+      "categories": "2040",
+      "date": "2026-12-17T11:53:00Z",
+      "details": {},
+      "elapsed_ms": 287,
+      "event_type": "query",
+      "history_id": 11,
+      "indexer_id": 2,
+      "languages": [],
+      "quality": "",
+      "query": "Movie Beta 2024",
+      "query_type": "movie",
+      "results": 3,
+      "source": "Radarr",
+      "source_title": "",
+      "successful": true
+    },
+    {
+      "categories": "5030",
+      "date": "2026-12-17T11:46:00Z",
+      "details": {},
+      "elapsed_ms": 30001,
+      "event_type": "query",
+      "history_id": 10,
+      "indexer_id": 3,
+      "languages": [],
+      "quality": "",
+      "query": "Show Gamma",
+      "query_type": "tvsearch",
+      "results": 0,
+      "source": "Sonarr",
+      "source_title": "",
+      "successful": false
+    }
+  ],
+  "total": 5
+}
