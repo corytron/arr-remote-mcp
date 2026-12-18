@@ -28,6 +28,11 @@ const ProfilarrScheduledJob = 1
 // whose error quotes a linked app's address.
 const ProfilarrAppJob = 2
 
+// profilarrSeededJobs are finished jobs of other types, by id: type and
+// source. The ids between them and the first pull (41) are unknown, as where
+// a real Profilarr has dropped jobs.
+var profilarrSeededJobs = map[int][2]string{3: {"arr.drift", "manual"}, 4: {"arr.sync.qualityProfiles", "system"}}
+
 // Profilarr is a fake Profilarr 2.x public API (/api/v1) for tests
 // (multi-app.md §5.2, research profilarr-api.md §2a, §6, §8, §9). It has two
 // linked databases (one pulls by itself, one by hand and has an access token),
@@ -389,6 +394,12 @@ func (s *Profilarr) getJob(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, 200, map[string]any{"id": id, "jobType": "arr.sync", "source": "schedule", "status": "failed",
 			"createdAt": "2026-11-02T10:00:00.000Z", "startedAt": "2026-11-02T10:00:01.000Z", "finishedAt": "2026-11-02T10:00:02.000Z",
 			"result": map[string]any{"status": "failure", "output": nil, "error": "connect ECONNREFUSED http://" + ProfilarrLeakMarker + ".invalid:8989", "durationMs": 12}})
+		return
+	}
+	if seeded, ok := profilarrSeededJobs[id]; ok {
+		s.writeJSON(w, 200, map[string]any{"id": id, "jobType": seeded[0], "source": seeded[1], "status": "success",
+			"createdAt": "2026-11-03T10:00:00.000Z", "startedAt": "2026-11-03T10:00:01.000Z", "finishedAt": "2026-11-03T10:00:02.000Z",
+			"result": map[string]any{"status": "success", "output": "Checked " + ProfilarrLeakMarker, "error": nil, "durationMs": 171}})
 		return
 	}
 	j := s.jobs[id]

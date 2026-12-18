@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -318,6 +320,118 @@ func (p *profilarrTools) getJob(ctx context.Context, _ *sdk.CallToolRequest, in 
 // pullJobType is the type of the job Profilarr runs for a database pull.
 const pullJobType = "pcd.sync"
 
+// ---- list_profilarr_jobs ----
+
+// ListProfilarrJobsIn is the list_profilarr_jobs input.
+type ListProfilarrJobsIn struct {
+	Show  string `json:"show,omitempty" jsonschema:"waiting (default: queued or running, which is Profilarr's schedule), finished, failed, or all"`
+	Limit int    `json:"limit,omitempty" jsonschema:"at most this many jobs; default 25, at most 100"`
+}
+
+// ProfilarrJobRow is one job in list_profilarr_jobs. It has no result text:
+// a job's output or error can quote a linked app's address (design §5.8).
+type ProfilarrJobRow struct {
+	JobID      int    `json:"job_id"`
+	Type       string `json:"type" jsonschema:"for example pcd.sync (a database pull), arr.sync.qualityProfiles, arr.drift, backup.create; untrusted text"`
+	Status     string `json:"status" jsonschema:"queued, running, success, failed or cancelled"`
+	Source     string `json:"source,omitempty" jsonschema:"schedule, manual or system"`
+	Created    string `json:"created,omitempty"`
+	Started    string `json:"started,omitempty"`
+	Ended      string `json:"ended,omitempty"`
+	LastResult string `json:"last_result,omitempty" jsonschema:"the outcome word of its last run, for example success, skipped or failure: for a queued job, the run before"`
+	DurationMs int    `json:"duration_ms,omitempty" jsonschema:"of that run"`
+}
+
+// ProfilarrJobCount is how many jobs have one status.
+type ProfilarrJobCount struct {
+	Status string `json:"status"`
+	Count  int    `json:"count"`
+}
+
+// ListProfilarrJobsOut is the list_profilarr_jobs output.
+type ListProfilarrJobsOut struct {
+	Show   string              `json:"show"`
+	Count  int                 `json:"count" jsonschema:"jobs returned"`
+	Total  int                 `json:"total" jsonschema:"jobs that match show"`
+	Jobs   []ProfilarrJobRow   `json:"jobs" jsonschema:"waiting: by job_id; otherwise newest first"`
+	Counts []ProfilarrJobCount `json:"counts" jsonschema:"every job Profilarr has, by status"`
+	Note   string              `json:"note,omitempty"`
+}
+
+// The values of show.
+const (
+	showWaiting  = "waiting"
+	showFinished = "finished"
+	showFailed   = "failed"
+	showAll      = "all"
+)
+
+// jobShown says whether a job belongs to a value of show.
+func jobShown(show string, j profilarr.Job) bool {
+	switch show {
+	case showWaiting:
+		return !j.Done
+	case showFinished:
+		return j.Done
+	case showFailed:
+		return j.Done && j.State != "success"
+	}
+	return true
+}
+
+func (p *profilarrTools) listJobs(ctx context.Context, _ *sdk.CallToolRequest, in ListProfilarrJobsIn) (*sdk.CallToolResult, ListProfilarrJobsOut, error) {
+	show := strings.ToLower(strings.TrimSpace(in.Show))
+	switch show {
+	case "":
+		show = showWaiting
+	case showWaiting, showFinished, showFailed, showAll:
+	default:
+		return nil, ListProfilarrJobsOut{}, &toolError{CodeInvalidInput, "show is waiting, finished, failed or all."}
+	}
+	if in.Limit < 0 || in.Limit > 100 {
+		return nil, ListProfilarrJobsOut{}, &toolError{CodeInvalidInput, "limit is 1 to 100."}
+	}
+	limit := in.Limit
+	if limit == 0 {
+		limit = 25
+	}
+	scan, err := p.c.Jobs(ctx)
+	if err != nil {
+		return nil, ListProfilarrJobsOut{}, p.err("list_profilarr_jobs", "", err)
+	}
+	out := ListProfilarrJobsOut{Show: show, Jobs: []ProfilarrJobRow{}, Counts: []ProfilarrJobCount{}}
+	byStatus := map[string]int{}
+	var match []profilarr.Job
+	for _, j := range scan.Jobs {
+		byStatus[Sanitize(j.State)]++
+		if jobShown(show, j) {
+			match = append(match, j)
+		}
+	}
+	for _, st := range slices.Sorted(maps.Keys(byStatus)) {
+		out.Counts = append(out.Counts, ProfilarrJobCount{Status: st, Count: byStatus[st]})
+	}
+	out.Total = len(match)
+	if show != showWaiting {
+		slices.Reverse(match) // newest first
+	}
+	for _, j := range match[:min(limit, len(match))] {
+		out.Jobs = append(out.Jobs, ProfilarrJobRow{JobID: j.ID, Type: Sanitize(j.Type), Status: Sanitize(j.State), Source: Sanitize(j.Source),
+			Created: sonarrTime(j.CreatedAt), Started: sonarrTime(j.StartedAt), Ended: sonarrTime(j.FinishedAt),
+			LastResult: Sanitize(j.Result), DurationMs: j.DurationMs})
+	}
+	out.Count = len(out.Jobs)
+	var notes []string
+	if out.Total > out.Count {
+		notes = append(notes, strconv.Itoa(out.Total-out.Count)+" more match: raise limit (at most 100).")
+	}
+	if !scan.Complete {
+		notes = append(notes, "Profilarr has more jobs than the "+strconv.Itoa(scan.Scanned)+" ids this tool reads: the newest are missing here.")
+	}
+	out.Note = strings.Join(notes, " ")
+	return nil, out, nil
+}
+
 // ---- sync_profile_database ----
 
 // SyncProfileDatabaseIn is the sync_profile_database input.
@@ -495,6 +609,9 @@ func (p *profilarrTools) register(s *sdk.Server, writes bool) {
 	sdk.AddTool(s, &sdk.Tool{Name: "get_profilarr_job", Title: "Get a Profilarr job",
 		Description: "One Profilarr job by the job_id sync_profile_database gave: status, whether it has finished and succeeded, its result or error, times. " + untrustedProfilarr,
 		Annotations: ro("Get a Profilarr job")}, p.getJob)
+	sdk.AddTool(s, &sdk.Tool{Name: "list_profilarr_jobs", Title: "List Profilarr jobs",
+		Description: "Profilarr's jobs: by default the ones waiting or running, which is its schedule (database pulls, app syncs, drift checks, backups); with show, the finished or failed ones, newest first. Each has type, status, source, times and its last outcome, no result text. " + untrustedProfilarr,
+		Annotations: ro("List Profilarr jobs")}, p.listJobs)
 	if writes {
 		sdk.AddTool(s, &sdk.Tool{Name: "sync_profile_database", Title: "Pull a profile database",
 			Description: "Have Profilarr pull a linked database's repository now, only when the user asked. Without confirm it only previews; show it, then confirm only when the user agrees. Waits a short while for the job; if it is still running, get_profilarr_job reads it. " + untrustedProfilarr,

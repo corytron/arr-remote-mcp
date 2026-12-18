@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync"
 )
 
 // SyncTimeout is the whole budget of the sync request: Profilarr only
@@ -98,6 +99,58 @@ func (c *Client) Job(ctx context.Context, id int) (Job, error) {
 		return Job{}, err
 	}
 	return raw.job(), nil
+}
+
+// JobScan is what Jobs found.
+type JobScan struct {
+	Jobs []Job // by id, ascending
+	// Scanned is the highest id read.
+	Scanned int
+	// Complete is false when the walk stopped at JobScanMax ids with jobs
+	// still turning up: there may be more.
+	Complete bool
+}
+
+// The bounds of Jobs: how many ids are read at once, how many unknown ids in
+// a row end the walk, and the most ids one walk reads.
+const (
+	jobScanBatch = 8
+	JobScanGap   = 64
+	JobScanMax   = 2000
+)
+
+// Jobs lists Profilarr's jobs. /api/v1 has no job list (research §6), but
+// every job can be read by its id and the ids run upward from 1, so Jobs
+// reads them a batch at a time until JobScanGap ids in a row are unknown
+// (ids can be missing where Profilarr has dropped a job) or JobScanMax ids
+// have been read. Never cached. Any failure other than an unknown id ends
+// the walk with that error.
+func (c *Client) Jobs(ctx context.Context) (JobScan, error) {
+	var scan JobScan
+	miss := 0
+	for next := 1; next <= JobScanMax && miss < JobScanGap; next += jobScanBatch {
+		n := min(jobScanBatch, JobScanMax-next+1)
+		jobs, errs := make([]Job, n), make([]error, n)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Go(func() { jobs[i], errs[i] = c.Job(ctx, next+i) })
+		}
+		wg.Wait()
+		for i := range n {
+			switch {
+			case errs[i] == nil:
+				scan.Jobs = append(scan.Jobs, jobs[i])
+				miss = 0
+			case KindOf(errs[i]) == KindNotFound:
+				miss++
+			default:
+				return JobScan{}, errs[i]
+			}
+		}
+		scan.Scanned = next + n - 1
+	}
+	scan.Complete = miss >= JobScanGap
+	return scan, nil
 }
 
 // SyncDatabase is POST /databases/{id}/sync: it makes Profilarr pull the

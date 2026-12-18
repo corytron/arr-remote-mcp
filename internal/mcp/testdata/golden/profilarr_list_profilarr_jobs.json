@@ -1,0 +1,30 @@
+{
+  "count": 1,
+  "counts": [
+    {
+      "count": 1,
+      "status": "failed"
+    },
+    {
+      "count": 1,
+      "status": "queued"
+    },
+    {
+      "count": 2,
+      "status": "success"
+    }
+  ],
+  "jobs": [
+    {
+      "created": "2026-11-02T10:00:00Z",
+      "duration_ms": 383,
+      "job_id": 1,
+      "last_result": "skipped",
+      "source": "schedule",
+      "status": "queued",
+      "type": "pcd.sync"
+    }
+  ],
+  "show": "waiting",
+  "total": 1
+}

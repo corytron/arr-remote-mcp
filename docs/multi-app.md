@@ -79,7 +79,7 @@ Rules:
 - Locks gain the app: every lock key starts with its app (`sonarr:series:<id>`, `sonarr:download:<id>`, `sonarr:history:<id>`, `sonarr:blocklist:<id>`, `sonarr:command:<name>`, `sonarr:folder:<path>`, `sonarr:release:<key>`, `sonarr:tvdb:<id>`, and the same kinds under `radarr:` with `movie` and `tmdb`). A release key is made from the app as well as the release, and each app keeps its own store, so a key used with another app is `release_expired`.
 - Every rule of [design.md](design.md) §5.1 holds for every app: structured output with a schema, snake_case, lists never null, sizes in bytes, RFC 3339 UTC times, untrusted text sanitized and labelled, no maps in any schema (#53), writes preview first and act on `confirm: true`.
 
-### 5.2 The list (52 tools with every app and every write on)
+### 5.2 The list (53 tools with every app and every write on)
 
 **Across apps (1):**
 
@@ -148,7 +148,8 @@ Rules:
 | Tool | Scope | Notes |
 |---|---|---|
 | `list_profile_databases` | read | Linked databases: counts, sync strategy, last pull. Never a token |
-| `get_profilarr_job(job_id)` | read | The result of one pull job. Profilarr has no job list, so this serves the jobs this server started; a job of another kind is not shown |
+| `get_profilarr_job(job_id)` | read | The result of one pull job, for the jobs this server started; a job of another kind is not shown |
+| `list_profilarr_jobs(show?, limit?)` | read | Profilarr's jobs, waiting ones by default: type, state, source, times and last outcome, with no result text (added after step 6, #99; design.md §5.8) |
 | `sync_profile_database(database_id, confirm?)` | write | Pulls the linked repository. Profilarr answers with a job id at once; the tool waits briefly for the job and returns its result, or the job id if it is still running |
 
 ### 5.3 What each shared tool accepts
@@ -173,7 +174,7 @@ A value for another app's input is `invalid_input`. Each tool checks `<app>:read
 
 Today's list is 28 tools in 23 KB. The budget for all five apps with every write on is **48 KB** of descriptions plus input schemas, held by the same test (design.md §8). Each build step states its measured size, and a step that would pass the budget trims texts first. A deployment pays only for the apps it configures: Sonarr alone stays near today's size.
 
-Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB). Step 3 (#74), with Radarr's writes: 35 tools, 32.7 KB; Sonarr alone 28 tools, 24.3 KB. Step 4 (#75), with Bazarr: 43 tools, 37.7 KB (Bazarr's eight tools are 5.0 KB); the two-app list is unchanged. Step 5 (#76), with Profilarr: 46 tools, 39.0 KB (Profilarr's three tools are 1.3 KB). Step 6 (#77), all five apps: 52 tools, 42.3 KB (Prowlarr's six own tools are 2.8 KB).
+Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB). Step 3 (#74), with Radarr's writes: 35 tools, 32.7 KB; Sonarr alone 28 tools, 24.3 KB. Step 4 (#75), with Bazarr: 43 tools, 37.7 KB (Bazarr's eight tools are 5.0 KB); the two-app list is unchanged. Step 5 (#76), with Profilarr: 46 tools, 39.0 KB (Profilarr's three tools are 1.3 KB). Step 6 (#77), all five apps: 52 tools, 42.3 KB (Prowlarr's six own tools are 2.8 KB). With `list_profilarr_jobs` (#99): 53 tools, 42.9 KB.
 
 ## 6. Per-app rules
 

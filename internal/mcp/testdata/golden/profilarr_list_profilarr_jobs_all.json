@@ -1,0 +1,63 @@
+{
+  "count": 4,
+  "counts": [
+    {
+      "count": 1,
+      "status": "failed"
+    },
+    {
+      "count": 1,
+      "status": "queued"
+    },
+    {
+      "count": 2,
+      "status": "success"
+    }
+  ],
+  "jobs": [
+    {
+      "created": "2026-11-03T10:00:00Z",
+      "duration_ms": 171,
+      "ended": "2026-11-03T10:00:02Z",
+      "job_id": 4,
+      "last_result": "success",
+      "source": "system",
+      "started": "2026-11-03T10:00:01Z",
+      "status": "success",
+      "type": "arr.sync.qualityProfiles"
+    },
+    {
+      "created": "2026-11-03T10:00:00Z",
+      "duration_ms": 171,
+      "ended": "2026-11-03T10:00:02Z",
+      "job_id": 3,
+      "last_result": "success",
+      "source": "manual",
+      "started": "2026-11-03T10:00:01Z",
+      "status": "success",
+      "type": "arr.drift"
+    },
+    {
+      "created": "2026-11-02T10:00:00Z",
+      "duration_ms": 12,
+      "ended": "2026-11-02T10:00:02Z",
+      "job_id": 2,
+      "last_result": "failure",
+      "source": "schedule",
+      "started": "2026-11-02T10:00:01Z",
+      "status": "failed",
+      "type": "arr.sync"
+    },
+    {
+      "created": "2026-11-02T10:00:00Z",
+      "duration_ms": 383,
+      "job_id": 1,
+      "last_result": "skipped",
+      "source": "schedule",
+      "status": "queued",
+      "type": "pcd.sync"
+    }
+  ],
+  "show": "all",
+  "total": 4
+}

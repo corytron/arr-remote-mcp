@@ -69,6 +69,8 @@ func TestProfilarrReadsGolden(t *testing.T) {
 	}{
 		{"profilarr_get_health", "get_health", map[string]any{"app": "profilarr"}},
 		{"profilarr_list_profile_databases", "list_profile_databases", nil},
+		{"profilarr_list_profilarr_jobs", "list_profilarr_jobs", nil},
+		{"profilarr_list_profilarr_jobs_all", "list_profilarr_jobs", map[string]any{"show": "all"}},
 	} {
 		golden(t, c.name, structured(t, call(t, cs, c.tool, c.args)))
 	}
@@ -215,6 +217,7 @@ func TestProfilarrScope(t *testing.T) {
 	cs = r.sessionWith(t, tok)
 	wantCode(t, call(t, cs, "list_profile_databases", nil), "insufficient_scope")
 	wantCode(t, call(t, cs, "get_profilarr_job", map[string]any{"job_id": 41}), "insufficient_scope")
+	wantCode(t, call(t, cs, "list_profilarr_jobs", nil), "insufficient_scope")
 	wantCode(t, call(t, cs, "sync_profile_database", map[string]any{"database_id": 1, "confirm": true}), "insufficient_scope")
 	wantCode(t, call(t, cs, "get_health", map[string]any{"app": "profilarr"}), "insufficient_scope")
 	m := structured(t, call(t, cs, "get_overview", nil))
@@ -240,6 +243,9 @@ func TestProfilarrErrors(t *testing.T) {
 		}
 		if res := call(t, cs, "sync_profile_database", map[string]any{"database_id": 1}); !res.IsError || !strings.Contains(text(res), `"code":"profilarr_`) {
 			t.Fatalf("sync: %s", text(res))
+		}
+		if res := call(t, cs, "list_profilarr_jobs", nil); !res.IsError || !strings.Contains(text(res), `"code":"profilarr_`) {
+			t.Fatalf("jobs: %s", text(res))
 		}
 		h := structured(t, call(t, cs, "get_health", map[string]any{"app": "profilarr"}))
 		info := h["profilarr"].(map[string]any)
@@ -292,6 +298,9 @@ func TestProfilarrNoLeak(t *testing.T) {
 	}
 	all.call(t, cs, "get_profilarr_job", map[string]any{"job_id": 41})
 	all.call(t, cs, "get_profilarr_job", map[string]any{"job_id": 999})
+	for _, show := range []string{"waiting", "finished", "failed", "all"} {
+		all.call(t, cs, "list_profilarr_jobs", map[string]any{"show": show})
+	}
 	got := all.b.String()
 	if got == "" {
 		t.Fatal("no answers collected")
@@ -317,7 +326,7 @@ func TestProfilarrToolsListGolden(t *testing.T) {
 	}
 	golden(t, "tools_list_profilarr", res.Tools)
 	have := toolNames(t, r.session(t))
-	for _, n := range []string{"list_profile_databases", "get_profilarr_job", "sync_profile_database"} {
+	for _, n := range []string{"list_profile_databases", "get_profilarr_job", "list_profilarr_jobs", "sync_profile_database"} {
 		if !slices.Contains(have, n) {
 			t.Errorf("%s not listed", n)
 		}
@@ -327,7 +336,7 @@ func TestProfilarrToolsListGolden(t *testing.T) {
 			t.Errorf("%s has no output schema", tl.Name)
 		}
 		switch tl.Name {
-		case "list_profile_databases", "get_profilarr_job", "sync_profile_database":
+		case "list_profile_databases", "get_profilarr_job", "list_profilarr_jobs", "sync_profile_database":
 			if len(tl.Description) >= 330 || !strings.HasSuffix(tl.Description, untrustedProfilarr) {
 				t.Errorf("%s: description %d bytes, ends %q", tl.Name, len(tl.Description), tl.Description[max(0, len(tl.Description)-30):])
 			}
@@ -344,7 +353,7 @@ func TestProfilarrToolsListGolden(t *testing.T) {
 	noMapSchemas(t, ro.session(t))
 }
 
-// The three tools' share of the tool list: descriptions plus input schemas.
+// The four tools' share of the tool list: descriptions plus input schemas.
 func TestProfilarrToolListSize(t *testing.T) {
 	r, _, _ := pfRig(t, true)
 	res, err := r.session(t).ListTools(context.Background(), nil)
@@ -354,13 +363,13 @@ func TestProfilarrToolListSize(t *testing.T) {
 	total := 0
 	for _, tl := range res.Tools {
 		switch tl.Name {
-		case "list_profile_databases", "get_profilarr_job", "sync_profile_database":
+		case "list_profile_databases", "get_profilarr_job", "list_profilarr_jobs", "sync_profile_database":
 			in, _ := json.Marshal(tl.InputSchema)
 			t.Logf("%-24s description %4d  input schema %4d", tl.Name, len(tl.Description), len(in))
 			total += len(tl.Description) + len(in)
 		}
 	}
-	t.Logf("Profilarr's three tools add %d bytes of descriptions plus input schemas", total)
+	t.Logf("Profilarr's four tools add %d bytes of descriptions plus input schemas", total)
 }
 
 // A repository is shown as host and path only: a git URL's user or token,
@@ -425,5 +434,50 @@ func TestProfilarrAutoPullOffPreview(t *testing.T) {
 	m := structured(t, call(t, r.session(t), "sync_profile_database", map[string]any{"database_id": 2}))
 	if e := mustJSON(m["effects"]); !strings.Contains(e, "Auto-pull is off") || strings.Contains(e, "pulls the linked") {
 		t.Fatalf("effects: %s", e)
+	}
+}
+
+// list_profilarr_jobs: what show selects, the order, the limit, and that it
+// only reads.
+func TestProfilarrListJobs(t *testing.T) {
+	r, f, _ := pfRig(t, true)
+	cs := r.session(t)
+	f.SetJobReads(0, 0)
+	call(t, cs, "sync_profile_database", map[string]any{"database_id": 1, "confirm": true}) // job 41, done
+	writes := len(f.Writes())
+	ids := func(args map[string]any) (got []int, m map[string]any) {
+		m = structured(t, call(t, cs, "list_profilarr_jobs", args))
+		for _, j := range m["jobs"].([]any) {
+			got = append(got, int(j.(map[string]any)["job_id"].(float64)))
+		}
+		return got, m
+	}
+	for _, c := range []struct {
+		show  string
+		want  []int
+		total float64
+	}{{"", []int{1}, 1}, {"waiting", []int{1}, 1}, {"finished", []int{41, 4, 3, 2}, 4}, {"failed", []int{2}, 1}, {"all", []int{41, 4, 3, 2, 1}, 5}, {" ALL ", []int{41, 4, 3, 2, 1}, 5}} {
+		got, m := ids(map[string]any{"show": c.show})
+		if !slices.Equal(got, c.want) || m["total"] != c.total || m["count"] != float64(len(c.want)) || m["note"] != nil {
+			t.Errorf("show %q: jobs %v, total %v, count %v, note %v", c.show, got, m["total"], m["count"], m["note"])
+		}
+		if cs := mustJSON(m["counts"]); cs != `[{"count":1,"status":"failed"},{"count":1,"status":"queued"},{"count":3,"status":"success"}]` {
+			t.Errorf("show %q: counts %s", c.show, cs)
+		}
+	}
+	got, m := ids(map[string]any{"show": "all", "limit": 2})
+	if !slices.Equal(got, []int{41, 4}) || m["total"] != float64(5) || !strings.Contains(m["note"].(string), "3 more match") {
+		t.Fatalf("limit: jobs %v, %s", got, mustJSON(m))
+	}
+	// The scheduled job shows its previous run's outcome and no result text.
+	_, m = ids(nil)
+	row := m["jobs"].([]any)[0].(map[string]any)
+	if row["type"] != "pcd.sync" || row["status"] != "queued" || row["source"] != "schedule" || row["last_result"] != "skipped" || row["duration_ms"] != float64(383) || row["result"] != nil || row["error"] != nil {
+		t.Fatalf("the scheduled job: %s", mustJSON(row))
+	}
+	wantCode(t, call(t, cs, "list_profilarr_jobs", map[string]any{"show": "broken"}), "invalid_input")
+	wantCode(t, call(t, cs, "list_profilarr_jobs", map[string]any{"limit": 101}), "invalid_input")
+	if len(f.Writes()) != writes {
+		t.Fatalf("list_profilarr_jobs wrote: %v", f.Writes()[writes:])
 	}
 }

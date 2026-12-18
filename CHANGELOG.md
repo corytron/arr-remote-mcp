@@ -9,6 +9,9 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+- **`list_profilarr_jobs` (#99).** Claude can now say what Profilarr's queued jobs are, and which jobs finished or failed lately: each with its type, state, source, times and the outcome of its last run. A job's result text is not returned. Nothing to configure; start a new chat to see the tool.
+
 ## 2.0 beta 8 (2026-12-18)
 
 Three fixes found by simulating millions of random timelines of the server's waiting, caching and permission rules and replaying them against the real code (#94). The one that matters most: a command could be started twice when a connection dropped at the moment it was sent. No new tools, and nothing to change in the configuration; Claude does not need to reconnect.
