@@ -196,8 +196,15 @@ func TestAppArgument(t *testing.T) {
 				t.Errorf("%s: app enum %v for a one-app tool", tl.Name, app.Enum)
 			}
 		default:
-			if !has || !slices.Equal(app.Enum, apps) || !slices.Contains(sch.Required, "app") {
-				t.Errorf("%s: app enum %v required %v, want %v required", tl.Name, app.Enum, sch.Required, apps)
+			// The enum is the tool's apps that are configured here.
+			var want []string
+			for _, a := range apps {
+				if a == AppSonarr || a == AppRadarr {
+					want = append(want, a)
+				}
+			}
+			if !has || !slices.Equal(app.Enum, want) || !slices.Contains(sch.Required, "app") {
+				t.Errorf("%s: app enum %v required %v, want %v required", tl.Name, app.Enum, sch.Required, want)
 			}
 		}
 	}

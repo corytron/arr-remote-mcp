@@ -34,6 +34,7 @@ const (
 type reads struct {
 	c    *sonarr.Client // nil when Sonarr is not configured
 	rc   *radarr.Client // nil when Radarr is not configured
+	bz   *bazarrTools   // nil when Bazarr is not configured
 	apps appSet         // the configured apps, in display order
 	log  *slog.Logger
 	now  func() time.Time // nil: time.Now; tests fix it (get_overview)
@@ -1345,7 +1346,7 @@ func (r *reads) register(s *sdk.Server) {
 	}
 	a, untrusted := r.apps, r.apps.untrusted()
 	title := a.text("Sonarr overview", "Overview")
-	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: title,
+	sdk.AddTool(s, &sdk.Tool{Name: "get_overview", Title: title, OutputSchema: a.overviewSchema(),
 		Description: a.text(overviewDescription, overviewDescriptionMulti) + untrusted, Annotations: ro(title)}, r.getOverview)
 	if a.has(AppSonarr) {
 		r.registerSeries(s, ro)
@@ -1354,7 +1355,7 @@ func (r *reads) register(s *sdk.Server) {
 	addShared(r.apps, s, &sdk.Tool{Name: "get_health", Title: title,
 		Description: a.text("Sonarr's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If sonarr.reachable is false the rest is empty. ",
 			"One app's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If the app's reachable is false the rest is empty. ") + untrusted,
-		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth})
+		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth, AppBazarr: r.bz.health})
 	addShared(r.apps, s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
 		Description: a.text("Quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores) and "+
 			"quality definitions (size limits in MB per minute of runtime). add_series takes a profile by name or id.",
