@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 2.0 beta 5 (2026-12-18)
+
+Bazarr joins: the server can now work with one Bazarr, to see which episodes and movies lack subtitles and what Bazarr did about it, and, with a preview first, to download a subtitle, search for the missing ones of a series or movie, or change a subtitle profile. Nothing changes for a server without Bazarr. After adding Bazarr, reconnect Claude to approve it.
+
 ### Added
 - **Bazarr (#75).** Set `ARR_MCP_BAZARR_URL` and Bazarr's API key and the server also works with one Bazarr ([Adding Bazarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-bazarr)). Five read tools: `list_wanted_subtitles`, `get_subtitles`, `get_subtitle_history`, `list_subtitle_profiles` and `list_subtitle_jobs`; `get_health` takes `app: "bazarr"` and `get_overview` has a `bazarr` section. Three write tools, each with a preview first: `download_subtitles` (one language, one episode or movie), `search_missing_subtitles` (one series or movie) and `set_subtitle_profile`. They take Sonarr's and Radarr's ids. Tested against a fake Bazarr, and the read tools against a real Bazarr 1.6 as well; the write tools have not been run against a real one.
 - **Two new permissions, `bazarr:read` and `bazarr:write` (#75).** Bazarr has its own block on the consent page, with a checkbox for changes (ticked by default). Reconnect Claude after adding Bazarr: a connection made before gets none of its tools. Bazarr has no delete tool and no delete permission.
