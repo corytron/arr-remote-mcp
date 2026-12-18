@@ -178,10 +178,6 @@ var soleRequired = map[string]map[string][]string{
 	"search_releases": {AppRadarr: {"movie_id"}},
 }
 
-// multiTool is a write tool's title and description for a deployment that
-// is more than Sonarr alone (radarr_texts.go fills it).
-var multiTool = map[string][2]string{}
-
 // toolText is a tool's title and description here: its Sonarr text on a
 // Sonarr-only server, its app-neutral one otherwise (when it has one).
 func (a appSet) toolText(tool, title, description string) (string, string) {
@@ -190,11 +186,6 @@ func (a appSet) toolText(tool, title, description string) (string, string) {
 	}
 	return title, description
 }
-
-// multiProps are input descriptions for a deployment that is more than
-// Sonarr alone: tool, then input. An input not listed keeps the text of its
-// struct tag (radarr_texts.go fills it).
-var multiProps = map[string]map[string]string{}
 
 // needOwner refuses a write on a plain numeric row id (a history or
 // blocklist id) that does not name the row's owner, when more than one app
