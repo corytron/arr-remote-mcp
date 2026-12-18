@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -51,7 +52,7 @@ func (p *profilarrTools) err(tool, what string, err error) error {
 func versionMessage(err error) string {
 	var e *profilarr.Error
 	if errors.As(err, &e) && len(e.Messages) > 0 {
-		return Sanitize(e.Messages[0])
+		return RedactURLs(Sanitize(e.Messages[0]))
 	}
 	return "unsupported version: arr-remote-mcp needs Profilarr 2.x"
 }
@@ -201,13 +202,32 @@ type ListProfileDatabasesOut struct {
 	Databases []ProfileDatabase `json:"databases"`
 }
 
-// repoShown is a repository as host and path, with no scheme.
+// repoShown is a repository as host and path: no scheme, no query, and
+// never the user or token that a git URL can carry before the host.
 func repoShown(r string) string {
+	r = strings.TrimSpace(r)
+	if u, err := url.Parse(r); err == nil && u.Host != "" {
+		return Sanitize(strings.TrimSuffix(u.Host+u.Path, "/"))
+	}
 	if _, rest, ok := strings.Cut(r, "://"); ok {
-		r = rest
+		r = rest // a URL that does not parse: still no scheme
+	}
+	r, _, _ = strings.Cut(r, "?")
+	// git@host:path, or user:token@host/path.
+	host := r
+	if i := strings.IndexAny(r, "/"); i >= 0 {
+		host = r[:i]
+	}
+	if i := strings.LastIndex(host, "@"); i >= 0 {
+		r = r[i+1:]
 	}
 	return Sanitize(strings.TrimSuffix(r, "/"))
 }
+
+// pfText cleans a job's output or error: sanitised, every link cut to its
+// scheme and host (a failed pull quotes the repository URL, which can carry
+// a token; #42, design §5.1), and capped.
+func pfText(s string) string { return cutText(RedactURLs(Sanitize(s)), 1000) }
 
 func (p *profilarrTools) listDatabases(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, ListProfileDatabasesOut, error) {
 	st, err := p.c.Overview(ctx)
@@ -252,14 +272,22 @@ type ProfilarrJobOut struct {
 	Started    string `json:"started,omitempty"`
 	Ended      string `json:"ended,omitempty"`
 	DurationMs int    `json:"duration_ms,omitempty"`
+	Source     string `json:"source,omitempty" jsonschema:"manual, schedule or system"`
+	Note       string `json:"note,omitempty"`
 }
 
 func jobOut(j profilarr.Job) ProfilarrJobOut {
-	out := ProfilarrJobOut{JobID: j.ID, Type: Sanitize(j.Type), Status: Sanitize(j.State), Finished: j.Done, Result: Sanitize(j.ResultOutput),
-		Error: Sanitize(j.Error), Created: sonarrTime(j.CreatedAt), Started: sonarrTime(j.StartedAt), Ended: sonarrTime(j.FinishedAt),
+	out := ProfilarrJobOut{JobID: j.ID, Type: Sanitize(j.Type), Status: Sanitize(j.State), Finished: j.Done, Result: pfText(j.ResultOutput),
+		Error: pfText(j.Error), Created: sonarrTime(j.CreatedAt), Started: sonarrTime(j.StartedAt), Ended: sonarrTime(j.FinishedAt),
 		DurationMs: j.DurationMs}
 	if out.Result == "" {
 		out.Result = Sanitize(j.Result) // the outcome word, when there is no text
+	}
+	out.Source = Sanitize(j.Source)
+	if !j.Done && (out.Result != "" || out.Error != "") {
+		// Seen on a real Profilarr 2.3: a scheduled job stays queued between
+		// runs and keeps the result of its last run.
+		out.Note = "This job has not finished: result, error and duration_ms are from its previous run."
 	}
 	if j.Done {
 		ok := j.State == "success"
@@ -407,7 +435,10 @@ func (p *profilarrTools) syncDatabase(ctx context.Context, req *sdk.CallToolRequ
 	client := clientOf(req)
 	started := time.Now()
 	p.log.Warn("sync_profile_database start", "app", AppProfilarr, "database_id", db.ID, "name", out.Name, "client_id", client)
-	sync, err := p.c.SyncDatabase(ctx, db.ID)
+	// The POST runs on a context the caller cannot cancel (the client caps
+	// it): a call that ends mid-request must not leave it unknown whether
+	// Profilarr took the pull.
+	sync, err := p.c.SyncDatabase(context.WithoutCancel(ctx), db.ID)
 	if err != nil {
 		p.locks.unlock(key)
 		p.log.Warn("sync_profile_database finish", "app", AppProfilarr, "database_id", db.ID, "outcome", "error", "kind", profilarr.KindOf(err), "client_id", client)

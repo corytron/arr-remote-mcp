@@ -2727,6 +2727,9 @@
         "job_id": {
           "type": "integer"
         },
+        "note": {
+          "type": "string"
+        },
         "ok": {
           "description": "once finished: true when it succeeded",
           "type": [
@@ -2736,6 +2739,10 @@
         },
         "result": {
           "description": "what the job reported; untrusted text",
+          "type": "string"
+        },
+        "source": {
+          "description": "manual, schedule or system",
           "type": "string"
         },
         "started": {
@@ -6569,6 +6576,9 @@
             "job_id": {
               "type": "integer"
             },
+            "note": {
+              "type": "string"
+            },
             "ok": {
               "description": "once finished: true when it succeeded",
               "type": [
@@ -6578,6 +6588,10 @@
             },
             "result": {
               "description": "what the job reported; untrusted text",
+              "type": "string"
+            },
+            "source": {
+              "description": "manual, schedule or system",
               "type": "string"
             },
             "started": {

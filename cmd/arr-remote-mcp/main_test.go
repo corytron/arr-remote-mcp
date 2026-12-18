@@ -257,3 +257,45 @@ func TestServeBazarr(t *testing.T) {
 		t.Fatal("no shutdown")
 	}
 }
+
+// A server with Profilarr beside Sonarr starts, and advertises Profilarr's
+// read and write scopes.
+func TestServeProfilarr(t *testing.T) {
+	s, p := fake.New(), fake.NewProfilarr()
+	defer s.Close()
+	defer p.Close()
+	cfg := testConfig(t, s)
+	cfg.Apps = append(cfg.Apps, config.AppConfig{Name: "profilarr", URL: p.URL, APIKey: fake.ProfilarrKey})
+	cfg.DevInsecureOwner = true
+	ctx, cancel := context.WithCancel(context.Background())
+	ready, done := make(chan string, 1), make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), ready) }()
+	var base string
+	select {
+	case a := <-ready:
+		base = "http://" + a
+	case err := <-done:
+		t.Fatalf("did not start: %v", err)
+	}
+	resp, err := http.Get(base + "/.well-known/oauth-protected-resource/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prm struct {
+		Scopes []string `json:"scopes_supported"`
+	}
+	json.NewDecoder(resp.Body).Decode(&prm)
+	resp.Body.Close()
+	if got := strings.Join(prm.Scopes, " "); got != "sonarr:read sonarr:write profilarr:read profilarr:write offline_access" {
+		t.Fatalf("scopes_supported: %q", got)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("shutdown: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("no shutdown")
+	}
+}

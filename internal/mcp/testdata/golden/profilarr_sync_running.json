@@ -10,6 +10,7 @@
     "created": "2026-12-18T12:00:00Z",
     "finished": false,
     "job_id": 41,
+    "source": "manual",
     "status": "queued",
     "type": "pcd.sync"
   },

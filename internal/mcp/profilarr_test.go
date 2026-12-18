@@ -362,3 +362,36 @@ func TestProfilarrToolListSize(t *testing.T) {
 	}
 	t.Logf("Profilarr's three tools add %d bytes of descriptions plus input schemas", total)
 }
+
+// A repository is shown as host and path only: a git URL's user or token,
+// its scheme and its query never reach an answer.
+func TestRepoShown(t *testing.T) {
+	tok := "tok" + "en-123"
+	for in, want := range map[string]string{
+		"https://example.net/fake/database-one.git":            "example.net/fake/database-one.git",
+		"https://user:" + tok + "@example.net/fake/db.git/":    "example.net/fake/db.git",
+		"https://" + tok + "@example.net/fake/db.git?x=" + tok: "example.net/fake/db.git",
+		"git@example.net:fake/db.git":                          "example.net:fake/db.git",
+		"user:" + tok + "@example.net/fake/db.git":             "example.net/fake/db.git",
+		"": "",
+	} {
+		got := repoShown(in)
+		if got != want || strings.Contains(got, tok) {
+			t.Errorf("repoShown(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := pfText("fatal: unable to access 'https://" + tok + "@example.net/fake/db.git/': 403"); strings.Contains(got, tok) || !strings.Contains(got, "https://example.net") {
+		t.Errorf("job text keeps a token or loses the host: %q", got)
+	}
+}
+
+// A scheduled job between runs (seen on a real Profilarr 2.3) is queued and
+// still holds its last run's result: the answer says whose result it is.
+func TestProfilarrScheduledJob(t *testing.T) {
+	r, _, _ := pfRig(t, false)
+	m := structured(t, call(t, r.session(t), "get_profilarr_job", map[string]any{"job_id": fake.ProfilarrScheduledJob}))
+	if m["finished"] != false || m["status"] != "queued" || m["source"] != "schedule" || m["result"] != "Nothing to pull" || m["ok"] != nil ||
+		!strings.Contains(mustJSON(m["note"]), "previous run") {
+		t.Fatalf("scheduled job: %s", mustJSON(m))
+	}
+}

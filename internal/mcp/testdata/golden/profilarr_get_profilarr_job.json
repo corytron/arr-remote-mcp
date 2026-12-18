@@ -6,6 +6,7 @@
   "job_id": 41,
   "ok": true,
   "result": "Pulled 3 changes",
+  "source": "manual",
   "started": "2026-12-18T12:00:01Z",
   "status": "success",
   "type": "pcd.sync"
