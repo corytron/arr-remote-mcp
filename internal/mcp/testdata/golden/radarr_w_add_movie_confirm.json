@@ -1,0 +1,27 @@
+{
+  "already_in_library": false,
+  "app": "radarr",
+  "confirmed": true,
+  "effects": [
+    "Radarr may create the folder /movies/Night Market (2024) at once, if its \"create empty movie folders\" setting is on (this server does not read that setting).",
+    "Radarr searches its indexers for the movie once it is added."
+  ],
+  "folder": "/movies/Night Market (2024)",
+  "minimum_availability": "in_cinemas",
+  "monitor": "movie_only",
+  "movie_id": 10,
+  "quality_profile": {
+    "id": 2,
+    "name": "Ultra-HD"
+  },
+  "root_folder": {
+    "free_bytes": 1099511627776,
+    "path": "/movies/"
+  },
+  "search": true,
+  "search_started": true,
+  "status": "released",
+  "title": "Night Market",
+  "tmdb_id": 800010,
+  "year": 2024
+}

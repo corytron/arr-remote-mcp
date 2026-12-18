@@ -231,12 +231,20 @@ func NewServer(o Options) *sdk.Server {
 		instr += "For a general \"what is going on\" question start with get_overview: one call covers every app's health, queue, stuck imports, " +
 			"what is coming up and wanted counts. Where a tool takes several downloads (download_ids, downloads), pass them in one call instead of one call each. "
 	}
-	if o.Writes && o.Sonarr != nil {
-		instr += "It can add and edit series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
+	// What it can change, named after the configured libraries.
+	var things, thing []string
+	if o.Sonarr != nil {
+		things, thing = append(things, "series"), append(thing, "a series")
+	}
+	if o.Radarr != nil {
+		things, thing = append(things, "movies"), append(thing, "a movie")
+	}
+	if o.Writes && len(things) > 0 {
+		instr += "It can add and edit " + strings.Join(things, " and ") + ", change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
 			"rename files, only when the user asks (preview first). "
 	}
-	if o.Delete && o.Sonarr != nil {
-		instr += "It can delete a series, only after the user says yes to the preview's question. "
+	if o.Delete && len(thing) > 0 {
+		instr += "It can delete " + strings.Join(thing, " or ") + ", only after the user says yes to the preview's question. "
 	}
 	s := sdk.NewServer(&sdk.Implementation{Name: "arr-remote-mcp", Title: "Arr", Version: o.Version,
 		WebsiteURL: "https://github.com/corytron/arr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
@@ -246,13 +254,19 @@ func NewServer(o Options) *sdk.Server {
 	apps := o.apps()
 	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now), toolDeadline(), toolRecovery(o.Log), toolScope(apps))
 	(&reads{c: o.Sonarr, rc: o.Radarr, apps: apps, log: o.Log}).register(s)
-	if (o.Writes || o.Delete) && apps.has(AppSonarr) {
+	if o.Writes || o.Delete {
 		bg := o.Background
 		if bg == nil {
 			bg = context.Background()
 		}
-		w := &writes{c: o.Sonarr, apps: o.apps(), log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
-		w.register(s, o.Writes, o.Delete)
+		t := &writeTools{apps: apps}
+		if apps.has(AppSonarr) {
+			t.s = &writes{c: o.Sonarr, apps: apps, log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
+		}
+		if apps.has(AppRadarr) {
+			t.r = &radarrWrites{c: o.Radarr, apps: apps, log: o.Log, locks: newKeyLocks(AppRadarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppRadarr, o.Now)}
+		}
+		t.register(s, o.Writes, o.Delete)
 	}
 	return s
 }

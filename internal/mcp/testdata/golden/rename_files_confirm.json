@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "command": {
     "command_id": 1001,
     "duration_seconds": 2,

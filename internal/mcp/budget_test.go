@@ -26,7 +26,7 @@ func TestToolListBudget(t *testing.T) {
 // TwoAppToolListBudget is the same limit with Sonarr and Radarr on and
 // writes and delete enabled (multi-app.md §5, §7): the measured size, rounded
 // up to the next 512 bytes.
-const TwoAppToolListBudget = 27648
+const TwoAppToolListBudget = 33280
 
 func TestTwoAppToolListBudget(t *testing.T) {
 	r, _ := twoApps(t)

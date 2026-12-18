@@ -173,9 +173,36 @@ func ReadScopes(scopes []string) []string {
 	return out
 }
 
-// appsWithWrites are the apps that have write and delete tools so far.
-// Radarr's come with its write step (multi-app.md §10).
-var appsWithWrites = map[string]bool{"sonarr": true}
+// appScope is one app's scopes in plain words (multi-app.md §4). An empty
+// Write or Delete means the app has no such tools, so the scope does not
+// exist.
+type appScope struct {
+	Read               string // the consent line of <app>:read
+	Write, WriteHelp   string // the checkbox of <app>:write and its small print
+	Delete, DeleteHelp string
+}
+
+const revokeHelp = " You can revoke this any time on Connected apps."
+
+// appOrder is the order apps are advertised and shown in.
+var appOrder = []string{"sonarr", "radarr"}
+
+var appScopes = map[string]appScope{
+	"sonarr": {
+		Read:       "Read your Sonarr library, queue and health",
+		Write:      "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
+		WriteHelp:  "Lets Claude add and edit series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first." + revokeHelp,
+		Delete:     "Delete series (and, when asked, their files)",
+		DeleteHelp: "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk." + revokeHelp,
+	},
+	"radarr": {
+		Read:       "Read your Radarr library, queue and health",
+		Write:      "Add and edit movies, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
+		WriteHelp:  "Lets Claude add and edit movies, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first." + revokeHelp,
+		Delete:     "Delete movies (and, when asked, their files)",
+		DeleteHelp: "Lets Claude delete a movie you name, after asking you \"Are you sure?\". With files, this removes them from disk." + revokeHelp,
+	},
+}
 
 // ScopesFor returns the scopes to advertise for the configured apps and the
 // enabled optional features: each app's read scope, then its write and
@@ -184,10 +211,10 @@ func ScopesFor(apps []string, writes, del bool) []string {
 	var out []string
 	for _, app := range apps {
 		out = append(out, Scope(app, "read"))
-		if writes && appsWithWrites[app] {
+		if writes && appScopes[app].Write != "" {
 			out = append(out, Scope(app, "write"))
 		}
-		if del && appsWithWrites[app] {
+		if del && appScopes[app].Delete != "" {
 			out = append(out, Scope(app, "delete"))
 		}
 	}
@@ -207,22 +234,32 @@ type optionalScope struct {
 	Checked bool
 }
 
-var optionalScopes = []optionalScope{
-	{ScopeWrite, "allow_write", "i-refresh", "Lets Claude add and edit series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
-	{ScopeDelete, "allow_delete", "i-trash", "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk. You can revoke this any time on Connected apps.", false},
-}
+// optionalScopes and scopeText are built from appScopes. Sonarr's form
+// fields keep the names they had before there were apps.
+var optionalScopes, scopeText = func() ([]optionalScope, map[string]string) {
+	var opts []optionalScope
+	text := map[string]string{ScopeOffline: "Stay connected (refresh tokens)"}
+	for _, app := range appOrder {
+		a := appScopes[app]
+		prefix := "allow_" + app + "_"
+		if app == "sonarr" {
+			prefix = "allow_"
+		}
+		text[Scope(app, "read")] = a.Read
+		if a.Write != "" {
+			text[Scope(app, "write")] = a.Write
+			opts = append(opts, optionalScope{Scope(app, "write"), prefix + "write", "i-refresh", a.WriteHelp, true})
+		}
+		if a.Delete != "" {
+			text[Scope(app, "delete")] = a.Delete
+			opts = append(opts, optionalScope{Scope(app, "delete"), prefix + "delete", "i-trash", a.DeleteHelp, false})
+		}
+	}
+	return opts, text
+}()
 
 func isOptionalScope(sc string) bool {
 	return slices.ContainsFunc(optionalScopes, func(o optionalScope) bool { return o.Scope == sc })
-}
-
-// scopeText is the consent page's plain-language line for each scope.
-var scopeText = map[string]string{
-	ScopeRead:               "Read your Sonarr library, queue and health",
-	Scope("radarr", "read"): "Read your Radarr library, queue and health",
-	ScopeWrite:              "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
-	ScopeDelete:             "Delete series (and, when asked, their files)",
-	ScopeOffline:            "Stay connected (refresh tokens)",
 }
 
 // New validates cfg and returns a Server.
@@ -617,11 +654,15 @@ func consentScopes(scopes []string) []consentScope {
 	return out
 }
 
-// offeredOptional returns the optional scopes whose feature is on.
-func (s *Server) offeredOptional() []optionalScope {
+// offeredOptional returns the optional scopes whose feature is on and whose
+// app the request reads: an app's write or delete box is offered, and
+// granted, only together with that app's read scope (multi-app.md §4), so a
+// connection never holds a write scope for an app it cannot read.
+func (s *Server) offeredOptional(requested []string) []optionalScope {
 	var out []optionalScope
 	for _, o := range optionalScopes {
-		if slices.Contains(s.cfg.Scopes, o.Scope) {
+		app, _, _ := ScopeApp(o.Scope)
+		if slices.Contains(s.cfg.Scopes, o.Scope) && slices.Contains(requested, Scope(app, "read")) {
 			out = append(out, o)
 		}
 	}
@@ -653,10 +694,10 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 		"resource": req.Resource, "state": req.State, "scope": strings.Join(req.Scopes, " "),
 	}
 	listed := consentScopes(req.Scopes)
-	// claude.ai asks only for the scope in the 401 challenge (sonarr:read),
-	// so each opt-in is offered whatever was requested.
+	// claude.ai asks only for the read scopes in the 401 challenge, so an
+	// app's opt-ins are offered whenever its read scope was requested.
 	var opts []consentOpt
-	for _, o := range s.offeredOptional() {
+	for _, o := range s.offeredOptional(req.Scopes) {
 		opts = append(opts, consentOpt{o.Scope, scopeText[o.Scope], o.Field, o.Icon, o.Help, o.Checked})
 	}
 	apps, other := s.consentBlocks(listed, opts)
@@ -704,7 +745,7 @@ func (s *Server) handleConsent(w http.ResponseWriter, r *http.Request) {
 	// Optional scopes are granted only when their checkbox was ticked and the
 	// feature is on (D27, D32), whether or not the client asked for them (#65).
 	req.Scopes = slices.DeleteFunc(req.Scopes, isOptionalScope)
-	for _, o := range s.offeredOptional() {
+	for _, o := range s.offeredOptional(req.Scopes) {
 		if r.PostForm.Get(o.Field) == "1" {
 			req.Scopes = append(req.Scopes, o.Scope)
 		}

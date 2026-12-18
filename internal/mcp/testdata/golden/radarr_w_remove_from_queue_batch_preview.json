@@ -1,0 +1,33 @@
+{
+  "app": "radarr",
+  "confirmed": false,
+  "downloads": [
+    {
+      "download_client": "Grabber",
+      "download_id": "RDL_blocked0002",
+      "movie_id": 8,
+      "movie_title": "Tidewater Run",
+      "size_bytes": 4294967296,
+      "state": "importBlocked",
+      "title": "Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE"
+    },
+    {
+      "download_id": "RDL_nothing",
+      "error": "not_found"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "RDL_failedpend04",
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "size_bytes": 734003200,
+      "state": "failedPending",
+      "title": "Lighthouse.Letters.II.2022.720p"
+    }
+  ],
+  "effects": [
+    "The download and its files are deleted from the download client.",
+    "This release is blocklisted: Radarr will not grab it again.",
+    "Radarr searches for another release."
+  ]
+}

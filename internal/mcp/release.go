@@ -39,8 +39,11 @@ type releaseEntry struct {
 	guid      string
 	indexerID int
 	client    string // Sonarr's download client for it, when it names one
-	sum       ReleaseOut
-	expires   time.Time
+	// movieID and movieTitle name the movie a Radarr release was searched for.
+	movieID    int
+	movieTitle string
+	sum        ReleaseOut
+	expires    time.Time
 }
 
 // releaseCache maps release_key to the guid it stands for. It is bounded
@@ -130,6 +133,8 @@ func (c *releaseCache) drop(k string) {
 
 // SearchReleasesIn is the search_releases input.
 type SearchReleasesIn struct {
+	AppArg
+	MovieID      int  `json:"movie_id,omitempty" jsonschema:"Radarr: search one movie"`
 	EpisodeID    int  `json:"episode_id,omitempty" jsonschema:"search one episode (an id from get_series episodes or list_queue)"`
 	SeriesID     int  `json:"series_id,omitempty" jsonschema:"with season_number: search one season"`
 	SeasonNumber *int `json:"season_number,omitempty" jsonschema:"with series_id: the season to search"`
@@ -148,17 +153,22 @@ type ReleaseOut struct {
 	Quality        string   `json:"quality"`
 	Languages      []string `json:"languages"`
 	CustomFmtScore int      `json:"custom_format_score"`
+	Edition        string   `json:"edition,omitempty" jsonschema:"Radarr: the edition the release names; untrusted text"`
 	FullSeason     bool     `json:"full_season"`
 	SeasonNumber   *int     `json:"season_number,omitempty"`
-	EpisodeNumbers []int    `json:"episode_numbers"`
+	EpisodeNumbers []int    `json:"episode_numbers,omitzero"`
 	Approved       bool     `json:"approved"`
 	Rejections     []string `json:"rejections" jsonschema:"untrusted text: why Sonarr would not grab it by itself"`
 }
 
 // SearchReleasesOut is the search_releases result.
 type SearchReleasesOut struct {
-	Count    int          `json:"count"`
-	Releases []ReleaseOut `json:"releases"`
+	AppOut
+	MovieID    int          `json:"movie_id,omitempty" jsonschema:"Radarr: the movie searched"`
+	MovieTitle string       `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	Year       int          `json:"year,omitempty" jsonschema:"Radarr: the movie's year"`
+	Count      int          `json:"count"`
+	Releases   []ReleaseOut `json:"releases"`
 }
 
 func releaseOut(r sonarr.Release) ReleaseOut {
@@ -190,6 +200,9 @@ func (w *writes) cache() *releaseCache {
 func (w *writes) searchReleases(ctx context.Context, req *sdk.CallToolRequest, in SearchReleasesIn) (*sdk.CallToolResult, SearchReleasesOut, error) {
 	fail := func(err error) (*sdk.CallToolResult, SearchReleasesOut, error) { return nil, SearchReleasesOut{}, err }
 	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	if err := wrongAppID(AppSonarr, in.MovieID != 0, "movie_id"); err != nil {
 		return fail(err)
 	}
 	var rs []sonarr.Release
@@ -241,6 +254,7 @@ func (w *writes) searchReleases(ctx context.Context, req *sdk.CallToolRequest, i
 
 // GrabReleaseIn is the grab_release input.
 type GrabReleaseIn struct {
+	AppArg
 	ReleaseKey    string `json:"release_key" jsonschema:"a release_key from search_releases (valid for 30 minutes)"`
 	AllowRejected bool   `json:"allow_rejected,omitempty" jsonschema:"grab a release Sonarr rejected; only after explaining each rejection and the user agreeing"`
 	Confirm       bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
@@ -248,11 +262,14 @@ type GrabReleaseIn struct {
 
 // GrabReleaseOut is the grab_release preview or result.
 type GrabReleaseOut struct {
+	AppOut
 	Release        ReleaseOut `json:"release"`
 	Effects        []string   `json:"effects"`
 	Confirmed      bool       `json:"confirmed"`
 	Title          string     `json:"title,omitempty" jsonschema:"untrusted text"`
 	DownloadClient string     `json:"download_client,omitempty" jsonschema:"untrusted text"`
+	MovieID        int        `json:"movie_id,omitempty" jsonschema:"Radarr: the movie the release is for"`
+	MovieTitle     string     `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
 }
 
 func expired() error {
@@ -287,6 +304,10 @@ func (w *writes) grabRelease(ctx context.Context, req *sdk.CallToolRequest, in G
 		return fail(busy("this release"))
 	}
 	defer w.locks.unlock(lock)
+	// Another confirm may have grabbed it between the read above and the lock.
+	if _, ok := w.cache().get(in.ReleaseKey); !ok {
+		return fail(expired())
+	}
 	client := clientOf(req)
 	w.log.Warn("grab_release start", "title", short(e.sum.Title), "indexer_id", e.indexerID, "allow_rejected", in.AllowRejected, "client_id", client)
 	err := w.c.GrabRelease(ctx, e.guid, e.indexerID)
@@ -304,13 +325,17 @@ func (w *writes) grabRelease(ctx context.Context, req *sdk.CallToolRequest, in G
 	return nil, out, nil
 }
 
-func (w *writes) registerReleases(s *sdk.Server) {
-	f := false
-	t := true
-	sdk.AddTool(s, &sdk.Tool{Name: "search_releases", Title: "Search releases by hand",
-		Description: "Ask every indexer for releases of one episode (episode_id) or one season (series_id with season_number) and list up to 50, approved first, with why Sonarr rejected any. Each has a release_key for grab_release, valid 30 minutes. It can take over a minute: run it only when the user asks to pick a release by hand, never in a loop or for a whole series. Nothing is downloaded. " + untrustedShort,
-		Annotations: &sdk.ToolAnnotations{Title: "Search releases by hand", ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &t}}, w.searchReleases)
-	sdk.AddTool(s, &sdk.Tool{Name: "grab_release", Title: "Grab a release",
-		Description: "Send a release from search_releases to the download client, only one the user chose. Without confirm it only previews the release, its rejections and what will happen; show it, then call again with confirm: true. A release Sonarr rejected needs allow_rejected: true, only after explaining each rejection and the user agreeing. release_expired: search again. " + untrustedShort,
-		Annotations: &sdk.ToolAnnotations{Title: "Grab a release", ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &f}}, w.grabRelease)
+func (t *writeTools) registerReleases(srv *sdk.Server) {
+	f, tr := false, true
+	a := t.apps
+	title, d := a.toolText("search_releases", "Search releases by hand",
+		"Ask every indexer for releases of one episode (episode_id) or one season (series_id with season_number) and list up to 50, approved first, with why Sonarr rejected any. Each has a release_key for grab_release, valid 30 minutes. It can take over a minute: run it only when the user asks to pick a release by hand, never in a loop or for a whole series. Nothing is downloaded. "+untrustedShort)
+	addShared(a, srv, &sdk.Tool{Name: "search_releases", Title: title, Description: d,
+		Annotations: &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &tr}},
+		map[string]handler[SearchReleasesIn, SearchReleasesOut]{AppSonarr: t.s.searchReleases, AppRadarr: t.r.searchReleases})
+	title, d = a.toolText("grab_release", "Grab a release",
+		"Send a release from search_releases to the download client, only one the user chose. Without confirm it only previews the release, its rejections and what will happen; show it, then call again with confirm: true. A release Sonarr rejected needs allow_rejected: true, only after explaining each rejection and the user agreeing. release_expired: search again. "+untrustedShort)
+	addShared(a, srv, &sdk.Tool{Name: "grab_release", Title: title, Description: d,
+		Annotations: &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &f}},
+		map[string]handler[GrabReleaseIn, GrabReleaseOut]{AppSonarr: t.s.grabRelease, AppRadarr: t.r.grabRelease})
 }

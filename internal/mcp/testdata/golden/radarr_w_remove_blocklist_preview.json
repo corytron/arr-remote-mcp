@@ -1,0 +1,24 @@
+{
+  "app": "radarr",
+  "blocklist_id": 2,
+  "confirmed": false,
+  "effects": [
+    "This release is taken off the blocklist, so Radarr may grab it again."
+  ],
+  "item": {
+    "blocklist_id": 2,
+    "date": "2026-12-02T09:00:00Z",
+    "indexer": "Indexer Two",
+    "languages": [
+      "English"
+    ],
+    "message": "Manually blocklisted",
+    "movie_id": 9,
+    "movie_title": "Harvest Signals",
+    "protocol": "torrent",
+    "quality": "TELESYNC",
+    "source_title": "Harvest.Signals.2020.CAM-BAD"
+  },
+  "movie_id": 9,
+  "movie_title": "Harvest Signals"
+}

@@ -1,0 +1,28 @@
+{
+  "app": "radarr",
+  "confirmed": false,
+  "download_id": "qbit-hash-pending-0003r",
+  "files": [
+    {
+      "changes": [
+        "movie (none) → Midnight Ferry",
+        "quality WEBDL-1080p → Bluray-1080p",
+        "languages English → French",
+        "release group (none) → FIXED"
+      ],
+      "importable": true,
+      "languages": [
+        "French"
+      ],
+      "movie_id": 5,
+      "movie_title": "Midnight Ferry",
+      "path": "/downloads/complete/Mystery.Film.2025.1080p.mystery.release/mystery.mkv",
+      "quality": "Bluray-1080p",
+      "rejections": [],
+      "release_group": "FIXED",
+      "year": 2027
+    }
+  ],
+  "imported_count": 0,
+  "skipped": []
+}

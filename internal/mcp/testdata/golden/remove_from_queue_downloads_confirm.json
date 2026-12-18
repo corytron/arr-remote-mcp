@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "confirmed": true,
   "not_found": [
     "DL_nope"

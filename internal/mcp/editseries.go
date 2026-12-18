@@ -25,6 +25,7 @@ type EditSeriesIn struct {
 
 // EditSeriesOut is the edit_series output.
 type EditSeriesOut struct {
+	AppOut
 	Confirmed  bool     `json:"confirmed"`
 	SeriesID   int      `json:"series_id"`
 	Title      string   `json:"title" jsonschema:"untrusted text"`

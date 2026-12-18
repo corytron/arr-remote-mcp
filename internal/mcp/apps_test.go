@@ -156,7 +156,8 @@ func TestToolScopePerApp(t *testing.T) {
 	}{
 		{"list_series", nil},
 		{"list_queue", map[string]any{"app": "sonarr"}},
-		{"run_command", map[string]any{"name": "RssSync"}},
+		{"run_command", map[string]any{"app": "sonarr", "name": "RssSync"}},
+		{"add_series", map[string]any{"tvdb_id": 1}},
 	} {
 		if code := errCode(t, call(t, movies, c.tool, c.args)); code != CodeInsufficientScope {
 			t.Errorf("%s: %s, want %s", c.tool, code, CodeInsufficientScope)
@@ -236,7 +237,9 @@ func TestPickApp(t *testing.T) {
 		{son, "list_queue", "", "sonarr", ""},
 		{son, "list_queue", "radarr", "", CodeAppNotConfigured},
 		{both, "list_series", "", "sonarr", ""},
-		{both, "run_command", "radarr", "", CodeInvalidInput}, // no Radarr writes yet
+		{both, "run_command", "radarr", "radarr", ""},
+		{both, "add_movie", "", "radarr", ""},
+		{both, "add_series", "radarr", "", CodeInvalidInput},
 	} {
 		got, terr := c.apps.pick(c.tool, c.given)
 		code := ""
@@ -299,43 +302,33 @@ func TestKeysCarryApp(t *testing.T) {
 func TestRowIDWritesNeedOwner(t *testing.T) {
 	r, _ := twoApps(t)
 	cs := r.session(t)
-	tools, err := cs.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tool := range tools.Tools {
-		if tool.Name != "mark_failed" && tool.Name != "remove_blocklist" {
-			continue
-		}
-		b, _ := json.Marshal(tool.InputSchema)
-		var s struct {
-			Required []string `json:"required"`
-		}
-		if err := json.Unmarshal(b, &s); err != nil || !slices.Contains(s.Required, "series_id") {
-			t.Errorf("%s: series_id is not required with two apps: %v", tool.Name, s.Required)
-		}
-	}
 	for _, c := range []struct {
 		tool string
 		args map[string]any
 	}{
-		{"mark_failed", map[string]any{"history_id": fake.HistGrabbed}},
-		{"mark_failed", map[string]any{"history_id": fake.HistGrabbed, "confirm": true}},
-		{"remove_blocklist", map[string]any{"blocklist_id": 1}},
-		{"remove_blocklist", map[string]any{"blocklist_id": 1, "confirm": true}},
+		{"mark_failed", map[string]any{"app": "sonarr", "history_id": fake.HistGrabbed}},
+		{"mark_failed", map[string]any{"app": "sonarr", "history_id": fake.HistGrabbed, "confirm": true}},
+		{"remove_blocklist", map[string]any{"app": "sonarr", "blocklist_id": 1}},
+		{"remove_blocklist", map[string]any{"app": "sonarr", "blocklist_id": 1, "confirm": true}},
 	} {
-		if res := call(t, cs, c.tool, c.args); !res.IsError || !strings.Contains(text(res), "series_id") {
+		res := call(t, cs, c.tool, c.args)
+		wantCode(t, res, CodeInvalidInput)
+		if !strings.Contains(text(res), "series_id is required") {
 			t.Errorf("%s %v: not refused for its missing series_id: %s", c.tool, c.args, text(res))
 		}
 	}
+	// The other app's id kind is refused, and no app at all is refused.
+	wantCode(t, call(t, cs, "mark_failed", map[string]any{"app": "sonarr", "history_id": fake.HistGrabbed, "movie_id": 1}), CodeInvalidInput)
+	if res := call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed, "series_id": 1}); !res.IsError || !strings.Contains(text(res), "app") {
+		t.Fatalf("mark_failed without app: %s", text(res))
+	}
 	// A row of another series is not found; the right one previews and names its app.
-	wantCode(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed, "series_id": 2}), CodeNotFound)
-	if m := structured(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed, "series_id": 1})); m["app"] != "sonarr" || m["confirmed"] != false {
+	wantCode(t, call(t, cs, "mark_failed", map[string]any{"app": "sonarr", "history_id": fake.HistGrabbed, "series_id": 2}), CodeNotFound)
+	if m := structured(t, call(t, cs, "mark_failed", map[string]any{"app": "sonarr", "history_id": fake.HistGrabbed, "series_id": 1})); m["app"] != "sonarr" || m["confirmed"] != false {
 		t.Fatalf("mark_failed preview: %v", m)
 	}
-	// The handler's own check, behind the schema's.
 	two, one := appSet{AppSonarr, AppRadarr}, appSet{AppSonarr}
-	if two.needOwner(false, "series_id", "get_history") == nil || two.needOwner(true, "series_id", "get_history") != nil || one.needOwner(false, "series_id", "get_history") != nil {
+	if two.needOwner(AppSonarr, false, "series_id", "get_history") == nil || two.needOwner(AppSonarr, true, "series_id", "get_history") != nil || one.needOwner(AppSonarr, false, "series_id", "get_history") != nil {
 		t.Fatal("needOwner")
 	}
 }

@@ -88,9 +88,11 @@ Summary:
 | `sonarr:write` | `add_series`, `run_command`, `manual_import`, and from release 2 `set_monitored`, `edit_series` (D21), `rename_files`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release` (§5.3) | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
 | `sonarr:delete` | `delete_series` | only when deleting is on (default **off**) | its own checkbox, **unticked by default**: "Delete series (and, when asked, their files)" |
 | `radarr:read` | Radarr's read tools and the Radarr side of the shared ones (§5.6) | always, when Radarr is configured | a plain line in Radarr's own block: "Read your Radarr library, queue and health" |
+| `radarr:write` | Radarr's side of the nine shared write tools, `add_movie`, `edit_movie` (§5.6) | when writes are on and Radarr is configured | a checkbox in Radarr's block, **ticked by default**: "Add and edit movies, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
+| `radarr:delete` | `delete_movie` | only when deleting is on and Radarr is configured | a checkbox in Radarr's block, **unticked by default**: "Delete movies (and, when asked, their files)" |
 | `offline_access` | refresh tokens | always | "Stay connected" |
 
-**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Radarr has no write or delete scope until its write step.
+**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Sonarr's two boxes keep their form fields (`allow_write`, `allow_delete`); another app's are `allow_<app>_write` and `allow_<app>_delete`. **An app's write or delete box is offered, and its scope granted, only in a request that holds that app's read scope** (D29): a connection that may not read Radarr cannot be given a way to change it.
 - `/mcp` accepts a token that holds **at least one** configured app's read scope; a token with none is refused with 403 `insufficient_scope`. The SDK's bearer check verifies the token, and the one-of-several rule and the challenge's `scope` are ours (the SDK's own check wants every listed scope).
 - Every tool call is checked against the app it is for, before the tool runs: an app's own tool against that app, a shared tool against its `app` argument. Without that app's read scope the answer is `insufficient_scope` with a message to reconnect, and nothing is asked of the app. `get_overview` answers for the apps the token may read and names the others in `not_granted`.
 - The consent page has one block per configured app, in the order Sonarr, Radarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
@@ -363,9 +365,9 @@ They also carry the untrusted-text note in full (§5.1), and say to start with `
 
 ### 5.6 Apps: the `app` argument and Radarr's tools (D23, D28)
 
-Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) hold; this is what is built.
+Built in steps 2 and 3 of [multi-app.md](multi-app.md) (#69, #74). The rules there (§5.1) hold; this is what is built.
 
-**Which tools exist.** A tool is registered only when one of its apps is configured. Sonarr's own tools (`list_series`, `get_series`, `lookup_series`, `get_episodes` and every write tool) need Sonarr; Radarr's own (`list_movies`, `get_movie`, `lookup_movie`, `list_collections`) need Radarr; `get_overview` is always there. The eleven **shared read tools** serve both: `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist`, `parse_release`.
+**Which tools exist.** A tool is registered only when one of its apps is configured. Sonarr's own tools (`list_series`, `get_series`, `lookup_series`, `get_episodes`, `add_series`, `edit_series`, `delete_series`) need Sonarr; Radarr's own (`list_movies`, `get_movie`, `lookup_movie`, `list_collections`, `add_movie`, `edit_movie`, `delete_movie`) need Radarr; `get_overview` is always there. The eleven **shared read tools** serve both: `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist`, `parse_release`. So do the nine **shared write tools** (#74): `run_command`, `manual_import`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release`, `set_monitored`, `rename_files`.
 
 **The `app` argument.** Every shared tool takes `app`. Its enum lists the configured apps that serve the tool. It is required when that is more than one and optional when it is one; there is no default among several. An id of an app that is not behind the tool in this deployment is not in the schema at all (a Sonarr-only server has no `movie_id`). A wrong id kind (`series_id` with `app: "radarr"`, `movie_id` with `app: "sonarr"`) is `invalid_input` before anything is asked. An `app` the build knows but that is off is `app_not_configured`.
 
@@ -375,7 +377,9 @@ Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) h
 
 **Locks and release keys** carry their app (multi-app.md §5.1): `sonarr:series:<id>`.
 
-**Row ids and writes (multi-app.md §5.1).** A history or blocklist id is a plain number in each app. With more than one app configured, `mark_failed` and `remove_blocklist` require `series_id` (in the schema, and again in the handler): a row that is not that series' is `not_found`, so an id read from Radarr is never acted on in Sonarr. Their previews and answers carry `app`. The other write tools get `app` in their answers when they become shared tools in step 3; until then they are Sonarr's alone, take typed ids or download ids, and say "Sonarr" in their effects.
+**Writes name their app (#74).** Every write tool's preview and confirmed answer has a top-level `app`, and the title of what it changes. A shared write tool checks the write scope of the app it is called for (`radarr:write` with `app: "radarr"`), and an app's own tool checks its app's: `delete_movie` needs `radarr:delete`. A release key works only in the app whose `search_releases` issued it; in the other app it is `release_expired` and nothing is sent.
+
+**Row ids and writes (multi-app.md §5.1).** A history or blocklist id is a plain number in each app. With Sonarr and Radarr both configured, `mark_failed` and `remove_blocklist` require the row's owner, `series_id` with `app: "sonarr"` and `movie_id` with `app: "radarr"`: a row that is not that series' or movie's is `not_found`, so an id read from one app is never acted on in the other.
 
 **Radarr's side of the shared tools** (`radarr:read`; limits, sanitising and errors as the Sonarr twin):
 
@@ -402,7 +406,30 @@ Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) h
 | `lookup_movie(term)` | The metadata provider, for a movie to add later: at most 20 of `{tmdb_id, imdb_id?, title, year, status, overview, in_library, movie_id?}`. `term` is a title, `tmdb:<id>` or `imdb:<id>`. Fails as `lookup_unavailable` like `lookup_series`; answers are kept 10 min |
 | `list_collections(query?, missing_only?, limit?)` | `{count, total, truncated, collections[]}`, each `{collection_id, title, tmdb_id, monitored, movie_count, in_library, missing, missing_movies[]}` (at most 10 missing movies each, with title and year). `limit` 1 to 100 (default 50) |
 
-**Size (multi-app.md §5.5, #61 n2):** with Sonarr and Radarr, writes and delete on, the list is 32 tools and 27,464 bytes of descriptions plus input schemas; the test holds it under 27,648. Sonarr alone is 28 tools and 23,873 bytes, under 24,576.
+**Radarr's side of the shared write tools** (`radarr:write`; the flow, locks, limits and waiting of the Sonarr twin in §5.3):
+
+| Tool | With `app: "radarr"` |
+|---|---|
+| `run_command` | `MoviesSearch` (needs `movie_ids`, 1 to 100), `RefreshMovie` (`movie_ids?`), `RescanMovie` (one `movie_ids` entry or none: Radarr's command names one movie), `RssSync`, `DownloadedMoviesScan` (`path?`), `RefreshMonitoredDownloads`, `CheckHealth`. Every movie id is checked first. Another name, Sonarr's included, is `invalid_command`. The library-wide missing and cutoff searches are not offered |
+| `manual_import` | A file is `{path, movie_id?, quality?, languages?, release_group?}`; a Sonarr field in a file is `invalid_input`. Both forms (one download or folder, and `downloads`), with Sonarr's limits. Radarr re-evaluates the corrected files for the preview; `importable` means no permanent rejection and a known movie |
+| `remove_from_queue` | As Sonarr, one record per movie. Shares the download's lock with `manual_import` |
+| `mark_failed`, `remove_blocklist` | `history_id` or `blocklist_id` with the row's `movie_id` (see above) |
+| `search_releases` | `movie_id`. Rows as Sonarr's plus `edition?`; the answer names the movie. No link or guid |
+| `grab_release` | As Sonarr; the key must be Radarr's |
+| `set_monitored` | `movie_id` or `collection_id` (exactly one) with `monitored`. A movie: what differs, then the editor endpoint with only that flag. **A collection:** the preview gives its `movie_count`, `in_library`, `missing_count` and `missing_movies[]` (at most 50) and says that monitoring it makes Radarr add the missing movies itself, with the collection's own profile and root folder. The confirm sends the collection's id and flag and nothing else; the answer repeats `missing_count` as it stood. The server never adds those movies itself and does not wait for Radarr to |
+| `rename_files` | `movie_id`. Preview with a `plan_id`, confirm with it, as Sonarr |
+
+**Radarr's own write tools** (registered only when Radarr is configured, and writes or deleting are on):
+
+| Tool | Scope | Rules |
+|---|---|---|
+| `add_movie(tmdb_id, quality_profile?, root_folder?, minimum_availability?, monitor?, search?, confirm?)` | `radarr:write` | As `add_series`: the profile and root folder by name, with `choose_quality_profile` and `choose_root_folder` listing the choices. `minimum_availability` is `tba`, `announced`, `in_cinemas` or `released` (default). `monitor` is `movie_only` (default) or `none`: Radarr's "movie and collection" is never sent, because it adds movies nobody previewed (a collection goes through `set_monitored`). `search` defaults to false. The preview gives the folder the movie would get and says Radarr may create it at once. A movie already in the library is `already_added` with its `movie_id`. The request body is Radarr's own lookup answer with our choices set |
+| `edit_movie(movie_id, quality_profile?, minimum_availability?, confirm?)` | `radarr:write` | As `edit_series` (D21): the preview lists what differs, the confirm sends only that through the editor endpoint, and nothing differing is `nothing_to_change` |
+| `delete_movie(movie_id, delete_files?, add_import_exclusion?, confirm?)` | `radarr:delete` | As `delete_series` (D8): the preview has the title, year, path, size, whether a recycle bin is set, and the question to put to the user. `add_import_exclusion` keeps Radarr's lists from adding the movie again |
+
+**Size (multi-app.md §5.5, #61 n2):** with Sonarr and Radarr, writes and delete on, the list is 35 tools and 32,667 bytes of descriptions plus input schemas; the test holds it under 33,280. Sonarr alone is 28 tools and 24,251 bytes, under 24,576. Before step 3 (#69) the two-app list was 32 tools and 27,464 bytes.
+
+**Radarr's writes have run against the fake Radarr only.** Not seen on a real Radarr: what Radarr does after a collection is monitored, its answer to a lookup of an unknown TMDB id, to a release search for an unknown movie and to an edit of an unknown id, and whether its re-evaluation of a manual import names the movie.
 
 **Checked against a real Radarr 7.1 (GET only, 2026-12-18):** the history filter by movie, the history event numbers (1, 3, 4, 6, 8 seen; Radarr's enum has 7 and 9 for the two with no rows there), and which wanted sort keys order the rows (title, year, the three release dates and last search do; no key for the added date was found). Every Radarr read tool was then run through the server against that Radarr (a library of several hundred movies): `get_overview` for both apps answers in well under a second, and the default `list_movies` answer is about 27 KB. A stuck Radarr import is still unseen live.
 
@@ -522,6 +549,8 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 | D26 | The rename starts the **2.0** line (owner, #59; the codename is in `.github/codenames.json`). 1.0 ends at beta 5 and gets no further releases; the rename alone is 2.0 beta 1 | 2026-12-17 |
 | D27 | Two rules for a server with more than one app (#69, settling m9 and m10 of #61). **The switches are for the whole server:** `ENABLE_WRITES` and `ENABLE_DELETE` cover every configured app that has such tools, also when set under their old `SONARR_MCP_` names, and the startup warning for an old name says so. **A requested scope that is not offered is left out of the grant, not refused:** the 401 names every configured app's read scope, so a client may ask for one this server does not have (an app or feature that is off). A request with nothing offered is still `invalid_scope`; a refresh stays strict | 2026-12-18 |
 | D28 | How an answer names its app (#69, a change to [multi-app.md](multi-app.md) §5.1 as first written). **A shared tool's answer has one top-level `app`**, and its rows carry typed ids (`series_id`, `movie_id`): one call is for one app, so an `app` on every row only repeats it. **`get_overview` has one object per app** (`sonarr`, `radarr`), each with that app's status and parts, and `not_granted[]`; before 2.0 beta 3 the Sonarr parts were at the top level. Lock keys and release keys carry the app (`sonarr:series:12`), so one app's id never locks or names another's | 2026-12-18 |
+
+| D29 | Radarr's writes (#74). **The nine write tools that Sonarr and Radarr share take `app`**, as the read tools do; every write's preview and answer names its app and the title it changes. **An app's write and delete boxes are offered only with that app's read scope.** **A collection is monitored through its own endpoint with the id and the flag only**, previewed with the movies Radarr will add, and `add_movie` never asks Radarr to add a collection. **`RescanMovie` takes one movie**, as Radarr's command does. With two apps, a Sonarr write call now needs `app: "sonarr"` | 2026-12-18 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.

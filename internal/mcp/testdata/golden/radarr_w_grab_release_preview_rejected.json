@@ -1,0 +1,29 @@
+{
+  "app": "radarr",
+  "confirmed": false,
+  "effects": [
+    "Radarr sends this release to the download client",
+    "Radarr rejected this release (see rejections): grabbing it needs allow_rejected, only after the user agrees"
+  ],
+  "movie_id": 3,
+  "movie_title": "Paper Moons",
+  "release": {
+    "age_hours": 2400,
+    "approved": false,
+    "custom_format_score": 10,
+    "full_season": false,
+    "indexer": "Indexer One",
+    "languages": [
+      "English"
+    ],
+    "protocol": "usenet",
+    "quality": "HDTV-720p",
+    "rejections": [
+      "Quality HDTV-720p is not wanted in profile",
+      "Release is older than 2000 minutes"
+    ],
+    "release_key": "KEY",
+    "size_bytes": 734003200,
+    "title": "Paper.Moons.2024.HDTV-720p-GRP"
+  }
+}

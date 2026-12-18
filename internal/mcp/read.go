@@ -1351,30 +1351,30 @@ func (r *reads) register(s *sdk.Server) {
 		r.registerSeries(s, ro)
 	}
 	title = a.text("Get Sonarr health", "Get an app's health")
-	addShared(r, s, &sdk.Tool{Name: "get_health", Title: title,
+	addShared(r.apps, s, &sdk.Tool{Name: "get_health", Title: title,
 		Description: a.text("Sonarr's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If sonarr.reachable is false the rest is empty. ",
 			"One app's version and every health issue (error first); download clients, indexers, import lists and notifications with the issues that name each; root folders and disk space. A failing indexer or client shows up as an issue. A part that could not be read is named in errors. If the app's reachable is false the rest is empty. ") + untrusted,
 		Annotations: ro(title)}, map[string]handler[AppIn, HealthOut]{AppSonarr: r.getHealth, AppRadarr: r.radarrHealth})
-	addShared(r, s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
+	addShared(r.apps, s, &sdk.Tool{Name: "get_quality_profiles", Title: "Get quality profiles",
 		Description: a.text("Quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores) and "+
 			"quality definitions (size limits in MB per minute of runtime). add_series takes a profile by name or id.",
 			"One app's quality profiles (allowed qualities lowest first, cutoff, whether upgrades are allowed, custom format scores; Radarr adds the wanted language) and "+
 				"quality definitions (size limits in MB per minute of runtime). Profile ids differ per app. add_series takes a Sonarr profile by name or id."),
 		Annotations: ro("Get quality profiles")}, map[string]handler[AppIn, ProfilesOut]{AppSonarr: r.getQualityProfiles, AppRadarr: r.radarrQualityProfiles})
-	addShared(r, s, &sdk.Tool{Name: "list_queue", Title: "List the download queue",
+	addShared(r.apps, s, &sdk.Tool{Name: "list_queue", Title: "List the download queue",
 		Description: a.text("The download queue, newest first, at most 200, one item per download (a season pack lists its episode numbers). stuck: true means Sonarr will not import it by itself; stuck_only keeps those. ",
 			"One app's download queue, newest first, at most 200, one item per download (a Sonarr season pack lists its episode numbers). stuck: true means the app will not import it by itself; stuck_only keeps those. ") + untrusted,
 		Annotations: ro("List the download queue")}, map[string]handler[QueueIn, QueueListOut]{AppSonarr: r.listQueue, AppRadarr: r.radarrQueue})
-	addShared(r, s, &sdk.Tool{Name: "list_stuck_imports", Title: "List stuck imports",
+	addShared(r.apps, s, &sdk.Tool{Name: "list_stuck_imports", Title: "List stuck imports",
 		Description: a.text("Downloads Sonarr will not import by itself, grouped by series and reason, each group with its download_ids (at most 20). To fix a group: get_import_candidates with its download_ids, then manual_import with downloads (preview first). detail adds every download as in list_queue. ",
 			"Downloads the app will not import by itself, grouped by series or movie and reason, each group with its download_ids (at most 20). Next: get_import_candidates with a group's download_ids; for Sonarr, then manual_import with downloads (preview first). detail adds every download as in list_queue. ") + untrusted,
 		Annotations: ro("List stuck imports")}, map[string]handler[StuckIn, StuckOut]{AppSonarr: r.listStuckImports, AppRadarr: r.radarrStuckImports})
-	addShared(r, s, &sdk.Tool{Name: "get_import_candidates", Title: "Get import candidates",
+	addShared(r.apps, s, &sdk.Tool{Name: "get_import_candidates", Title: "Get import candidates",
 		Description: a.text("What Sonarr would import from a download (download_id), several downloads (download_ids, 1 to 20, from a list_stuck_imports group) or a folder: each video file with what Sonarr matched and the rejections that stop it. importable means nothing permanent blocks it; has_file means importing replaces a file. ",
 			"What the app would import from a download (download_id), several downloads (download_ids, 1 to 20, from a list_stuck_imports group) or a folder: each video file with what the app matched (a series and episodes, or a movie) and the rejections that stop it. importable means nothing permanent blocks it; has_file means importing replaces a file. ") + untrusted,
 		Annotations: ro("Get import candidates")}, map[string]handler[CandidatesIn, CandidatesOut]{AppSonarr: r.getImportCandidates, AppRadarr: r.radarrImportCandidates})
 	title = a.text("Get a Sonarr command", "Get a command")
-	addShared(r, s, &sdk.Tool{Name: "get_command", Title: title,
+	addShared(r.apps, s, &sdk.Tool{Name: "get_command", Title: title,
 		Description: a.text("One Sonarr command by command_id (from run_command or manual_import while it still runs): status, result, times and message. Without command_id: every queued or running command. ",
 			"One of the app's commands by command_id (from run_command or manual_import while it still runs): status, result, times and message. Without command_id: every queued or running command. Command ids are per app. ") + untrusted,
 		Annotations: &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true, OpenWorldHint: &f}}, map[string]handler[CommandIn, CommandsOut]{AppSonarr: r.getCommand, AppRadarr: r.radarrCommand})

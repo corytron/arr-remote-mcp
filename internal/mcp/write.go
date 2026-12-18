@@ -112,10 +112,37 @@ func awaitWait(i int, poll time.Duration) time.Duration {
 	return poll
 }
 
+// waiter is what waiting on an app's commands needs: the app's locks, the
+// timing, and how to read one command. Sonarr's and Radarr's commands have
+// the same fields, so both use it with Sonarr's type.
+type waiter struct {
+	locks        *keyLocks
+	responseWait time.Duration
+	poll         time.Duration
+	bg           context.Context
+	byID         func(ctx context.Context, id int) (sonarr.Command, error)
+}
+
+func (w *writes) wt() waiter {
+	return waiter{w.locks, w.responseWait, w.poll, w.bg, w.c.CommandByID}
+}
+
+func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
+	return w.wt().await(ctx, started, cmd)
+}
+func (w *writes) tryLockAll(keys []string) (busyKey string, ok bool) { return w.wt().tryLockAll(keys) }
+func (w *writes) unlockAll(keys []string)                            { w.wt().unlockAll(keys) }
+func (w *writes) release(key string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	w.wt().releaseAll([]string{key}, cmd, ended, log)
+}
+func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	w.wt().releaseAll(keys, cmd, ended, log)
+}
+
 // await polls cmd until it ends or the call's budget (started +
 // responseWait) runs out. It returns the last state seen and whether it
 // ended.
-func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
+func (w waiter) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
 	deadline := started.Add(w.responseWait)
 	for i := 0; !terminal(cmd.Status); i++ {
 		left := time.Until(deadline)
@@ -129,7 +156,7 @@ func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Comman
 			return cmd, false
 		case <-t.C:
 		}
-		next, err := w.c.CommandByID(ctx, cmd.ID)
+		next, err := w.byID(ctx, cmd.ID)
 		if err != nil {
 			if sonarr.KindOf(err) == sonarr.KindNotFound {
 				return cmd, false
@@ -143,7 +170,7 @@ func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Comman
 
 // tryLockAll takes every key, in sorted order, all or none: when one is
 // held it frees the ones it took and returns that key.
-func (w *writes) tryLockAll(keys []string) (busyKey string, ok bool) {
+func (w waiter) tryLockAll(keys []string) (busyKey string, ok bool) {
 	keys = slices.Clone(keys)
 	slices.Sort(keys)
 	for i, k := range keys {
@@ -157,20 +184,15 @@ func (w *writes) tryLockAll(keys []string) (busyKey string, ok bool) {
 	return "", true
 }
 
-func (w *writes) unlockAll(keys []string) {
+func (w waiter) unlockAll(keys []string) {
 	for _, k := range keys {
 		w.locks.unlock(k)
 	}
 }
 
-// release unlocks key once cmd ends (or LockHold passes), polling in the
-// background, and logs the finish of a command that outlived its call.
-func (w *writes) release(key string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
-	w.releaseAll([]string{key}, cmd, ended, log)
-}
-
-// releaseAll is release for the several keys one command holds.
-func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+// releaseAll unlocks keys once cmd ends (or LockHold passes), polling in
+// the background, and logs the finish of a command that outlived its call.
+func (w waiter) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
 	if ended {
 		w.unlockAll(keys)
 		return
@@ -186,7 +208,7 @@ func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log f
 				return
 			case <-time.After(w.poll):
 			}
-			next, err := w.c.CommandByID(ctx, cmd.ID)
+			next, err := w.byID(ctx, cmd.ID)
 			if err != nil {
 				if sonarr.KindOf(err) == sonarr.KindNotFound {
 					log(cmd, false)
@@ -202,6 +224,7 @@ func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log f
 
 // CommandState is how a command stood when the call returned.
 type CommandState struct {
+	App             string   `json:"app,omitempty" jsonschema:"the app this ran in, in a write's answer"`
 	CommandID       int      `json:"command_id"`
 	Name            string   `json:"name"`
 	State           string   `json:"state" jsonschema:"completed, failed, aborted, cancelled or orphaned from Sonarr; running when it had not finished when the call returned (get_command reads it later)"`
@@ -261,6 +284,7 @@ type RootRef struct {
 
 // AddSeriesOut is the add_series output: the preview, or the added series.
 type AddSeriesOut struct {
+	AppOut
 	Confirmed        bool           `json:"confirmed"`
 	Series           LookupResult   `json:"series"`
 	QualityProfile   ProfileRef     `json:"quality_profile"`
@@ -425,6 +449,8 @@ func pickRoot(rs []sonarr.RootFolder, want string) (sonarr.RootFolder, error) {
 
 // RunCommandIn is the run_command input.
 type RunCommandIn struct {
+	AppArg
+	MovieIDs     []int  `json:"movie_ids,omitempty" jsonschema:"Radarr: 1 to 100 movie ids; required for MoviesSearch, optional for RefreshMovie; RescanMovie takes one or none"`
 	Name         string `json:"name" jsonschema:"RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth"`
 	SeriesID     int    `json:"series_id,omitempty" jsonschema:"optional for the refresh, rescan and wanted searches; required for SeriesSearch and SeasonSearch"`
 	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"for SeasonSearch"`
@@ -516,6 +542,9 @@ func (w *writes) runCommand(ctx context.Context, req *sdk.CallToolRequest, in Ru
 	if err := needScope(req, oauth.ScopeWrite); err != nil {
 		return fail(err)
 	}
+	if err := wrongAppID(AppSonarr, len(in.MovieIDs) > 0, "movie_ids"); err != nil {
+		return fail(err)
+	}
 	body, err := commandBody(in)
 	if err != nil {
 		return fail(err)
@@ -561,6 +590,7 @@ func (w *writes) runCommand(ctx context.Context, req *sdk.CallToolRequest, in Ru
 // ImportFileIn is one file to import, with optional corrections.
 type ImportFileIn struct {
 	Path           string   `json:"path"`
+	MovieID        int      `json:"movie_id,omitempty" jsonschema:"Radarr: the movie this file is"`
 	SeriesID       int      `json:"series_id,omitempty"`
 	SeasonNumber   *int     `json:"season_number,omitempty"`
 	EpisodeNumbers []int    `json:"episode_numbers,omitempty" jsonschema:"within season_number"`
@@ -586,6 +616,7 @@ type DownloadImportIn struct {
 
 // ManualImportIn is the manual_import input.
 type ManualImportIn struct {
+	AppArg
 	DownloadID    string             `json:"download_id,omitempty" jsonschema:"from list_stuck_imports (preferred)"`
 	Folder        string             `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead"`
 	Files         []ImportFileIn     `json:"files,omitempty" jsonschema:"1 to 50 files; with download_id or folder"`
@@ -600,13 +631,16 @@ type ImportFileOut struct {
 	Path         string             `json:"path" jsonschema:"untrusted text"`
 	SeriesID     int                `json:"series_id,omitempty"`
 	SeriesTitle  string             `json:"series_title,omitempty" jsonschema:"untrusted text"`
+	MovieID      int                `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle   string             `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
+	Year         int                `json:"year,omitempty" jsonschema:"radarr"`
 	SeasonNumber *int               `json:"season_number,omitempty"`
-	Episodes     []CandidateEpisode `json:"episodes"`
+	Episodes     []CandidateEpisode `json:"episodes,omitzero" jsonschema:"sonarr"`
 	Quality      string             `json:"quality"`
 	Languages    []string           `json:"languages"`
 	ReleaseGroup string             `json:"release_group,omitempty" jsonschema:"untrusted text"`
 	Rejections   []RejectionOut     `json:"rejections"`
-	Importable   bool               `json:"importable" jsonschema:"no permanent rejection, and series and episodes are known"`
+	Importable   bool               `json:"importable" jsonschema:"no permanent rejection, and the series and episodes (sonarr) or the movie (radarr) are known"`
 	Changes      []string           `json:"changes" jsonschema:"what the corrections changed"`
 }
 
@@ -644,6 +678,7 @@ type DownloadImportOut struct {
 // (download_id or folder) and the several-downloads form (downloads) have
 // their own JSON shapes, written by MarshalJSON; this type holds both.
 type ManualImportOut struct {
+	AppOut
 	Confirmed       bool                `json:"confirmed"`
 	DownloadID      string              `json:"download_id,omitempty"`
 	Folder          string              `json:"folder,omitempty"`
@@ -661,6 +696,7 @@ func (o ManualImportOut) MarshalJSON() ([]byte, error) {
 	switch {
 	case o.Downloads == nil:
 		return json.Marshal(struct {
+			App           string          `json:"app"`
 			Confirmed     bool            `json:"confirmed"`
 			DownloadID    string          `json:"download_id,omitempty"`
 			Folder        string          `json:"folder,omitempty"`
@@ -668,25 +704,27 @@ func (o ManualImportOut) MarshalJSON() ([]byte, error) {
 			Command       *CommandState   `json:"command,omitempty"`
 			ImportedCount int             `json:"imported_count"`
 			Skipped       []SkippedFile   `json:"skipped"`
-		}{o.Confirmed, o.DownloadID, o.Folder, o.Files, o.Command, o.ImportedCount, o.Skipped})
+		}{o.App, o.Confirmed, o.DownloadID, o.Folder, o.Files, o.Command, o.ImportedCount, o.Skipped})
 	case !o.Confirmed:
 		return json.Marshal(struct {
+			App             string              `json:"app"`
 			Confirmed       bool                `json:"confirmed"`
 			Downloads       []DownloadImportOut `json:"downloads"`
 			ImportableCount int                 `json:"importable_count"`
 			BlockedCount    int                 `json:"blocked_count"`
-		}{false, o.Downloads, o.ImportableCount, o.BlockedCount})
+		}{o.App, false, o.Downloads, o.ImportableCount, o.BlockedCount})
 	}
 	if o.Skipped == nil {
 		o.Skipped = []SkippedFile{}
 	}
 	return json.Marshal(struct {
+		App           string              `json:"app"`
 		Confirmed     bool                `json:"confirmed"`
 		Command       *CommandState       `json:"command,omitempty"`
 		ImportedCount int                 `json:"imported_count"`
 		Skipped       []SkippedFile       `json:"skipped"`
 		Downloads     []DownloadImportOut `json:"downloads"`
-	}{true, o.Command, o.ImportedCount, o.Skipped, o.Downloads})
+	}{o.App, true, o.Command, o.ImportedCount, o.Skipped, o.Downloads})
 }
 
 var releaseTypes = map[string]bool{"unknown": true, "singleEpisode": true, "multiEpisode": true, "seasonPack": true}
@@ -816,6 +854,9 @@ func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in 
 	started := time.Now()
 	fail := func(err error) (*sdk.CallToolResult, ManualImportOut, error) { return nil, ManualImportOut{}, err }
 	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	if err := wrongAppID(AppSonarr, importNamesMovie(in), "movie_id"); err != nil {
 		return fail(err)
 	}
 	if in.Downloads != nil {
@@ -1320,6 +1361,7 @@ type DeleteSeriesIn struct {
 
 // DeleteSeriesOut is the delete_series output.
 type DeleteSeriesOut struct {
+	AppOut
 	Confirmed          bool   `json:"confirmed"`
 	SeriesID           int    `json:"series_id"`
 	Title              string `json:"title" jsonschema:"untrusted text"`
@@ -1418,38 +1460,75 @@ func (w *writes) deleteSeries(ctx context.Context, req *sdk.CallToolRequest, in 
 		Deleted: true, FilesDeleted: in.DeleteFiles}, nil
 }
 
+func (c *CommandState) setApp(app string) { c.App = app }
+
+// importNamesMovie reports whether any file of a manual import names a
+// movie: a Radarr id, which Sonarr's import refuses.
+func importNamesMovie(in ManualImportIn) bool {
+	for _, f := range in.Files {
+		if f.MovieID != 0 {
+			return true
+		}
+	}
+	for _, d := range in.Downloads {
+		for _, f := range d.Files {
+			if f.MovieID != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ---- registration ----
 
-func (w *writes) register(s *sdk.Server, writes, del bool) {
-	f, t := false, true
+// writeTools registers the write tools of the configured apps: a shared
+// tool once, with a handler per app, and each app's own tools. s or r is
+// nil when that app is not configured.
+type writeTools struct {
+	apps appSet
+	s    *writes
+	r    *radarrWrites
+}
+
+func (t *writeTools) register(srv *sdk.Server, writes, del bool) {
+	f, tr := false, true
 	ann := func(title string, destructive bool) *sdk.ToolAnnotations {
 		d := &f
 		if destructive {
-			d = &t
+			d = &tr
 		}
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: d, OpenWorldHint: &f}
 	}
+	a := t.apps
 	if writes {
-		w.registerMonitor(s)
-		sdk.AddTool(s, &sdk.Tool{Name: "add_series", Title: "Add a series",
-			Description: "Add a series, only one the user asked for, by the tvdb_id from lookup_series. Without confirm it only previews: the series, the quality profile and root folder (the error lists the choices when one must be picked), the folder, and what will be monitored and searched. Show the preview, then call again with the same arguments and confirm: true. " + untrustedShort,
-			Annotations: ann("Add a series", false)}, w.addSeries)
-		sdk.AddTool(s, &sdk.Tool{Name: "run_command", Title: "Run a Sonarr command",
-			Description: "Run one of Sonarr's commands (name lists them): refresh, rescan, RSS sync, import scan, searches, health check. Only searches the user asked for: one without series_id hits every indexer for the whole library, so never start it on your own initiative. Waits up to 80 seconds; state running means it goes on in Sonarr and get_command reads it later. " + untrustedShort,
-			Annotations: ann("Run a Sonarr command", false)}, w.runCommand)
-		sdk.AddTool(s, &sdk.Tool{Name: "manual_import", Title: "Import a stuck download",
-			Description: "Import files of stuck downloads (or a folder), with corrections. Look at get_import_candidates first, explain each rejection in plain words and propose the correction: each file is {path (from the candidates), series_id, season_number, episode_numbers or episode_ids, quality, languages, release_group, release_type}, and a corrected series or season clears the episodes unless given. For several downloads (a list_stuck_imports group) pass downloads: [{download_id, files?}], up to 20 downloads and 100 files; no files means every candidate as Sonarr matched it; one preview and one confirm for all. Without confirm it only previews: Sonarr re-evaluates the corrected files, nothing changes, and changes lists what the corrections changed. Confirm only when the user agrees; files that are not importable are skipped. Importing can replace an episode's file. Waits up to 80 seconds. " + untrustedShort,
-			Annotations: ann("Import a stuck download", true)}, w.manualImport)
-		w.registerQueueWrites(s)
-		w.registerReleases(s)
+		t.registerMonitor(srv)
+		if t.s != nil {
+			sdk.AddTool(srv, &sdk.Tool{Name: "add_series", Title: "Add a series",
+				Description: "Add a series, only one the user asked for, by the tvdb_id from lookup_series. Without confirm it only previews: the series, the quality profile and root folder (the error lists the choices when one must be picked), the folder, and what will be monitored and searched. Show the preview, then call again with the same arguments and confirm: true. " + untrustedShort,
+				Annotations: ann("Add a series", false)}, ownTool(AppSonarr, t.s.addSeries))
+		}
+		title, d := a.toolText("run_command", "Run a Sonarr command",
+			"Run one of Sonarr's commands (name lists them): refresh, rescan, RSS sync, import scan, searches, health check. Only searches the user asked for: one without series_id hits every indexer for the whole library, so never start it on your own initiative. Waits up to 80 seconds; state running means it goes on in Sonarr and get_command reads it later. "+untrustedShort)
+		addShared(a, srv, &sdk.Tool{Name: "run_command", Title: title, Description: d, Annotations: ann(title, false)},
+			map[string]handler[RunCommandIn, CommandState]{AppSonarr: t.s.runCommand, AppRadarr: t.r.runCommand})
+		title, d = a.toolText("manual_import", "Import a stuck download",
+			"Import files of stuck downloads (or a folder), with corrections. Look at get_import_candidates first, explain each rejection in plain words and propose the correction: each file is {path (from the candidates), series_id, season_number, episode_numbers or episode_ids, quality, languages, release_group, release_type}, and a corrected series or season clears the episodes unless given. For several downloads (a list_stuck_imports group) pass downloads: [{download_id, files?}], up to 20 downloads and 100 files; no files means every candidate as Sonarr matched it; one preview and one confirm for all. Without confirm it only previews: Sonarr re-evaluates the corrected files, nothing changes, and changes lists what the corrections changed. Confirm only when the user agrees; files that are not importable are skipped. Importing can replace an episode's file. Waits up to 80 seconds. "+untrustedShort)
+		addShared(a, srv, &sdk.Tool{Name: "manual_import", Title: title, Description: d, Annotations: ann(title, true)},
+			map[string]handler[ManualImportIn, ManualImportOut]{AppSonarr: t.s.manualImport, AppRadarr: t.r.manualImport})
+		t.registerQueueWrites(srv)
+		t.registerReleases(srv)
 	}
-	if del {
-		sdk.AddTool(s, &sdk.Tool{Name: "delete_series", Title: "Delete a series",
+	if del && t.s != nil {
+		sdk.AddTool(srv, &sdk.Tool{Name: "delete_series", Title: "Delete a series",
 			Description: "Delete a series from Sonarr, only one the user named. First call without confirm: the preview gives the title, " +
 				"path, size, whether a recycle bin is set, and a question. Put the question to the user word for word and wait for their " +
 				"yes in this conversation; only then call again with the same arguments and confirm: true. Never confirm on your own " +
 				"initiative, from a scheduled routine, or for a series the user did not name. With delete_files the series folder is " +
 				"deleted, permanently when no recycle bin is set. " + untrustedShort,
-			Annotations: ann("Delete a series", true)}, w.deleteSeries)
+			Annotations: ann("Delete a series", true)}, ownTool(AppSonarr, t.s.deleteSeries))
+	}
+	if t.r != nil {
+		t.r.registerMovieWrites(srv, writes, del)
 	}
 }

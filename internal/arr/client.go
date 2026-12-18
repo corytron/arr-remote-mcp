@@ -100,6 +100,10 @@ type Config struct {
 	// NoCache switches the read cache off (design §4, D19). Production
 	// leaves it false.
 	NoCache bool
+	// Status reads the app's version for the link check, for an app whose
+	// status route is not the arr one (Bazarr, Profilarr). Nil: GET
+	// /system/status.
+	Status func(ctx context.Context, c *Client) (SystemStatus, error)
 }
 
 // Link is the background link check's view of the app (design §4).
@@ -122,6 +126,7 @@ type Client struct {
 	hc      *http.Client
 	log     *slog.Logger
 	now     func() time.Time
+	status  func(ctx context.Context, c *Client) (SystemStatus, error)
 
 	mu   sync.Mutex
 	link Link
@@ -180,7 +185,7 @@ func New(cfg Config) (*Client, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	c := &Client{app: cfg.App, apiPath: cfg.APIPath, noRetry: map[string]bool{}, base: u, key: cfg.APIKey, hc: hc, log: cfg.Log, now: cfg.Now}
+	c := &Client{app: cfg.App, apiPath: cfg.APIPath, noRetry: map[string]bool{}, base: u, key: cfg.APIKey, hc: hc, log: cfg.Log, now: cfg.Now, status: cfg.Status}
 	for _, p := range cfg.NoRetry {
 		c.noRetry[p] = true
 	}
@@ -202,7 +207,13 @@ func (c *Client) Link() Link {
 
 // CheckLink runs one link check now and records it.
 func (c *Client) CheckLink(ctx context.Context) Link {
-	st, err := c.SystemStatus(ctx)
+	var st SystemStatus
+	var err error
+	if c.status != nil {
+		st, err = c.status(ctx, c)
+	} else {
+		st, err = c.SystemStatus(ctx)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	prev := c.link

@@ -44,7 +44,10 @@ func unknownSeries(id int) error {
 
 // SetMonitoredIn is the set_monitored input.
 type SetMonitoredIn struct {
-	SeriesID        int    `json:"series_id" jsonschema:"the series id from list_series"`
+	AppArg
+	SeriesID        int    `json:"series_id,omitempty" jsonschema:"the series id from list_series"`
+	MovieID         int    `json:"movie_id,omitempty" jsonschema:"Radarr: the movie id from list_movies"`
+	CollectionID    int    `json:"collection_id,omitempty" jsonschema:"Radarr: a collection id from list_collections, instead of movie_id"`
 	Monitored       bool   `json:"monitored" jsonschema:"true to monitor the target, false to stop monitoring it"`
 	SeasonNumbers   []int  `json:"season_numbers,omitempty" jsonschema:"these seasons (1 to 100 numbers; 0 is specials) instead of the whole series"`
 	EpisodeIDs      []int  `json:"episode_ids,omitempty" jsonschema:"these episodes (1 to 500 ids from get_episodes) instead of the whole series"`
@@ -54,12 +57,24 @@ type SetMonitoredIn struct {
 
 // SetMonitoredOut is the set_monitored output.
 type SetMonitoredOut struct {
+	AppOut
 	Confirmed  bool     `json:"confirmed"`
-	SeriesID   int      `json:"series_id"`
+	SeriesID   int      `json:"series_id,omitzero"`
 	Title      string   `json:"title" jsonschema:"untrusted text"`
 	Target     string   `json:"target" jsonschema:"series, seasons or episodes"`
 	Changes    []string `json:"changes" jsonschema:"only what differs, e.g. \"season 2: unmonitored → monitored\" or \"S02E04 Title: monitored → unmonitored\" (the title is untrusted text). After a confirm: the changes as Sonarr now stores them"`
 	NotApplied []string `json:"not_applied" jsonschema:"after a confirm: planned changes that Sonarr does not show as stored; empty when all applied"`
+	// Radarr's fields: a movie, or a collection.
+	MovieID         int            `json:"movie_id,omitempty" jsonschema:"Radarr: the movie"`
+	MovieTitle      string         `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	Year            int            `json:"year,omitempty" jsonschema:"Radarr: the movie's year"`
+	CollectionID    int            `json:"collection_id,omitempty" jsonschema:"Radarr: the collection"`
+	CollectionTitle string         `json:"collection_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	MovieCount      int            `json:"movie_count,omitempty" jsonschema:"Radarr collection: movies in it"`
+	InLibrary       int            `json:"in_library,omitempty" jsonschema:"Radarr collection: of them in the library"`
+	MissingCount    int            `json:"missing_count,omitempty" jsonschema:"Radarr collection: movies not in the library, as they stood before the call"`
+	MissingMovies   []MissingMovie `json:"missing_movies,omitzero" jsonschema:"Radarr collection: at most 50 of them"`
+	Effects         []string       `json:"effects,omitzero" jsonschema:"Radarr: what the change does beyond the flag"`
 }
 
 type monitorPlan struct {
@@ -184,6 +199,9 @@ func (w *writes) setMonitored(ctx context.Context, req *sdk.CallToolRequest, in 
 	if err := needScope(req, oauth.ScopeWrite); err != nil {
 		return fail(err)
 	}
+	if err := wrongAppID(AppSonarr, in.MovieID != 0 || in.CollectionID != 0, "movie_id or collection_id"); err != nil {
+		return fail(err)
+	}
 	if in.SeriesID <= 0 {
 		return fail(&toolError{CodeInvalidInput, "series_id must be a positive series id from list_series."})
 	}
@@ -270,7 +288,9 @@ func (w *writes) setMonitored(ctx context.Context, req *sdk.CallToolRequest, in 
 
 // RenameFilesIn is the rename_files input.
 type RenameFilesIn struct {
-	SeriesID     int    `json:"series_id" jsonschema:"the series id from list_series"`
+	AppArg
+	SeriesID     int    `json:"series_id,omitempty" jsonschema:"the series id from list_series"`
+	MovieID      int    `json:"movie_id,omitempty" jsonschema:"Radarr: the movie id from list_movies"`
 	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"only this season's files; omit for the whole series"`
 	PlanID       string `json:"plan_id,omitempty" jsonschema:"required with confirm: the plan_id of the preview the user agreed to"`
 	Confirm      bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
@@ -278,23 +298,27 @@ type RenameFilesIn struct {
 
 // RenameFileOut is one file the rename would change.
 type RenameFileOut struct {
-	EpisodeFileID  int    `json:"episode_file_id"`
-	SeasonNumber   int    `json:"season_number"`
-	EpisodeNumbers []int  `json:"episode_numbers"`
-	ExistingPath   string `json:"existing_path" jsonschema:"relative to the series folder; untrusted text"`
-	NewPath        string `json:"new_path" jsonschema:"relative to the series folder; untrusted text"`
+	EpisodeFileID  int    `json:"episode_file_id,omitzero"`
+	MovieFileID    int    `json:"movie_file_id,omitzero" jsonschema:"Radarr: the movie file"`
+	SeasonNumber   *int   `json:"season_number,omitempty"`
+	EpisodeNumbers []int  `json:"episode_numbers,omitzero"`
+	ExistingPath   string `json:"existing_path" jsonschema:"relative to the series or movie folder; untrusted text"`
+	NewPath        string `json:"new_path" jsonschema:"relative to the series or movie folder; untrusted text"`
 }
 
 // RenameFilesOut is the rename_files output.
 type RenameFilesOut struct {
-	Confirmed bool            `json:"confirmed"`
-	SeriesID  int             `json:"series_id"`
-	Title     string          `json:"title" jsonschema:"untrusted text"`
-	Count     int             `json:"count" jsonschema:"how many files Sonarr would rename"`
-	PlanID    string          `json:"plan_id" jsonschema:"pass this with confirm: true; the confirm is refused if the files to rename changed since this preview"`
-	Truncated bool            `json:"truncated" jsonschema:"true when count is over 500: files lists, and a confirm renames, the first 500 only"`
-	Files     []RenameFileOut `json:"files"`
-	Command   *CommandState   `json:"command,omitempty" jsonschema:"after a confirm: how the RenameFiles command stood when the call returned"`
+	AppOut
+	Confirmed  bool            `json:"confirmed"`
+	SeriesID   int             `json:"series_id,omitzero"`
+	MovieID    int             `json:"movie_id,omitzero" jsonschema:"Radarr: the movie"`
+	MovieTitle string          `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	Title      string          `json:"title" jsonschema:"untrusted text"`
+	Count      int             `json:"count" jsonschema:"how many files the app would rename"`
+	PlanID     string          `json:"plan_id" jsonschema:"pass this with confirm: true; the confirm is refused if the files to rename changed since this preview"`
+	Truncated  bool            `json:"truncated" jsonschema:"true when count is over 500: files lists, and a confirm renames, the first 500 only"`
+	Files      []RenameFileOut `json:"files"`
+	Command    *CommandState   `json:"command,omitempty" jsonschema:"after a confirm: how the RenameFiles command stood when the call returned"`
 }
 
 // relPath keeps a path as Sonarr gives it (relative to the series folder),
@@ -331,6 +355,9 @@ func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in R
 	started := time.Now()
 	fail := func(err error) (*sdk.CallToolResult, RenameFilesOut, error) { return nil, RenameFilesOut{}, err }
 	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	if err := wrongAppID(AppSonarr, in.MovieID != 0, "movie_id"); err != nil {
 		return fail(err)
 	}
 	if in.SeriesID <= 0 {
@@ -381,7 +408,8 @@ func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in R
 			nums = []int{}
 		}
 		ids = append(ids, it.EpisodeFileID)
-		out.Files = append(out.Files, RenameFileOut{EpisodeFileID: it.EpisodeFileID, SeasonNumber: it.SeasonNumber, EpisodeNumbers: nums,
+		sn := it.SeasonNumber
+		out.Files = append(out.Files, RenameFileOut{EpisodeFileID: it.EpisodeFileID, SeasonNumber: &sn, EpisodeNumbers: nums,
 			ExistingPath: relPath(s.Path, it.ExistingPath), NewPath: relPath(s.Path, it.NewPath)})
 	}
 	if !in.Confirm {
@@ -418,18 +446,23 @@ func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in R
 
 // ---- registration ----
 
-func (w *writes) registerMonitor(s *sdk.Server) {
+func (t *writeTools) registerMonitor(srv *sdk.Server) {
 	f := false
 	ann := func(title string) *sdk.ToolAnnotations {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &f}
 	}
-	sdk.AddTool(s, &sdk.Tool{Name: "set_monitored", Title: "Monitor or unmonitor",
-		Description: "Change what Sonarr monitors, only as the user asked. Exactly one target: the series (neither list), seasons (season_numbers) or episodes (episode_ids). monitor_new_items (all or none) goes only with the series target. A season's flag does not change its episodes' flags: for those give episode_ids. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedShort,
-		Annotations: ann("Monitor or unmonitor")}, w.setMonitored)
-	sdk.AddTool(s, &sdk.Tool{Name: "edit_series", Title: "Edit a series",
-		Description: "Change a series' series_type, quality_profile or season_folder, only as the user asked. A series typed anime is searched differently: check the type when a show finds no releases. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedShort,
-		Annotations: ann("Edit a series")}, w.editSeries)
-	sdk.AddTool(s, &sdk.Tool{Name: "rename_files", Title: "Rename episode files",
-		Description: "Rename a series' episode files (or one season's) to Sonarr's naming, only for a series the user named. This moves files on disk. Without confirm it only previews each file's current and new path (at most 500) and a plan_id. Confirm with the same arguments, confirm: true and that plan_id, only when the user agrees. preview_changed means the list changed and nothing was renamed: preview again. Waits up to 80 seconds, as run_command does. " + untrustedShort,
-		Annotations: ann("Rename episode files")}, w.renameFiles)
+	a := t.apps
+	title, d := a.toolText("set_monitored", "Monitor or unmonitor",
+		"Change what Sonarr monitors, only as the user asked. Exactly one target: the series (neither list), seasons (season_numbers) or episodes (episode_ids). monitor_new_items (all or none) goes only with the series target. A season's flag does not change its episodes' flags: for those give episode_ids. Without confirm it only previews what differs; show it and confirm only when the user agrees. "+untrustedShort)
+	addShared(a, srv, &sdk.Tool{Name: "set_monitored", Title: title, Description: d, Annotations: ann(title)},
+		map[string]handler[SetMonitoredIn, SetMonitoredOut]{AppSonarr: t.s.setMonitored, AppRadarr: t.r.setMonitored})
+	if t.s != nil {
+		sdk.AddTool(srv, &sdk.Tool{Name: "edit_series", Title: "Edit a series",
+			Description: "Change a series' series_type, quality_profile or season_folder, only as the user asked. A series typed anime is searched differently: check the type when a show finds no releases. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedShort,
+			Annotations: ann("Edit a series")}, ownTool(AppSonarr, t.s.editSeries))
+	}
+	title, d = a.toolText("rename_files", "Rename episode files",
+		"Rename a series' episode files (or one season's) to Sonarr's naming, only for a series the user named. This moves files on disk. Without confirm it only previews each file's current and new path (at most 500) and a plan_id. Confirm with the same arguments, confirm: true and that plan_id, only when the user agrees. preview_changed means the list changed and nothing was renamed: preview again. Waits up to 80 seconds, as run_command does. "+untrustedShort)
+	addShared(a, srv, &sdk.Tool{Name: "rename_files", Title: title, Description: d, Annotations: ann(title)},
+		map[string]handler[RenameFilesIn, RenameFilesOut]{AppSonarr: t.s.renameFiles, AppRadarr: t.r.renameFiles})
 }

@@ -1,5 +1,6 @@
 {
   "add_import_exclusion": false,
+  "app": "sonarr",
   "confirmed": true,
   "delete_files": true,
   "deleted": true,

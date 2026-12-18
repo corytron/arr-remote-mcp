@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "confirmed": false,
   "download_client": "Grabber",
   "download_id": "DL_seasonpack06",

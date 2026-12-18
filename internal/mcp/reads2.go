@@ -744,16 +744,16 @@ func (r *reads) registerRelease2(s *sdk.Server) {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &f}
 	}
 	a, untrusted := r.apps, r.apps.untrusted()
-	addShared(r, s, &sdk.Tool{Name: "get_calendar", Title: "Get the calendar",
+	addShared(r.apps, s, &sdk.Tool{Name: "get_calendar", Title: "Get the calendar",
 		Description: a.text("Episodes airing in a window, by air time, at most 200 (truncated: narrow the window). Default: 7 days from today 00:00 UTC; at most 31 days. Unmonitored episodes are left out unless include_unmonitored. ",
 			"What is due in a window, by time, at most 200 (truncated: narrow the window): Sonarr's airing episodes, or Radarr's movies with the release date (cinema, digital or physical) that falls in it. Default: 7 days from today 00:00 UTC; at most 31 days. Unmonitored ones are left out unless include_unmonitored. ") + untrusted,
 		Annotations: ro("Get the calendar")}, map[string]handler[CalendarIn, CalendarOut]{AppSonarr: r.getCalendar, AppRadarr: r.radarrCalendar})
 	title := a.text("List wanted episodes", "List what is wanted")
-	addShared(r, s, &sdk.Tool{Name: "list_wanted", Title: title,
+	addShared(r.apps, s, &sdk.Tool{Name: "list_wanted", Title: title,
 		Description: a.text("One page of the monitored episodes Sonarr still wants: kind missing (no file) or cutoff_unmet (a file below the profile's cutoff), newest air date first. limit 1 to 50 (default 25). To act on it: run_command with MissingEpisodeSearch or CutoffUnmetEpisodeSearch. ",
 			"One page of what the app still wants, monitored only: kind missing (no file) or cutoff_unmet (a file below the profile's cutoff). limit 1 to 50 (default 25). Sonarr: episodes, newest air date first; to act on it, run_command with MissingEpisodeSearch or CutoffUnmetEpisodeSearch. Radarr: movies by title, with minimum availability, release dates and whether each is available yet. ") + untrusted,
 		Annotations: ro(title)}, map[string]handler[WantedIn, WantedOut]{AppSonarr: r.listWanted, AppRadarr: r.radarrWanted})
-	addShared(r, s, &sdk.Tool{Name: "get_history", Title: "Get history",
+	addShared(r.apps, s, &sdk.Tool{Name: "get_history", Title: "Get history",
 		Description: a.text("Sonarr's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id, episode_id or download_id (at most one) and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why an episode is missing or what a grab did. ",
 			"One app's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id or episode_id (Sonarr), movie_id (Radarr) or download_id, at most one, and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why something is missing or what a grab did. ") + untrusted,
 		Annotations: ro("Get history")}, map[string]handler[HistoryIn, HistoryOut]{AppSonarr: r.getHistory, AppRadarr: r.radarrHistory})
@@ -762,11 +762,11 @@ func (r *reads) registerRelease2(s *sdk.Server) {
 			Description: "Every episode of one series (or one season, with season_number), ascending, with its monitored flag, air time and file (quality, size, whether below the cutoff). At most 500: when truncated, ask for one season. set_monitored and rename_files take the episode and file ids from here. " + untrusted,
 			Annotations: ro("Get a series' episodes")}, r.getEpisodes)
 	}
-	addShared(r, s, &sdk.Tool{Name: "list_blocklist", Title: "List the blocklist",
+	addShared(r.apps, s, &sdk.Tool{Name: "list_blocklist", Title: "List the blocklist",
 		Description: a.text("One page of the releases Sonarr will not grab again, newest first (limit 1 to 50, default 25), with the reason. Filter by series_id. A link in the reason keeps only its host. ",
 			"One page of the releases the app will not grab again, newest first (limit 1 to 50, default 25), with the reason. Filter by series_id (Sonarr) or movie_id (Radarr). A link in the reason keeps only its host. ") + untrusted,
 		Annotations: ro("List the blocklist")}, map[string]handler[BlocklistIn, BlocklistOut]{AppSonarr: r.listBlocklist, AppRadarr: r.radarrBlocklist})
-	addShared(r, s, &sdk.Tool{Name: "parse_release", Title: "Parse a release name",
+	addShared(r.apps, s, &sdk.Tool{Name: "parse_release", Title: "Parse a release name",
 		Description: a.text("How Sonarr reads a release name (1 to 500 characters): the series it matches, season and episodes, quality, languages, release group, custom formats and score. Changes nothing; the name is only parsed, never acted on. ",
 			"How the app reads a release name (1 to 500 characters): the series, season and episodes (Sonarr) or the movie, year and edition (Radarr) it matches, quality, languages, release group, custom formats and score. Changes nothing; the name is only parsed, never acted on. ") + untrusted,
 		Annotations: ro("Parse a release name")}, map[string]handler[ParseIn, ParseOut]{AppSonarr: r.parseRelease, AppRadarr: r.radarrParse})

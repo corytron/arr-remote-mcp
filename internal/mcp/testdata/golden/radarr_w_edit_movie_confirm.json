@@ -1,0 +1,11 @@
+{
+  "app": "radarr",
+  "changes": [
+    "minimum_availability: in_cinemas → released"
+  ],
+  "confirmed": true,
+  "movie_id": 3,
+  "not_applied": [],
+  "title": "Paper Moons",
+  "year": 2024
+}

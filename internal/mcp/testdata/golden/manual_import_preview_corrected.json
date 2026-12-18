@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "confirmed": false,
   "download_id": "qbit-hash-pending-0003",
   "files": [

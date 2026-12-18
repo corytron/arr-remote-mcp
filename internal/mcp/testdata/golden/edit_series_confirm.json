@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "changes": [
     "series_type: daily → standard",
     "quality_profile: HD-1080p → Ultra-HD",
