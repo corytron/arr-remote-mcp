@@ -271,7 +271,7 @@ func NewServer(o Options) *sdk.Server {
 			lead = "Also "
 		}
 		if apps.has(AppProfilarr) {
-			instr += lead + "one Profilarr instance: the profile databases it has linked, when each was last pulled, and whether its profiles are in sync with the apps. "
+			instr += lead + "one Profilarr instance: the profile databases it has linked, when each was last pulled, its scheduled and finished jobs, and whether its profiles are in sync with the apps. "
 			lead = "Also "
 		}
 		if apps.bothArrs() {

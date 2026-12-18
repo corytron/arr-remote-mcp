@@ -92,7 +92,7 @@ Never declared, so never decoded: `uuid`, `git_user_name`, `git_user_email`, `lo
 - `status` is `queued`, `running`, `success`, `failed` or `cancelled`. The job is done when it is `success`, `failed` or `cancelled`. Anything else is not done.
 - `source` is `manual`, `schedule` or `system`. A null time is read as empty.
 - `result.status` is the job's own outcome word (a pull with nothing new reports `skipped`). `output` and `error` may quote a repository or an app, so they are untrusted text.
-- **Profilarr has no job list.** `GET /jobs` is 404 (an HTML page). Any job id can be read, not only the ones the API started, but the server only follows the ids it got from a pull. A scheduled job keeps one id and shows `queued` between runs, with the last run in `result`.
+- **Profilarr has no job list.** `GET /jobs` is 404 (an HTML page). Any job id can be read, not only the ones the API started. The server follows the ids it got from a pull, and `list_profilarr_jobs` (#99) reads the ids from 1 upward: on the real Profilarr they ran from 1 to 87 with none missing after three months, about one new job a day (the scheduled jobs keep their ids; each manual or system run gets a new one). Whether Profilarr ever drops old jobs is unseen, so the walk steps over up to 64 unknown ids in a row. A scheduled job keeps one id and shows `queued` between runs, with the last run in `result`.
 - Job types in source include `pcd.sync`, `arr.sync.*`, `backup.create` and `arr.drift`. Only `pcd.sync` and `backup.create` can be started through v1.
 
 **Pulling a database.** `POST /databases/{id}/sync` (Databases write), no body, never retried.
@@ -122,6 +122,7 @@ Read-only `GET` on a real Profilarr 2.3:
 - `/status`, `/databases`, `/backups` and a job by id answered as described. Job ids of other types than a pull could be read.
 - A scheduled job stays `queued` between runs, with no start or end time, and keeps the `result` of its last run. So a result on a job that has not finished is the previous run's, and the tool says so.
 - Every Profilarr read tool was then run through the server against that Profilarr, with a transport that refuses anything but `GET` (2026-12-18).
+- Job types seen there: `pcd.sync`, `backup.create`, `backup.cleanup`, `logs.cleanup`, `announcements.fetch`, `arr.upgrade`, `arr.drift`, `arr.version.check`, and `arr.sync.qualityProfiles`, `arr.sync.delayProfiles`, `arr.sync.mediaManagement`.
 - `/status` and `/databases` differ in naming and in how booleans and `sync_strategy` are written (sections 2 and 4).
 - `/health` is public, and every other path answered 401 without a key. A wrong key gets 401 after a short delay (a hash check).
 - The live `openapi.json` listed the same 20 operations as the source.

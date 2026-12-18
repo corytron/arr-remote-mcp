@@ -3,8 +3,11 @@ package profilarr
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -323,5 +326,67 @@ func TestOnlyOneRouteIsEverWritten(t *testing.T) {
 	}
 	if w := f.Writes(); len(w) != 1 || w[0].Path != "/api/v1/databases/1/sync" {
 		t.Fatalf("writes %+v", w)
+	}
+}
+
+// Profilarr has no job list: Jobs walks the ids, over a run of unknown ones,
+// and stops once JobScanGap in a row are unknown.
+func TestJobsWalksTheIDs(t *testing.T) {
+	f := fake.NewProfilarr()
+	defer f.Close()
+	c := newClient(t, f.URL, fake.ProfilarrKey)
+	ctx := context.Background()
+	if _, err := c.SyncDatabase(ctx, 1); err != nil { // job 41, past 36 unknown ids
+		t.Fatal(err)
+	}
+	scan, err := c.Jobs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	for _, j := range scan.Jobs {
+		ids = append(ids, j.ID)
+	}
+	if !reflect.DeepEqual(ids, []int{1, 2, 3, 4, 41}) || !scan.Complete || scan.Scanned < 41+JobScanGap || scan.Scanned > 41+JobScanGap+jobScanBatch {
+		t.Fatalf("ids %v, complete %v, scanned %d", ids, scan.Complete, scan.Scanned)
+	}
+	if j := scan.Jobs[0]; j.Type != "pcd.sync" || j.State != "queued" || j.Done || j.Result != "skipped" {
+		t.Fatalf("the scheduled job: %+v", j)
+	}
+	if j := scan.Jobs[1]; j.State != "failed" || !j.Done {
+		t.Fatalf("the failed job: %+v", j)
+	}
+	// Anything but an unknown id ends the walk with that error.
+	f.SetDown(true)
+	if _, err := c.Jobs(ctx); err == nil || KindOf(err) == KindNotFound {
+		t.Fatalf("down: %v", err)
+	}
+	bad := newClient(t, f.URL, "wrong")
+	f.SetDown(false)
+	if _, err := bad.Jobs(ctx); KindOf(err) != KindUnauthorized {
+		t.Fatalf("wrong key: %v", err)
+	}
+}
+
+// A Profilarr with more jobs than one walk reads: the walk stops at
+// JobScanMax and says it is not complete.
+func TestJobsStopsAtTheBound(t *testing.T) {
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"id":` + id + `,"jobType":"arr.drift","status":"success","source":"manual","createdAt":"2026-11-03T10:00:00Z","startedAt":null,"finishedAt":null,"result":null}`))
+	}))
+	defer s.Close()
+	scan, err := newClient(t, s.URL, "k").Jobs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scan.Jobs) != JobScanMax || scan.Complete || scan.Scanned != JobScanMax || asked.Load() != JobScanMax {
+		t.Fatalf("%d jobs, complete %v, scanned %d, %d requests", len(scan.Jobs), scan.Complete, scan.Scanned, asked.Load())
+	}
+	if scan.Jobs[0].ID != 1 || scan.Jobs[JobScanMax-1].ID != JobScanMax {
+		t.Fatalf("order: first %d, last %d", scan.Jobs[0].ID, scan.Jobs[JobScanMax-1].ID)
 	}
 }

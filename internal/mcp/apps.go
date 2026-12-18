@@ -63,7 +63,7 @@ var toolApps = map[string][]string{
 	"list_indexers": {AppProwlarr}, "get_indexer": {AppProwlarr}, "get_indexer_stats": {AppProwlarr},
 	"list_indexer_apps": {AppProwlarr}, "search_indexers": {AppProwlarr}, "set_indexer_enabled": {AppProwlarr},
 	// Profilarr only (multi-app.md §5.2).
-	"list_profile_databases": {AppProfilarr}, "get_profilarr_job": {AppProfilarr}, "sync_profile_database": {AppProfilarr},
+	"list_profile_databases": {AppProfilarr}, "get_profilarr_job": {AppProfilarr}, "list_profilarr_jobs": {AppProfilarr}, "sync_profile_database": {AppProfilarr},
 }
 
 // appTitle is an app's name as people write it.

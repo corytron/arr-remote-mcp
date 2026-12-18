@@ -629,7 +629,7 @@ Optional. From 2.0 beta 6 the same server can also work with one Profilarr (vers
 
 What to know:
 
-- **Three tools are Profilarr's own:** `list_profile_databases`, `get_profilarr_job` and the write `sync_profile_database`. `get_health` takes `app: "profilarr"`, and `get_overview` has a `profilarr` section.
+- **Four tools are Profilarr's own:** `list_profile_databases`, `get_profilarr_job`, `list_profilarr_jobs` (from 2.0 beta 9: Profilarr's schedule and its finished or failed jobs, without their result text) and the write `sync_profile_database`. `get_health` takes `app: "profilarr"`, and `get_overview` has a `profilarr` section.
 - **A pull may change Sonarr and Radarr.** The tool only asks Profilarr to pull the repository. What Profilarr then pushes to the linked apps follows the sync settings you made in Profilarr, and the preview says so.
 - **A pull that takes longer than 20 seconds answers `running`** with a job id; `get_profilarr_job` reads how it ended. A second pull of the same database answers `busy` until the first has ended.
 - A repository is shown as host and path, and not at all for a private database. An access token is never shown.
