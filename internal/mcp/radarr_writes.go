@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/corytron/arr-remote-mcp/internal/radarr"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -25,6 +26,30 @@ type radarrWrites struct {
 	bg context.Context
 	// rel is the release_key cache of search_releases and grab_release.
 	rel *releaseCache
+}
+
+// Radarr's commands have the fields of Sonarr's, so the waiting and lock
+// helpers and commandState are shared: a radarr.Command converts with
+// sonarr.Command(c).
+func (w *radarrWrites) wt() waiter {
+	return waiter{w.locks, w.responseWait, w.poll, w.bg, func(ctx context.Context, id int) (sonarr.Command, error) {
+		c, err := w.c.CommandByID(ctx, id)
+		return sonarr.Command(c), err
+	}}
+}
+
+func (w *radarrWrites) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
+	return w.wt().await(ctx, started, cmd)
+}
+func (w *radarrWrites) tryLockAll(keys []string) (busyKey string, ok bool) {
+	return w.wt().tryLockAll(keys)
+}
+func (w *radarrWrites) unlockAll(keys []string) { w.wt().unlockAll(keys) }
+func (w *radarrWrites) release(key string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	w.wt().releaseAll([]string{key}, cmd, ended, log)
+}
+func (w *radarrWrites) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	w.wt().releaseAll(keys, cmd, ended, log)
 }
 
 // errRadarrTodo marks a handler that is not built yet.
@@ -49,23 +74,3 @@ func (w *radarrWrites) markFailed(context.Context, *sdk.CallToolRequest, MarkFai
 func (w *radarrWrites) removeBlocklist(context.Context, *sdk.CallToolRequest, RemoveBlocklistIn) (*sdk.CallToolResult, RemoveBlocklistOut, error) {
 	return nil, RemoveBlocklistOut{}, errRadarrTodo
 }
-
-func (w *radarrWrites) searchReleases(context.Context, *sdk.CallToolRequest, SearchReleasesIn) (*sdk.CallToolResult, SearchReleasesOut, error) {
-	return nil, SearchReleasesOut{}, errRadarrTodo
-}
-
-func (w *radarrWrites) grabRelease(context.Context, *sdk.CallToolRequest, GrabReleaseIn) (*sdk.CallToolResult, GrabReleaseOut, error) {
-	return nil, GrabReleaseOut{}, errRadarrTodo
-}
-
-func (w *radarrWrites) setMonitored(context.Context, *sdk.CallToolRequest, SetMonitoredIn) (*sdk.CallToolResult, SetMonitoredOut, error) {
-	return nil, SetMonitoredOut{}, errRadarrTodo
-}
-
-func (w *radarrWrites) renameFiles(context.Context, *sdk.CallToolRequest, RenameFilesIn) (*sdk.CallToolResult, RenameFilesOut, error) {
-	return nil, RenameFilesOut{}, errRadarrTodo
-}
-
-// registerMovieWrites registers Radarr's own write tools: add_movie and
-// edit_movie when writes are on, delete_movie when deleting is on.
-func (w *radarrWrites) registerMovieWrites(*sdk.Server, bool, bool) {}

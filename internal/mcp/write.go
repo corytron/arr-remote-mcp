@@ -112,10 +112,37 @@ func awaitWait(i int, poll time.Duration) time.Duration {
 	return poll
 }
 
+// waiter is what waiting on an app's commands needs: the app's locks, the
+// timing, and how to read one command. Sonarr's and Radarr's commands have
+// the same fields, so both use it with Sonarr's type.
+type waiter struct {
+	locks        *keyLocks
+	responseWait time.Duration
+	poll         time.Duration
+	bg           context.Context
+	byID         func(ctx context.Context, id int) (sonarr.Command, error)
+}
+
+func (w *writes) wt() waiter {
+	return waiter{w.locks, w.responseWait, w.poll, w.bg, w.c.CommandByID}
+}
+
+func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
+	return w.wt().await(ctx, started, cmd)
+}
+func (w *writes) tryLockAll(keys []string) (busyKey string, ok bool) { return w.wt().tryLockAll(keys) }
+func (w *writes) unlockAll(keys []string)                            { w.wt().unlockAll(keys) }
+func (w *writes) release(key string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	w.wt().releaseAll([]string{key}, cmd, ended, log)
+}
+func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	w.wt().releaseAll(keys, cmd, ended, log)
+}
+
 // await polls cmd until it ends or the call's budget (started +
 // responseWait) runs out. It returns the last state seen and whether it
 // ended.
-func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
+func (w waiter) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
 	deadline := started.Add(w.responseWait)
 	for i := 0; !terminal(cmd.Status); i++ {
 		left := time.Until(deadline)
@@ -129,7 +156,7 @@ func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Comman
 			return cmd, false
 		case <-t.C:
 		}
-		next, err := w.c.CommandByID(ctx, cmd.ID)
+		next, err := w.byID(ctx, cmd.ID)
 		if err != nil {
 			if sonarr.KindOf(err) == sonarr.KindNotFound {
 				return cmd, false
@@ -143,7 +170,7 @@ func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Comman
 
 // tryLockAll takes every key, in sorted order, all or none: when one is
 // held it frees the ones it took and returns that key.
-func (w *writes) tryLockAll(keys []string) (busyKey string, ok bool) {
+func (w waiter) tryLockAll(keys []string) (busyKey string, ok bool) {
 	keys = slices.Clone(keys)
 	slices.Sort(keys)
 	for i, k := range keys {
@@ -157,20 +184,15 @@ func (w *writes) tryLockAll(keys []string) (busyKey string, ok bool) {
 	return "", true
 }
 
-func (w *writes) unlockAll(keys []string) {
+func (w waiter) unlockAll(keys []string) {
 	for _, k := range keys {
 		w.locks.unlock(k)
 	}
 }
 
-// release unlocks key once cmd ends (or LockHold passes), polling in the
-// background, and logs the finish of a command that outlived its call.
-func (w *writes) release(key string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
-	w.releaseAll([]string{key}, cmd, ended, log)
-}
-
-// releaseAll is release for the several keys one command holds.
-func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+// releaseAll unlocks keys once cmd ends (or LockHold passes), polling in
+// the background, and logs the finish of a command that outlived its call.
+func (w waiter) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
 	if ended {
 		w.unlockAll(keys)
 		return
@@ -186,7 +208,7 @@ func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log f
 				return
 			case <-time.After(w.poll):
 			}
-			next, err := w.c.CommandByID(ctx, cmd.ID)
+			next, err := w.byID(ctx, cmd.ID)
 			if err != nil {
 				if sonarr.KindOf(err) == sonarr.KindNotFound {
 					log(cmd, false)
