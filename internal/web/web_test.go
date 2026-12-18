@@ -183,3 +183,31 @@ func TestTwoAppPages(t *testing.T) {
 		t.Errorf("JoinAnd empty: %q", got)
 	}
 }
+
+// Every app beyond Sonarr and Radarr has chip labels for its scopes, alone
+// and beside another app, and the delete tile names only what can be deleted.
+func TestOtherAppChips(t *testing.T) {
+	for _, app := range []string{"bazarr"} {
+		title := strings.ToUpper(app[:1]) + app[1:]
+		for _, verb := range []string{"read", "write"} {
+			sc := app + ":" + verb
+			if chipLabels[sc] == "" {
+				t.Errorf("no chip label for %s", sc)
+			}
+			c := scopeChips("sonarr:read " + sc)
+			if len(c) != 2 || c[1].Label != title+": "+verb || c[1].Warn != (verb == "write") {
+				t.Errorf("%s beside Sonarr: %+v", sc, c)
+			}
+			if c = scopeChips(sc); len(c) != 1 || c[0].Label != chipLabels[sc] {
+				t.Errorf("%s alone: %+v", sc, c)
+			}
+		}
+		site := Site{Apps: []AppTile{{Name: "sonarr", Title: "Sonarr"}, {Name: app, Title: title}}}
+		if got := site.DeleteLabel(); got != "Delete series" {
+			t.Errorf("delete tile with Sonarr and %s: %q", title, got)
+		}
+		if got := site.AppTitles(); got != "Sonarr and "+title {
+			t.Errorf("titles: %q", got)
+		}
+	}
+}

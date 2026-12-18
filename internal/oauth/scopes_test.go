@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"html"
 	"net/url"
 	"slices"
 	"strings"
@@ -344,5 +345,59 @@ func TestTwoAppDeleteBox(t *testing.T) {
 	_, tok = off.exchange(off.approve(f, "approve").Query().Get("code"), nil)
 	if strings.Contains(tok["scope"].(string), "delete") {
 		t.Fatalf("delete granted while off: %v", tok["scope"])
+	}
+}
+
+// otherApps are the apps beyond Sonarr and Radarr, each with a read scope,
+// a write scope and no delete scope (multi-app.md §4).
+var otherApps = []string{"bazarr"}
+
+// An app without a delete tool: its read line and write box sit in its own
+// block, it has no delete scope and no delete box even with deleting on, and
+// its write box follows the rule of D29 (offered only with its read scope).
+func TestOtherAppScopes(t *testing.T) {
+	for _, app := range otherApps {
+		t.Run(app, func(t *testing.T) {
+			apps := []string{"sonarr", app}
+			read, write, field := Scope(app, "read"), Scope(app, "write"), "allow_"+app+"_write"
+			want := []string{"sonarr:read", "sonarr:write", "sonarr:delete", read, write, ScopeOffline}
+			if got := ScopesFor(apps, true, true); !slices.Equal(got, want) {
+				t.Fatalf("scopes: %v, want %v", got, want)
+			}
+			if got := ScopesFor([]string{app}, false, true); !slices.Equal(got, []string{read, ScopeOffline}) {
+				t.Fatalf("read only: %v", got)
+			}
+			e := newEnvScopes(t, NewMemStore(), ScopesFor(apps, true, true))
+			e.login()
+			f, page := e.consent(e.authParams(map[string]string{"scope": "sonarr:read " + read}))
+			title := strings.ToUpper(app[:1]) + app[1:]
+			si, ai := strings.Index(page, ">Sonarr<"), strings.Index(page, ">"+title+"<")
+			if si < 0 || ai < si {
+				t.Fatalf("no block for %s after Sonarr's", title)
+			}
+			if wi := strings.Index(page, `name="`+field+`"`); wi < ai {
+				t.Fatalf("%s's write box is missing or outside its block", title)
+			}
+			if !strings.Contains(page, html.EscapeString(appScopes[app].Read)) || strings.Contains(page, "allow_"+app+"_delete") {
+				t.Fatalf("%s: read line missing, or a delete box offered", title)
+			}
+			// A forged delete tick grants nothing; the write tick grants write.
+			f.Set(field, "1")
+			f.Set("allow_"+app+"_delete", "1")
+			code, tok := e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
+			if code != 200 || tok["scope"] != "sonarr:read "+read+" "+write {
+				t.Fatalf("grant: %d %v", code, tok["scope"])
+			}
+			// Asked for Sonarr only: the box is not offered and a forged tick is ignored.
+			f, page = e.consent(e.authParams(map[string]string{"scope": "sonarr:read"}))
+			if strings.Contains(page, field) {
+				t.Fatalf("%s's write box offered to a request that does not read it", title)
+			}
+			f.Set(field, "1")
+			_, tok = e.exchange(e.approve(f, "approve").Query().Get("code"), nil)
+			if strings.Contains(tok["scope"].(string), app) {
+				t.Fatalf("%s granted unasked: %v", app, tok["scope"])
+			}
+		})
 	}
 }

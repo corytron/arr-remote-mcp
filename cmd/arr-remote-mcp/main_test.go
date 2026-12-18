@@ -207,3 +207,53 @@ func TestServeTwoApps(t *testing.T) {
 		t.Fatal("no shutdown")
 	}
 }
+
+// A server with Bazarr beside Sonarr advertises Bazarr's scopes (no delete
+// scope: Bazarr has no delete tool) and checks Bazarr's link at start.
+func TestServeBazarr(t *testing.T) {
+	s, b := fake.New(), fake.NewBazarr()
+	defer s.Close()
+	defer b.Close()
+	cfg := testConfig(t, s)
+	cfg.Apps = append(cfg.Apps, config.AppConfig{Name: "bazarr", URL: b.URL, APIKey: fake.BazarrKey})
+	cfg.Delete = true
+	cfg.DevInsecureOwner = true
+	ctx, cancel := context.WithCancel(context.Background())
+	ready, done := make(chan string, 1), make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), ready) }()
+	var base string
+	select {
+	case a := <-ready:
+		base = "http://" + a
+	case err := <-done:
+		t.Fatalf("did not start: %v", err)
+	}
+	resp, err := http.Get(base + "/.well-known/oauth-protected-resource/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prm struct {
+		Scopes []string `json:"scopes_supported"`
+	}
+	json.NewDecoder(resp.Body).Decode(&prm)
+	resp.Body.Close()
+	if got := strings.Join(prm.Scopes, " "); got != "sonarr:read sonarr:write sonarr:delete bazarr:read bazarr:write offline_access" {
+		t.Fatalf("scopes_supported: %q", got)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for b.Count("GET /api/system/status") == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if b.Count("GET /api/system/status") == 0 {
+		t.Error("Bazarr's link was never checked")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("shutdown: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("no shutdown")
+	}
+}
