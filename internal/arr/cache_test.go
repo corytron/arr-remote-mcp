@@ -405,8 +405,10 @@ func TestWriteOutlivesItsCaller(t *testing.T) {
 		done := make(chan error, 1)
 		before := s.total()
 		go func() { done <- c.Do(ctx, method, "/command", nil, nil, nil, 5*time.Second) }()
-		for s.total() == before {
-			time.Sleep(time.Millisecond)
+		for start := time.Now(); s.total() == before; time.Sleep(time.Millisecond) {
+			if time.Since(start) > 5*time.Second {
+				t.Fatalf("%s: never reached the app", method)
+			}
 		}
 		cancel()
 		if method == http.MethodGet {
@@ -424,5 +426,13 @@ func TestWriteOutlivesItsCaller(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatalf("the write: %v", err)
 		}
+	}
+	// A caller that had already left sends nothing.
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	before := s.total()
+	err = c.Do(gone, http.MethodPost, "/command", nil, nil, nil, 5*time.Second)
+	if KindOf(err) != KindUnreachable || s.total() != before {
+		t.Fatalf("a write after its caller left: %v, %d requests", err, s.total()-before)
 	}
 }

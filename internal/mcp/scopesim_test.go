@@ -265,6 +265,9 @@ func TestScopesimTraces(t *testing.T) {
 		}
 	}
 	t.Logf("%d traces (%d calls, %d configurations), %d mismatching", len(trs), calls, len(servers), bad)
+	if calls == 0 {
+		t.Fatal("no tool call was compared")
+	}
 }
 
 // TestScopesimProbe prints, for every tool, what the real server answers a

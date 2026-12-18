@@ -261,10 +261,17 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values, out any) er
 }
 
 // Do sends one request and decodes a JSON answer into out (nil: ignore the
-// body). Any method but GET empties the read cache, and runs to its answer,
-// its timeout or the deadline of ctx: a ctx that is cancelled does not end it.
+// body). Any method but GET empties the read cache, and once sent
+// runs to its answer, its timeout or the deadline of ctx: a ctx that is
+// cancelled while it is on its way does not end it. A ctx that is already
+// done sends nothing.
 func (c *Client) Do(ctx context.Context, method, path string, q url.Values, body, out any, timeout time.Duration) error {
 	if method != http.MethodGet {
+		// A caller that has already left sends nothing: only a write
+		// that is on its way outlives its caller (below).
+		if err := ctx.Err(); err != nil {
+			return &Error{App: c.app, Kind: KindUnreachable, Detail: method + " " + path + ": " + err.Error(), Timeout: errors.Is(err, context.DeadlineExceeded)}
+		}
 		// A write empties the cache before it is sent and again when it
 		// is done, so no read that overlaps it can store a stale body.
 		c.Invalidate()

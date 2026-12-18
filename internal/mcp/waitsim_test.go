@@ -420,6 +420,9 @@ func wsDiff(tr *wsTrace, got wsGot) []string {
 		}
 		return strconv.FormatInt(*p, 10)
 	}
+	if len(tr.Want.Calls) != len(tr.Calls) || len(tr.Want.Held) != len(tr.Probes) || len(got.Calls) != len(tr.Calls) || len(got.Held) != len(tr.Probes) {
+		return []string{fmt.Sprintf("%d calls and %d probes, port %d and %d, go %d and %d", len(tr.Calls), len(tr.Probes), len(tr.Want.Calls), len(tr.Want.Held), len(got.Calls), len(got.Held))}
+	}
 	for i, w := range tr.Want.Calls {
 		g := got.Calls[i]
 		state := w.State
@@ -446,7 +449,7 @@ func wsLoad(t *testing.T) []*wsTrace {
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil || len(files) == 0 {
-		t.Skipf("no traces under %s", dir)
+		t.Fatalf("no traces under %s", dir)
 	}
 	sort.Strings(files)
 	var out []*wsTrace
