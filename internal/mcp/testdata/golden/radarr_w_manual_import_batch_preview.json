@@ -1,0 +1,47 @@
+{
+  "app": "radarr",
+  "blocked_count": 0,
+  "confirmed": false,
+  "downloads": [
+    {
+      "download_id": "RDL_blocked0002",
+      "files": [
+        {
+          "changes": [],
+          "importable": true,
+          "languages": [
+            "English"
+          ],
+          "movie_id": 8,
+          "movie_title": "Tidewater Run",
+          "path": "/downloads/complete/Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE/tidewater.run.mkv",
+          "quality": "WEBDL-2160p",
+          "rejections": [],
+          "release_group": "EXAMPLE",
+          "year": 2026
+        }
+      ]
+    },
+    {
+      "download_id": "qbit-hash-pending-0003r",
+      "files": [
+        {
+          "changes": [
+            "movie (none) → Midnight Ferry"
+          ],
+          "importable": true,
+          "languages": [
+            "English"
+          ],
+          "movie_id": 5,
+          "movie_title": "Midnight Ferry",
+          "path": "/downloads/complete/Mystery.Film.2025.1080p.mystery.release/mystery.mkv",
+          "quality": "WEBDL-1080p",
+          "rejections": [],
+          "year": 2027
+        }
+      ]
+    }
+  ],
+  "importable_count": 2
+}

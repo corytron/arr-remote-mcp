@@ -1,0 +1,15 @@
+{
+  "app": "radarr",
+  "confirmed": false,
+  "download_client": "Grabber",
+  "download_id": "RDL_failedpend04",
+  "effects": [
+    "The download and its files are deleted from the download client.",
+    "The release is not blocklisted, so Radarr may grab it again."
+  ],
+  "movie_id": 2,
+  "movie_title": "Lighthouse Letters II",
+  "size_bytes": 734003200,
+  "state": "failedPending",
+  "title": "Lighthouse.Letters.II.2022.720p"
+}

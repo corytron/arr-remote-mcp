@@ -1,0 +1,28 @@
+{
+  "app": "radarr",
+  "changes": [
+    "collection: unmonitored → monitored"
+  ],
+  "collection_id": 2,
+  "collection_title": "Paper Moons Saga",
+  "confirmed": false,
+  "effects": [
+    "Radarr adds the 2 movies of this collection that are not in the library, with the collection's own quality profile and root folder, and may search for them."
+  ],
+  "in_library": 1,
+  "missing_count": 2,
+  "missing_movies": [
+    {
+      "title": "Paper Moons: Origins",
+      "year": 2021
+    },
+    {
+      "title": "Paper Moons: Return",
+      "year": 2029
+    }
+  ],
+  "movie_count": 3,
+  "not_applied": [],
+  "target": "collection",
+  "title": "Paper Moons Saga"
+}

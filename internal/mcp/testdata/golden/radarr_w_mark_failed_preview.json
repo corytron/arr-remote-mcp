@@ -1,0 +1,34 @@
+{
+  "app": "radarr",
+  "confirmed": false,
+  "effects": [
+    "Radarr marks this grab as failed.",
+    "This release is blocklisted: Radarr will not grab it again.",
+    "Radarr searches for another release if automatic redownload is on in its settings.",
+    "If the download is still in the queue or the download client, it is not removed by this; use remove_from_queue for that."
+  ],
+  "event": {
+    "date": "2026-11-25T09:00:00Z",
+    "details": {
+      "custom_format_score": 0,
+      "download_client": "Grabber",
+      "indexer": "Indexer One",
+      "protocol": "usenet",
+      "release_group": "EXAMPLE",
+      "size_bytes": 2147483648
+    },
+    "download_id": "RDL_failedpend04",
+    "event_type": "grabbed",
+    "history_id": 5,
+    "languages": [
+      "English"
+    ],
+    "movie_id": 2,
+    "movie_title": "Lighthouse Letters II",
+    "quality": "WEBDL-720p",
+    "source_title": "Lighthouse.Letters.II.2022.720p"
+  },
+  "history_id": 5,
+  "movie_id": 2,
+  "movie_title": "Lighthouse Letters II"
+}

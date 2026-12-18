@@ -64,6 +64,17 @@ type SetMonitoredOut struct {
 	Target     string   `json:"target" jsonschema:"series, seasons or episodes"`
 	Changes    []string `json:"changes" jsonschema:"only what differs, e.g. \"season 2: unmonitored → monitored\" or \"S02E04 Title: monitored → unmonitored\" (the title is untrusted text). After a confirm: the changes as Sonarr now stores them"`
 	NotApplied []string `json:"not_applied" jsonschema:"after a confirm: planned changes that Sonarr does not show as stored; empty when all applied"`
+	// Radarr's fields: a movie, or a collection.
+	MovieID         int            `json:"movie_id,omitempty" jsonschema:"Radarr: the movie"`
+	MovieTitle      string         `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	Year            int            `json:"year,omitempty" jsonschema:"Radarr: the movie's year"`
+	CollectionID    int            `json:"collection_id,omitempty" jsonschema:"Radarr: the collection"`
+	CollectionTitle string         `json:"collection_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	MovieCount      int            `json:"movie_count,omitempty" jsonschema:"Radarr collection: movies in it"`
+	InLibrary       int            `json:"in_library,omitempty" jsonschema:"Radarr collection: of them in the library"`
+	MissingCount    int            `json:"missing_count,omitempty" jsonschema:"Radarr collection: movies not in the library, as they stood before the call"`
+	MissingMovies   []MissingMovie `json:"missing_movies,omitzero" jsonschema:"Radarr collection: at most 50 of them"`
+	Effects         []string       `json:"effects,omitzero" jsonschema:"Radarr: what the change does beyond the flag"`
 }
 
 type monitorPlan struct {
@@ -287,24 +298,27 @@ type RenameFilesIn struct {
 
 // RenameFileOut is one file the rename would change.
 type RenameFileOut struct {
-	EpisodeFileID  int    `json:"episode_file_id"`
-	SeasonNumber   int    `json:"season_number"`
-	EpisodeNumbers []int  `json:"episode_numbers"`
-	ExistingPath   string `json:"existing_path" jsonschema:"relative to the series folder; untrusted text"`
-	NewPath        string `json:"new_path" jsonschema:"relative to the series folder; untrusted text"`
+	EpisodeFileID  int    `json:"episode_file_id,omitzero"`
+	MovieFileID    int    `json:"movie_file_id,omitzero" jsonschema:"Radarr: the movie file"`
+	SeasonNumber   *int   `json:"season_number,omitempty"`
+	EpisodeNumbers []int  `json:"episode_numbers,omitzero"`
+	ExistingPath   string `json:"existing_path" jsonschema:"relative to the series or movie folder; untrusted text"`
+	NewPath        string `json:"new_path" jsonschema:"relative to the series or movie folder; untrusted text"`
 }
 
 // RenameFilesOut is the rename_files output.
 type RenameFilesOut struct {
 	AppOut
-	Confirmed bool            `json:"confirmed"`
-	SeriesID  int             `json:"series_id,omitzero"`
-	Title     string          `json:"title" jsonschema:"untrusted text"`
-	Count     int             `json:"count" jsonschema:"how many files Sonarr would rename"`
-	PlanID    string          `json:"plan_id" jsonschema:"pass this with confirm: true; the confirm is refused if the files to rename changed since this preview"`
-	Truncated bool            `json:"truncated" jsonschema:"true when count is over 500: files lists, and a confirm renames, the first 500 only"`
-	Files     []RenameFileOut `json:"files"`
-	Command   *CommandState   `json:"command,omitempty" jsonschema:"after a confirm: how the RenameFiles command stood when the call returned"`
+	Confirmed  bool            `json:"confirmed"`
+	SeriesID   int             `json:"series_id,omitzero"`
+	MovieID    int             `json:"movie_id,omitzero" jsonschema:"Radarr: the movie"`
+	MovieTitle string          `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	Title      string          `json:"title" jsonschema:"untrusted text"`
+	Count      int             `json:"count" jsonschema:"how many files the app would rename"`
+	PlanID     string          `json:"plan_id" jsonschema:"pass this with confirm: true; the confirm is refused if the files to rename changed since this preview"`
+	Truncated  bool            `json:"truncated" jsonschema:"true when count is over 500: files lists, and a confirm renames, the first 500 only"`
+	Files      []RenameFileOut `json:"files"`
+	Command    *CommandState   `json:"command,omitempty" jsonschema:"after a confirm: how the RenameFiles command stood when the call returned"`
 }
 
 // relPath keeps a path as Sonarr gives it (relative to the series folder),
@@ -394,7 +408,8 @@ func (w *writes) renameFiles(ctx context.Context, req *sdk.CallToolRequest, in R
 			nums = []int{}
 		}
 		ids = append(ids, it.EpisodeFileID)
-		out.Files = append(out.Files, RenameFileOut{EpisodeFileID: it.EpisodeFileID, SeasonNumber: it.SeasonNumber, EpisodeNumbers: nums,
+		sn := it.SeasonNumber
+		out.Files = append(out.Files, RenameFileOut{EpisodeFileID: it.EpisodeFileID, SeasonNumber: &sn, EpisodeNumbers: nums,
 			ExistingPath: relPath(s.Path, it.ExistingPath), NewPath: relPath(s.Path, it.NewPath)})
 	}
 	if !in.Confirm {

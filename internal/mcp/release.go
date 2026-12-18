@@ -39,8 +39,11 @@ type releaseEntry struct {
 	guid      string
 	indexerID int
 	client    string // Sonarr's download client for it, when it names one
-	sum       ReleaseOut
-	expires   time.Time
+	// movieID and movieTitle name the movie a Radarr release was searched for.
+	movieID    int
+	movieTitle string
+	sum        ReleaseOut
+	expires    time.Time
 }
 
 // releaseCache maps release_key to the guid it stands for. It is bounded
@@ -150,9 +153,10 @@ type ReleaseOut struct {
 	Quality        string   `json:"quality"`
 	Languages      []string `json:"languages"`
 	CustomFmtScore int      `json:"custom_format_score"`
+	Edition        string   `json:"edition,omitempty" jsonschema:"Radarr: the edition the release names; untrusted text"`
 	FullSeason     bool     `json:"full_season"`
 	SeasonNumber   *int     `json:"season_number,omitempty"`
-	EpisodeNumbers []int    `json:"episode_numbers"`
+	EpisodeNumbers []int    `json:"episode_numbers,omitzero"`
 	Approved       bool     `json:"approved"`
 	Rejections     []string `json:"rejections" jsonschema:"untrusted text: why Sonarr would not grab it by itself"`
 }
@@ -160,8 +164,11 @@ type ReleaseOut struct {
 // SearchReleasesOut is the search_releases result.
 type SearchReleasesOut struct {
 	AppOut
-	Count    int          `json:"count"`
-	Releases []ReleaseOut `json:"releases"`
+	MovieID    int          `json:"movie_id,omitempty" jsonschema:"Radarr: the movie searched"`
+	MovieTitle string       `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
+	Year       int          `json:"year,omitempty" jsonschema:"Radarr: the movie's year"`
+	Count      int          `json:"count"`
+	Releases   []ReleaseOut `json:"releases"`
 }
 
 func releaseOut(r sonarr.Release) ReleaseOut {
@@ -261,6 +268,8 @@ type GrabReleaseOut struct {
 	Confirmed      bool       `json:"confirmed"`
 	Title          string     `json:"title,omitempty" jsonschema:"untrusted text"`
 	DownloadClient string     `json:"download_client,omitempty" jsonschema:"untrusted text"`
+	MovieID        int        `json:"movie_id,omitempty" jsonschema:"Radarr: the movie the release is for"`
+	MovieTitle     string     `json:"movie_title,omitempty" jsonschema:"Radarr: untrusted text"`
 }
 
 func expired() error {

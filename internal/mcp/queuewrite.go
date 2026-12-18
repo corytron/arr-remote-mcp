@@ -39,6 +39,8 @@ type RemoveFromQueueOut struct {
 	SeriesID       int      `json:"series_id,omitempty"`
 	SeriesTitle    string   `json:"series_title,omitempty" jsonschema:"untrusted text"`
 	EpisodeNumbers []int    `json:"episode_numbers,omitempty"`
+	MovieID        int      `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle     string   `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
 	State          string   `json:"state,omitempty"`
 	SizeBytes      int64    `json:"size_bytes,omitempty"`
 	DownloadClient string   `json:"download_client,omitempty" jsonschema:"untrusted text"`
@@ -58,6 +60,8 @@ type QueueDownloadOut struct {
 	SeriesID       int      `json:"series_id,omitempty"`
 	SeriesTitle    string   `json:"series_title,omitempty" jsonschema:"untrusted text"`
 	EpisodeNumbers []int    `json:"episode_numbers,omitempty"`
+	MovieID        int      `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle     string   `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
 	State          string   `json:"state,omitempty"`
 	SizeBytes      int64    `json:"size_bytes,omitempty"`
 	DownloadClient string   `json:"download_client,omitempty" jsonschema:"untrusted text"`
@@ -68,6 +72,8 @@ type QueueDownloadOut struct {
 // RemovedDownload is one download a confirmed download_ids call removed.
 type RemovedDownload struct {
 	DownloadID     string `json:"download_id" jsonschema:"untrusted text"`
+	MovieID        int    `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle     string `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
 	RemovedRecords int    `json:"removed_records"`
 }
 
@@ -295,10 +301,12 @@ type MarkFailedIn struct {
 // MarkFailedOut is the mark_failed output.
 type MarkFailedOut struct {
 	AppOut
-	Confirmed bool          `json:"confirmed"`
-	HistoryID int           `json:"history_id"`
-	Event     *HistoryEvent `json:"event,omitempty" jsonschema:"the grabbed event, as get_history shows it"`
-	Effects   []string      `json:"effects,omitempty" jsonschema:"what marking it failed does, in plain words; show them to the user"`
+	Confirmed  bool          `json:"confirmed"`
+	HistoryID  int           `json:"history_id"`
+	MovieID    int           `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle string        `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
+	Event      *HistoryEvent `json:"event,omitempty" jsonschema:"the grabbed event, as get_history shows it"`
+	Effects    []string      `json:"effects,omitempty" jsonschema:"what marking it failed does, in plain words; show them to the user"`
 }
 
 func (w *writes) markFailed(ctx context.Context, req *sdk.CallToolRequest, in MarkFailedIn) (*sdk.CallToolResult, MarkFailedOut, error) {
@@ -386,6 +394,8 @@ type RemoveBlocklistOut struct {
 	AppOut
 	Confirmed   bool           `json:"confirmed"`
 	BlocklistID int            `json:"blocklist_id"`
+	MovieID     int            `json:"movie_id,omitempty" jsonschema:"radarr"`
+	MovieTitle  string         `json:"movie_title,omitempty" jsonschema:"radarr; untrusted text"`
 	Item        *BlocklistItem `json:"item,omitempty" jsonschema:"the blocklist item, as list_blocklist shows it"`
 	Effects     []string       `json:"effects,omitempty" jsonschema:"what removing it does, in plain words"`
 }
