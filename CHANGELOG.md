@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 2.0 beta 7 (2026-12-18)
+
+Prowlarr joins, and with it all five apps of the 2.0 plan are here: the server can now work with one Prowlarr, to see which indexers are up, failing or disabled, how each was used, and whether each reached Sonarr and Radarr, and, with writes on, to search across the indexers, run Prowlarr's app sync, and switch an indexer on or off after a preview. Nothing changes for a server without Prowlarr. After adding Prowlarr, reconnect Claude to approve it.
+
 ### Added
 - **Prowlarr (#77).** Set `ARR_MCP_PROWLARR_URL` and Prowlarr's API key and the server also works with one Prowlarr ([Adding Prowlarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-prowlarr)). `list_indexers`, `get_indexer` and `get_indexer_stats` show which indexers are up, failing or disabled and how each was used; `list_indexer_apps` shows whether each indexer reached your Sonarr and Radarr; `get_health`, `get_command` and `get_history` take `app: "prowlarr"`, and `get_overview` has a `prowlarr` section. With writes on: `search_indexers` searches across the indexers (it goes out to them, so Claude is told to use it only when you ask), `run_command` runs Prowlarr's app sync, health check and definition update, and `set_indexer_enabled` switches an indexer on or off after a preview. No indexer setting, address or key is ever shown, and nothing is grabbed through Prowlarr. The read tools were run against a real Prowlarr 3.2; the write tools were tested against a fake one.
 - **Two new permissions, `prowlarr:read` and `prowlarr:write` (#77).** Prowlarr has its own block on the consent page, with one checkbox for its write tools (ticked by default). Reconnect Claude after adding Prowlarr. It has no delete tool and no delete permission.
