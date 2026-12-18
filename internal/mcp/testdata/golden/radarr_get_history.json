@@ -1,0 +1,214 @@
+{
+  "app": "radarr",
+  "count": 11,
+  "events": [
+    {
+      "date": "2026-12-14T08:30:00Z",
+      "details": {
+        "custom_format_score": 0,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 2147483648
+      },
+      "download_id": "RDL_downloading01",
+      "event_type": "grabbed",
+      "history_id": 9,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 4,
+      "movie_title": "Desert Radio",
+      "quality": "WEBDL-1080p",
+      "source_title": "Desert.Radio.2026.1080p.WEB-DL-EXAMPLE"
+    },
+    {
+      "date": "2026-12-14T07:30:00Z",
+      "details": {
+        "custom_format_score": 0,
+        "download_client": "Grabber",
+        "indexer": "Indexer Two",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 2147483648
+      },
+      "download_id": "RDL_blocked0002",
+      "event_type": "grabbed",
+      "history_id": 8,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 8,
+      "movie_title": "Tidewater Run",
+      "quality": "WEBDL-2160p",
+      "source_title": "Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE"
+    },
+    {
+      "date": "2026-12-06T08:00:00Z",
+      "details": {
+        "indexer": "Indexer One"
+      },
+      "download_id": "RDL_m9",
+      "event_type": "ignored",
+      "history_id": 11,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 9,
+      "movie_title": "Harvest Signals",
+      "quality": "HDTV-720p",
+      "source_title": "Harvest.Signals.2020.720p"
+    },
+    {
+      "date": "2026-12-05T08:00:00Z",
+      "details": {},
+      "event_type": "file_renamed",
+      "history_id": 10,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 1,
+      "movie_title": "The Lighthouse Letters",
+      "quality": "Bluray-1080p",
+      "source_title": "The.Lighthouse.Letters.2019.1080p.BluRay-EXAMPLE"
+    },
+    {
+      "date": "2026-12-01T08:00:00Z",
+      "details": {
+        "reason": "Manual",
+        "size_bytes": 1073741824
+      },
+      "event_type": "file_deleted",
+      "history_id": 7,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 6,
+      "movie_title": "Copper Hill",
+      "quality": "WEBDL-1080p",
+      "source_title": "Copper.Hill.2018.mkv"
+    },
+    {
+      "date": "2026-11-25T12:00:00Z",
+      "details": {
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "message": "Download failed: par2 repair failed",
+        "release_group": "EXAMPLE",
+        "size_bytes": 734003200
+      },
+      "download_id": "RDL_failedpend04",
+      "event_type": "failed",
+      "history_id": 6,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "quality": "WEBDL-720p",
+      "source_title": "Lighthouse.Letters.II.2022.720p"
+    },
+    {
+      "date": "2026-11-25T09:00:00Z",
+      "details": {
+        "custom_format_score": 0,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 2147483648
+      },
+      "download_id": "RDL_failedpend04",
+      "event_type": "grabbed",
+      "history_id": 5,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "quality": "WEBDL-720p",
+      "source_title": "Lighthouse.Letters.II.2022.720p"
+    },
+    {
+      "date": "2026-11-20T10:00:00Z",
+      "details": {
+        "imported_path": "/movies/Paper Moons (2024)/Paper Moons (2024).mkv",
+        "release_group": "EXAMPLE"
+      },
+      "download_id": "RDL_m3",
+      "event_type": "imported",
+      "history_id": 4,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 3,
+      "movie_title": "Paper Moons",
+      "quality": "WEBDL-720p",
+      "source_title": "Paper.Moons.2024.720p.WEB-DL-EXAMPLE"
+    },
+    {
+      "date": "2026-11-20T09:00:00Z",
+      "details": {
+        "custom_format_score": 0,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 2147483648
+      },
+      "download_id": "RDL_m3",
+      "event_type": "grabbed",
+      "history_id": 3,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 3,
+      "movie_title": "Paper Moons",
+      "quality": "WEBDL-720p",
+      "source_title": "Paper.Moons.2024.720p.WEB-DL-EXAMPLE"
+    },
+    {
+      "date": "2026-11-01T11:00:00Z",
+      "details": {
+        "custom_format_score": 120,
+        "download_client": "Grabber",
+        "imported_path": "/movies/The Lighthouse Letters (2019)/The Lighthouse Letters (2019).mkv",
+        "release_group": "EXAMPLE",
+        "size_bytes": 8589934592
+      },
+      "download_id": "RDL_m1",
+      "event_type": "imported",
+      "history_id": 2,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 1,
+      "movie_title": "The Lighthouse Letters",
+      "quality": "Bluray-1080p",
+      "source_title": "The.Lighthouse.Letters.2019.1080p.BluRay-EXAMPLE"
+    },
+    {
+      "date": "2026-11-01T10:00:00Z",
+      "details": {
+        "custom_format_score": 0,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 2147483648
+      },
+      "download_id": "RDL_m1",
+      "event_type": "grabbed",
+      "history_id": 1,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 1,
+      "movie_title": "The Lighthouse Letters",
+      "quality": "Bluray-1080p",
+      "source_title": "The.Lighthouse.Letters.2019.1080p.BluRay-EXAMPLE"
+    }
+  ],
+  "total": 11
+}

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/corytron/arr-remote-mcp/internal/arr"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	"github.com/corytron/arr-remote-mcp/test/fake"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -138,9 +139,9 @@ func TestToolCallLogHasBytes(t *testing.T) {
 // lookupRig serves lookup_series over a plain Sonarr stand-in.
 func lookupRig(t *testing.T, lookup http.HandlerFunc) (*sdk.ClientSession, *atomic.Int32) {
 	t.Helper()
-	oldWait := sonarr.RetryWait
-	sonarr.RetryWait = 5 * time.Millisecond
-	t.Cleanup(func() { sonarr.RetryWait = oldWait })
+	oldWait := arr.RetryWait
+	arr.RetryWait = 5 * time.Millisecond
+	t.Cleanup(func() { arr.RetryWait = oldWait })
 	var hits atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)

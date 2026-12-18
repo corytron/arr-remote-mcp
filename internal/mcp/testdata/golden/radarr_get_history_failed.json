@@ -1,0 +1,48 @@
+{
+  "app": "radarr",
+  "count": 2,
+  "events": [
+    {
+      "date": "2026-11-25T12:00:00Z",
+      "details": {
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "message": "Download failed: par2 repair failed",
+        "release_group": "EXAMPLE",
+        "size_bytes": 734003200
+      },
+      "download_id": "RDL_failedpend04",
+      "event_type": "failed",
+      "history_id": 6,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "quality": "WEBDL-720p",
+      "source_title": "Lighthouse.Letters.II.2022.720p"
+    },
+    {
+      "date": "2026-11-25T09:00:00Z",
+      "details": {
+        "custom_format_score": 0,
+        "download_client": "Grabber",
+        "indexer": "Indexer One",
+        "protocol": "usenet",
+        "release_group": "EXAMPLE",
+        "size_bytes": 2147483648
+      },
+      "download_id": "RDL_failedpend04",
+      "event_type": "grabbed",
+      "history_id": 5,
+      "languages": [
+        "English"
+      ],
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "quality": "WEBDL-720p",
+      "source_title": "Lighthouse.Letters.II.2022.720p"
+    }
+  ],
+  "total": 2
+}

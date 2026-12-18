@@ -1,0 +1,38 @@
+{
+  "app": "radarr",
+  "count": 3,
+  "kind": "missing",
+  "movies": [
+    {
+      "in_cinemas": "2026-12-18T00:00:00Z",
+      "is_available": true,
+      "minimum_availability": "inCinemas",
+      "movie_id": 4,
+      "status": "inCinemas",
+      "title": "Desert Radio",
+      "year": 2026
+    },
+    {
+      "digital_release": "2022-07-01T00:00:00Z",
+      "in_cinemas": "2022-04-01T00:00:00Z",
+      "is_available": true,
+      "minimum_availability": "announced",
+      "movie_id": 2,
+      "status": "released",
+      "title": "Lighthouse Letters II",
+      "year": 2022
+    },
+    {
+      "digital_release": "2026-12-20T00:00:00Z",
+      "in_cinemas": "2026-09-20T00:00:00Z",
+      "is_available": true,
+      "minimum_availability": "released",
+      "movie_id": 8,
+      "status": "released",
+      "title": "Tidewater Run",
+      "year": 2026
+    }
+  ],
+  "page": 1,
+  "total": 3
+}

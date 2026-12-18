@@ -238,7 +238,7 @@ func TestSonarrErrorsMapToCodes(t *testing.T) {
 	if code(err) != CodeSonarrError || strings.Contains(err.Error(), "decode") {
 		t.Fatalf("garbage: %v", err)
 	}
-	_, out, err := client("http://127.0.0.1:1", fake.Key).getHealth(ctx, nil, struct{}{})
+	_, out, err := client("http://127.0.0.1:1", fake.Key).getHealth(ctx, nil, AppIn{})
 	if err != nil || out.Sonarr.Reachable || out.Sonarr.Error != "unreachable" || out.Issues == nil {
 		t.Fatalf("health unreachable: %v %+v", err, out)
 	}

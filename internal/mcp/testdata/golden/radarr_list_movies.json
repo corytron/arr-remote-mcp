@@ -1,0 +1,88 @@
+{
+  "count": 9,
+  "movies": [
+    {
+      "has_file": true,
+      "monitored": true,
+      "movie_id": 6,
+      "size_bytes": 21474836480,
+      "status": "released",
+      "title": "Copper Hill",
+      "year": 2018
+    },
+    {
+      "has_file": false,
+      "monitored": true,
+      "movie_id": 4,
+      "size_bytes": 0,
+      "status": "inCinemas",
+      "title": "Desert Radio",
+      "year": 2026
+    },
+    {
+      "has_file": false,
+      "monitored": false,
+      "movie_id": 7,
+      "size_bytes": 0,
+      "status": "released",
+      "title": "Glass Orchard",
+      "year": 2023
+    },
+    {
+      "has_file": true,
+      "monitored": true,
+      "movie_id": 9,
+      "size_bytes": 1610612736,
+      "status": "released",
+      "title": "Harvest Signals",
+      "year": 2020
+    },
+    {
+      "has_file": true,
+      "monitored": true,
+      "movie_id": 1,
+      "size_bytes": 8589934592,
+      "status": "released",
+      "title": "The Lighthouse Letters",
+      "year": 2019
+    },
+    {
+      "has_file": false,
+      "monitored": true,
+      "movie_id": 2,
+      "size_bytes": 0,
+      "status": "released",
+      "title": "Lighthouse Letters II",
+      "year": 2022
+    },
+    {
+      "has_file": false,
+      "monitored": false,
+      "movie_id": 5,
+      "size_bytes": 0,
+      "status": "announced",
+      "title": "Midnight Ferry",
+      "year": 2027
+    },
+    {
+      "has_file": true,
+      "monitored": true,
+      "movie_id": 3,
+      "size_bytes": 3221225472,
+      "status": "released",
+      "title": "Paper Moons",
+      "year": 2024
+    },
+    {
+      "has_file": false,
+      "monitored": true,
+      "movie_id": 8,
+      "size_bytes": 0,
+      "status": "released",
+      "title": "Tidewater Run",
+      "year": 2026
+    }
+  ],
+  "total": 9,
+  "truncated": false
+}

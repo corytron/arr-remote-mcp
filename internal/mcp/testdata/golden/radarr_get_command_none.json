@@ -1,0 +1,13 @@
+{
+  "app": "radarr",
+  "commands": [
+    {
+      "command_id": 703,
+      "name": "RescanMovie",
+      "queued": "2026-12-14T12:00:00Z",
+      "result": "unknown",
+      "status": "queued"
+    }
+  ],
+  "count": 1
+}

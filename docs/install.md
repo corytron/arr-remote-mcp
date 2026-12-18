@@ -22,6 +22,7 @@ Every name and address in this guide is a placeholder: `192.0.2.8` stands for th
 - [Part 6. Enrol your passkey](#part-6-enrol-your-passkey)
 - [Part 7. Connect Claude](#part-7-connect-claude)
 - [Part 8. Using it](#part-8-using-it)
+- [Adding Radarr](#adding-radarr)
 - [Part 9. Sessions and revoking](#part-9-sessions-and-revoking)
 - [10. Updating](#10-updating)
 - [11. Uninstalling](#11-uninstalling)
@@ -212,8 +213,9 @@ You should now see `arr-remote-mcp` under **Apps > Installed**, first `Deploying
 | image tag and digest | the tag and `@sha256:…` from the release notes | Tags are never moved, so the tag alone always gets the same image; the digest is a stricter pin. |
 | the published port | `<address>:8921:8080`, for example `192.0.2.8:8921:8080` | Publishes the server on port 8921 of that address only. With Cloudflare Tunnel on the same host, use its LAN address; with a VPN to a VPS (Part 5 B), the address on that VPN. Avoid `0.0.0.0` (every address). |
 | `ARR_MCP_PUBLIC_URL` | `https://` plus the public name, nothing after it | The address Claude and your browser use. It is the OAuth issuer and the passkey's site name: changing it later means enrolling a new passkey and reconnecting Claude. |
-| `ARR_MCP_SONARR_URL` | Sonarr as the container sees it (Part 1, Step 2) | Required. |
+| `ARR_MCP_SONARR_URL` | Sonarr as the container sees it (Part 1, Step 2) | Required, unless the server is for Radarr alone: it needs at least one app. |
 | `ARR_MCP_SONARR_API_KEY` or `ARR_MCP_SONARR_API_KEY_FILE` | the key, or the path of a file holding it | One is required. The file wins when both are set. The server never logs the key and removes an environment value from its own environment once read. A blank key, or one with spaces or control characters, stops the server at start. |
+| `ARR_MCP_RADARR_URL`, and `ARR_MCP_RADARR_API_KEY` or `ARR_MCP_RADARR_API_KEY_FILE` | optional: Radarr as the container sees it, and its key | Adds Radarr's read tools ([Adding Radarr](#adding-radarr)). Give both or neither: a URL without a key, or a key without a URL, stops the server at start. |
 | `ARR_MCP_ENABLE_WRITES` | `true` (default) | `false` turns off `add_series`, `run_command` and `manual_import` and the `sonarr:write` scope. |
 | `ARR_MCP_ENABLE_DELETE` | `false` (default) | `true` turns on `delete_series` and the `sonarr:delete` scope (Part 8). The log says at start, at WARN, when it is on. |
 | `ARR_MCP_TRUSTED_PROXY_HEADER`, `ARR_MCP_TRUSTED_PROXY_CIDRS` | empty for now | Filled in Part 5. |
@@ -567,6 +569,26 @@ A library-wide search (no series named) hits every indexer; Claude is told not t
 
 For a scheduled Claude task, set the read tools to **Always allow** in the connector's settings (a scheduled task cannot wait for your click), and leave the write tools on **Needs approval** so Claude asks you before each one. This release has no change feed; a routine can ask for `list_stuck_imports` or `get_health` and tell you about what it finds.
 
+## Adding Radarr
+
+Optional. From 2.0 beta 3 the same server can also read one Radarr: the movie library and its collections, Radarr's health, queue and stuck imports, calendar, wanted movies, history and blocklist. **Radarr is read only for now**: nothing here adds, searches for, imports or deletes a movie.
+
+1. **Get Radarr's API key:** in Radarr, **Settings → General → Security → API Key**. As with Sonarr, it is full access to Radarr, so give it to the container as a file where you can.
+2. **Add two settings** (Part 3, "Changing a value later"): `ARR_MCP_RADARR_URL`, Radarr as the container sees it (the rules of Part 1, Step 2 apply: `http://192.0.2.8:7878`, never `localhost`), and `ARR_MCP_RADARR_API_KEY_FILE` (or `ARR_MCP_RADARR_API_KEY`). In the Compose template they are the commented Radarr lines.
+3. **Restart the container.** The log says `radarr reachable` with Radarr's version, and the **Connected apps** page shows a second tile.
+4. **Reconnect Claude.** A connection made before Radarr was added keeps what it was granted and nothing more, so Radarr's tools answer `insufficient_scope` until you reconnect: in Claude, disconnect the connector and connect it again (Part 7). The consent page now has a block for each app; approve it. Then start a new chat, because a chat keeps the tool list it started with.
+
+What changes for Claude with two apps:
+
+- **Tools that both apps have take `app`** (`sonarr` or `radarr`): `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist` and `parse_release`. With one app configured, `app` is optional.
+- **Four tools are Radarr's own:** `list_movies`, `get_movie`, `lookup_movie` and `list_collections`.
+- **`get_overview` reports on both**, one section per app. An app that the connection was not granted is named in `not_granted` and nothing else about it is returned.
+- Movies are named by Radarr's numeric `movie_id`, series by Sonarr's `series_id`; the server refuses an id sent to the wrong app.
+
+`ARR_MCP_ENABLE_WRITES` and `ARR_MCP_ENABLE_DELETE` are switches for the whole server. Today they only matter for Sonarr; when Radarr's write tools arrive they will cover those too.
+
+To run the server for Radarr alone, leave out the Sonarr lines.
+
 ## Part 9. Sessions and revoking
 
 Open `https://arr-mcp.example.net/sessions` (sign in with your passkey). The **Connected apps** page shows (§3.2):
@@ -660,7 +682,9 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 |---|---|---|
 | Container | It starts and stops by itself, and the log shows nothing | Check the YAML or compose file for two settings on one line or a setting listed twice (the later one wins), and that the image tag exists. |
 | Siri, Apple Passwords or an authenticator app | It asks for a "setup key" or offers to add a verification code | Wrong place. The one-time setup code is typed into the server's **Set up your passkey** page only (Part 6). |
-| Log, at start | `configuration error: ARR_MCP_PUBLIC_URL is required` (or `ARR_MCP_SONARR_URL is required`) | The line is missing or empty. Fill it in (Part 3). |
+| Log, at start | `configuration error: ARR_MCP_PUBLIC_URL is required` | The line is missing or empty. Fill it in (Part 3). |
+| Log, at start | `configuration error: no app is configured: set ARR_MCP_SONARR_URL or ARR_MCP_RADARR_URL, with its API key` | The server needs at least one app. Fill in Sonarr's URL and key (Part 3), or Radarr's. |
+| Log, at start | `configuration error: ARR_MCP_RADARR_URL is required: Radarr has an API key but no URL` (or the same for Sonarr) | A key was given for an app that has no URL. Add the URL, or remove the key lines. |
 | Log, at start | `configuration error: ARR_MCP_PUBLIC_URL must be an https origin without a path` | It must be exactly `https://arr-mcp.example.net`: `https`, no `/mcp`, no trailing path. |
 | Log, at start | `configuration error: ARR_MCP_SONARR_URL must be an http(s) URL such as http://192.0.2.8:8989, with no query or credentials` | Use `http://host:port`, optionally with a URL base after it (Part 1, Step 2). |
 | Log, at start | `configuration error: ARR_MCP_SONARR_API_KEY or ARR_MCP_SONARR_API_KEY_FILE is required` | The key line is missing or empty. Paste the key from Part 1, Step 1, or point the file variable at a file. |
@@ -685,6 +709,8 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 | Log, ERROR | `oauth: …` with a database error | The data folder could not be written: a full disk or a storage problem. |
 | Claude's answer | `sonarr_unreachable` | The server cannot reach Sonarr at `ARR_MCP_SONARR_URL`. Remember the URL is resolved inside the container (Part 1, Step 2): `localhost` is wrong. Check Sonarr is running and the port is published, and that the container and Sonarr share a network. |
 | Claude's answer | `sonarr_unauthorized` | Sonarr refused the key: it is wrong, or was regenerated. Copy it again from Sonarr (Part 1, Step 1) and update the server (Part 3). |
+| Claude's answer | `radarr_unreachable`, `radarr_unauthorized`, `radarr_error` | The same three, for Radarr: check `ARR_MCP_RADARR_URL` and Radarr's key. |
+| Claude's answer | `insufficient_scope`, "This connection was not granted radarr:read" | Claude was connected before Radarr was added, or Radarr was not approved. Disconnect and reconnect the connector in Claude and approve Radarr on the consent page ([Adding Radarr](#adding-radarr)). |
 | Claude's answer | `sonarr_error` or `sonarr_rejected` | Sonarr answered with an error, or refused what was asked (for example, a series that is already added). The message carries Sonarr's reason. |
 | Claude's answer | `not_found` or `invalid_input` | The id, `download_id`, name or a value does not exist or does not fit. The message says which; ask Claude to list it again. |
 | Claude's answer | `insufficient_scope` | The connection lacks the permission the tool needs. Disconnect and reconnect the connector and tick the box (Part 7). |
@@ -711,8 +737,8 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 
 ## 14. Limits
 
-- **One owner, one Sonarr.** No multiple users and no several Sonarr instances.
-- **Sonarr only.** No Radarr, Lidarr or the other *arr apps.
+- **One owner, one Sonarr, one Radarr.** No multiple users and no several instances of an app.
+- **Sonarr, and Radarr read only.** Radarr's writes (adding a movie, searching, importing) are a later step, and so are Prowlarr, Bazarr and Profilarr ([the plan](multi-app.md)). No Lidarr or Readarr.
 - **No Sonarr settings.** It cannot edit series, quality profiles, indexers, download clients, import lists or Sonarr's UI settings, rename or move files, or run Sonarr updates or backups. Adding a series, running allowlisted commands, importing a stuck download and (when on) deleting a series are the only changes.
 - **No deleting episode files.** `delete_series` removes a series, and its files with it only when you ask; there is no tool to delete a single episode file.
 - **Sonarr v4 and v5 through `/api/v3`.** Sonarr v3 is untested.

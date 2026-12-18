@@ -1,0 +1,35 @@
+{
+  "app": "radarr",
+  "count": 2,
+  "downloads": [
+    {
+      "download_id": "RDL_blocked0002",
+      "count": 1,
+      "files": [
+        {
+          "path": "/downloads/complete/Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE/tidewater.run.mkv",
+          "relative_path": "tidewater.run.mkv",
+          "size_bytes": 4294967296,
+          "movie_id": 8,
+          "movie_title": "Tidewater Run",
+          "year": 2026,
+          "quality": "WEBDL-2160p",
+          "languages": [
+            "English"
+          ],
+          "release_group": "EXAMPLE",
+          "custom_format_score": 0,
+          "rejections": [],
+          "importable": true
+        }
+      ]
+    },
+    {
+      "download_id": "qbit-hash-pending-0003r",
+      "error": {
+        "code": "radarr_error",
+        "message": "Radarr returned an error."
+      }
+    }
+  ]
+}

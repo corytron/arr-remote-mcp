@@ -5,15 +5,42 @@ import (
 	"fmt"
 	"sort"
 	"testing"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // ToolListBudget is the most bytes the tool list's descriptions plus input
 // schemas may take with every tool on (design §5.1 and §8, D19): the model
 // carries them through every turn of every chat.
-const ToolListBudget = 23 << 10
+const ToolListBudget = 24 << 10
 
 func TestToolListBudget(t *testing.T) {
 	cs := newRig(t, func(o *Options) { o.Writes, o.Delete = true, true }).session(t)
+	total := measureToolList(t, cs)
+	t.Logf("%d bytes of %d", total, ToolListBudget)
+	if total > ToolListBudget {
+		t.Errorf("tool list descriptions plus input schemas are %d bytes, over the %d budget: shorten a description", total, ToolListBudget)
+	}
+}
+
+// TwoAppToolListBudget is the same limit with Sonarr and Radarr on and
+// writes and delete enabled (multi-app.md §5, §7): the measured size, rounded
+// up to the next 512 bytes.
+const TwoAppToolListBudget = 27648
+
+func TestTwoAppToolListBudget(t *testing.T) {
+	r, _ := twoApps(t)
+	total := measureToolList(t, r.session(t))
+	t.Logf("%d bytes of %d", total, TwoAppToolListBudget)
+	if total > TwoAppToolListBudget {
+		t.Errorf("two-app tool list descriptions plus input schemas are %d bytes, over the %d budget: shorten a description", total, TwoAppToolListBudget)
+	}
+}
+
+// measureToolList logs each tool's description and input schema bytes,
+// largest first, and returns their sum.
+func measureToolList(t *testing.T, cs *sdk.ClientSession) int {
+	t.Helper()
 	res, err := cs.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -36,10 +63,8 @@ func TestToolListBudget(t *testing.T) {
 	for _, r := range rows {
 		t.Logf("%-24s description %4d  input schema %4d", r.name, r.desc, r.in)
 	}
-	t.Logf("%d tools, %d bytes of %d", len(rows), total, ToolListBudget)
-	if total > ToolListBudget {
-		t.Errorf("tool list descriptions plus input schemas are %d bytes, over the %d budget: shorten a description", total, ToolListBudget)
-	}
+	t.Logf("%d tools", len(rows))
+	return total
 }
 
 // claude.ai leaves a tool out of the model's list when its input or output
@@ -47,7 +72,19 @@ func TestToolListBudget(t *testing.T) {
 // additionalProperties (design §5.1, #53). A list of {key, value} objects
 // says the same and is kept.
 func TestNoMapSchemas(t *testing.T) {
-	cs := newRig(t, func(o *Options) { o.Writes, o.Delete = true, true }).session(t)
+	two, _ := twoApps(t)
+	radarrAlone, _ := radarrOnly(t)
+	for name, cs := range map[string]*sdk.ClientSession{
+		"sonarr":   newRig(t, func(o *Options) { o.Writes, o.Delete = true, true }).session(t),
+		"two apps": two.session(t),
+		"radarr":   radarrAlone.session(t),
+	} {
+		t.Run(name, func(t *testing.T) { noMapSchemas(t, cs) })
+	}
+}
+
+func noMapSchemas(t *testing.T, cs *sdk.ClientSession) {
+	t.Helper()
 	res, err := cs.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)

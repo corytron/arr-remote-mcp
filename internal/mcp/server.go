@@ -8,17 +8,22 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	"github.com/corytron/arr-remote-mcp/internal/web"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// RequiredScope is the scope /mcp demands (a token with only offline_access
-// is refused with 403 insufficient_scope).
+// RequiredScope is the scope /mcp demands on a Sonarr-only server. In
+// general /mcp demands at least one configured app's read scope
+// (multi-app.md §4): a token with only offline_access is refused with 403
+// insufficient_scope.
 const RequiredScope = oauth.ScopeRead
 
 // DefaultResponseWait is how long a call waits for a Sonarr command before
@@ -28,8 +33,10 @@ const DefaultResponseWait = 80 * time.Second
 
 // Options configures Handler.
 type Options struct {
-	// Sonarr is the API client every tool calls.
+	// Sonarr and Radarr are the API clients of the configured apps; nil means
+	// the app is off. At least one is required (multi-app.md §3).
 	Sonarr *sonarr.Client
+	Radarr *radarr.Client
 	// Verify checks an access token (oauth.Server.Verify).
 	Verify func(token string) (oauth.TokenInfo, error)
 	// Resource is the exact MCP URL, e.g. https://arr-mcp.example.net/mcp.
@@ -66,8 +73,8 @@ func MetadataURLFor(resource string) (string, error) {
 // Handler returns the /mcp handler: streamable HTTP behind RequireBearerToken,
 // with cross-origin protection on. Mount it at the path of Options.Resource.
 func Handler(o Options) (http.Handler, error) {
-	if o.Sonarr == nil || o.Verify == nil {
-		return nil, errors.New("mcp: Sonarr and Verify are required")
+	if (o.Sonarr == nil && o.Radarr == nil) || o.Verify == nil {
+		return nil, errors.New("mcp: an app and Verify are required")
 	}
 	if o.MetadataURL == "" {
 		m, err := MetadataURLFor(o.Resource)
@@ -98,8 +105,92 @@ func Handler(o Options) (http.Handler, error) {
 		return &auth.TokenInfo{Scopes: ti.Scopes, Expiration: ti.Expiration, UserID: ti.UserID,
 			Extra: map[string]any{"client_id": ti.ClientID}}, nil
 	}
-	protected := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{ResourceMetadataURL: o.MetadataURL, Scopes: []string{RequiredScope}})(h)
-	return http.NewCrossOriginProtection().Handler(protected), nil
+	// The SDK's check wants every listed scope; this endpoint wants one of
+	// them (multi-app.md §4). So the SDK verifies the token, needRead checks
+	// the scope, and challengeScope names the read scopes in the 401.
+	reads := o.apps().readScopes()
+	protected := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{ResourceMetadataURL: o.MetadataURL})(needRead(reads, o.MetadataURL, h))
+	return http.NewCrossOriginProtection().Handler(challengeScope(reads, protected)), nil
+}
+
+// apps lists the configured apps in display order.
+func (o Options) apps() appSet {
+	var a appSet
+	if o.Sonarr != nil {
+		a = append(a, AppSonarr)
+	}
+	if o.Radarr != nil {
+		a = append(a, AppRadarr)
+	}
+	return a
+}
+
+// readScopes are the read scopes of the configured apps.
+func (a appSet) readScopes() []string {
+	out := make([]string, 0, len(a))
+	for _, app := range a {
+		out = append(out, oauth.Scope(app, "read"))
+	}
+	return out
+}
+
+// needRead refuses a verified token that holds none of the read scopes,
+// with the 403 and challenge the SDK writes for a missing scope (RFC 6750 §3.1).
+func needRead(reads []string, metadataURL string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ti := auth.TokenInfoFromContext(r.Context())
+		if ti != nil && slices.ContainsFunc(reads, func(sc string) bool { return slices.Contains(ti.Scopes, sc) }) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Add("WWW-Authenticate", fmt.Sprintf("Bearer error=%q, resource_metadata=%q, scope=%q", "insufficient_scope", metadataURL, strings.Join(reads, " ")))
+		http.Error(w, "insufficient scope", http.StatusForbidden)
+	})
+}
+
+// challengeScope adds scope="..." to the Bearer challenge of a 401, so a
+// client knows which scopes to ask for: the read scope of every configured
+// app (multi-app.md §4).
+func challengeScope(reads []string, next http.Handler) http.Handler {
+	scope := fmt.Sprintf(", scope=%q", strings.Join(reads, " "))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&challengeWriter{ResponseWriter: w, scope: scope}, r)
+	})
+}
+
+type challengeWriter struct {
+	http.ResponseWriter
+	scope string
+	done  bool
+}
+
+func (c *challengeWriter) WriteHeader(code int) {
+	if !c.done && code == http.StatusUnauthorized {
+		h := c.Header()
+		if v := h.Get("WWW-Authenticate"); strings.HasPrefix(v, "Bearer") && !strings.Contains(v, "scope=") {
+			if v == "Bearer" {
+				h.Set("WWW-Authenticate", "Bearer "+strings.TrimPrefix(c.scope, ", "))
+			} else {
+				h.Set("WWW-Authenticate", v+c.scope)
+			}
+		}
+	}
+	c.done = true
+	c.ResponseWriter.WriteHeader(code)
+}
+
+func (c *challengeWriter) Write(b []byte) (int, error) {
+	c.done = true
+	return c.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the real writer (flush, deadlines).
+func (c *challengeWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
+
+func (c *challengeWriter) Flush() {
+	if f, ok := c.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // NewServer builds the SDK server with the tools of design §5 registered
@@ -121,26 +212,46 @@ func NewServer(o Options) *sdk.Server {
 		"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how Sonarr reads a release name. " +
 		"For a general \"what is going on\" question start with get_overview: one call covers health, the queue, stuck imports, upcoming " +
 		"episodes and wanted counts. Where a tool takes several downloads (download_ids, downloads), pass them in one call instead of one call each. "
-	if o.Writes {
+	if apps := o.apps(); apps.multi() {
+		// More than Sonarr alone (multi-app.md §5.1): say which apps, and how
+		// a call picks one.
+		var parts []string
+		if apps.has(AppSonarr) {
+			parts = append(parts, "one Sonarr instance (the TV library and every episode)")
+		}
+		if apps.has(AppRadarr) {
+			parts = append(parts, "one Radarr instance (the movie library and its collections)")
+		}
+		instr = "View of " + strings.Join(parts, " and ") + ": for each, the calendar, what is missing or below its cutoff, the download " +
+			"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how an app reads a release name. "
+		if len(apps) > 1 {
+			instr += "A tool that serves both takes app (sonarr or radarr): TV is sonarr, movies are radarr. Ids belong to one app: " +
+				"series_id and episode_id are Sonarr's, movie_id is Radarr's, and a queue, history, blocklist or command id means nothing in the other app. "
+		}
+		instr += "For a general \"what is going on\" question start with get_overview: one call covers every app's health, queue, stuck imports, " +
+			"what is coming up and wanted counts. Where a tool takes several downloads (download_ids, downloads), pass them in one call instead of one call each. "
+	}
+	if o.Writes && o.Sonarr != nil {
 		instr += "It can add and edit series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
 			"rename files, only when the user asks (preview first). "
 	}
-	if o.Delete {
+	if o.Delete && o.Sonarr != nil {
 		instr += "It can delete a series, only after the user says yes to the preview's question. "
 	}
 	s := sdk.NewServer(&sdk.Implementation{Name: "arr-remote-mcp", Title: "Arr", Version: o.Version,
 		WebsiteURL: "https://github.com/corytron/arr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
-		Instructions: instr + untrustedNote,
+		Instructions: instr + o.apps().untrustedNote(),
 	})
 	// The first is outermost: timing, then the deadline, then the recovery.
-	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now), toolDeadline(), toolRecovery(o.Log))
-	(&reads{c: o.Sonarr, log: o.Log}).register(s)
-	if o.Writes || o.Delete {
+	apps := o.apps()
+	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now), toolDeadline(), toolRecovery(o.Log), toolScope(apps))
+	(&reads{c: o.Sonarr, rc: o.Radarr, apps: apps, log: o.Log}).register(s)
+	if (o.Writes || o.Delete) && apps.has(AppSonarr) {
 		bg := o.Background
 		if bg == nil {
 			bg = context.Background()
 		}
-		w := &writes{c: o.Sonarr, log: o.Log, locks: newKeyLocks(), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(o.Now)}
+		w := &writes{c: o.Sonarr, log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
 		w.register(s, o.Writes, o.Delete)
 	}
 	return s

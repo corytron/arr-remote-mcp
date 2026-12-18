@@ -1,0 +1,16 @@
+{
+  "count": 1,
+  "movies": [
+    {
+      "has_file": false,
+      "monitored": true,
+      "movie_id": 4,
+      "size_bytes": 0,
+      "status": "inCinemas",
+      "title": "Desert Radio",
+      "year": 2026
+    }
+  ],
+  "total": 2,
+  "truncated": true
+}

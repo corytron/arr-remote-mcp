@@ -34,16 +34,59 @@ const CSPAssets = "style-src 'self'; img-src 'self'"
 type Site struct {
 	Version string // build version, shown in the footer and strip
 	Host    string // public hostname, shown in the top bar
-	// Sonarr reports the last link check; nil hides the tile.
-	Sonarr func() SonarrLink
+	// Apps are the configured apps, one status tile each (multi-app.md §8).
+	Apps   []AppTile
 	Writes bool // ARR_MCP_ENABLE_WRITES (D7)
 	Delete bool // ARR_MCP_ENABLE_DELETE (D8)
 }
 
-// SonarrLink is what the pages show about the Sonarr connection.
-type SonarrLink struct {
-	OK      bool   // Sonarr answered the last check
-	Version string // Sonarr's version, when known
+// AppTile is one configured app on the owner pages.
+type AppTile struct {
+	Name  string // "sonarr"
+	Title string // "Sonarr"
+	// Link reports the app's last link check.
+	Link func() AppLink
+}
+
+// AppLink is what the pages show about the connection to an app.
+type AppLink struct {
+	OK      bool   // the app answered the last check
+	Version string // the app's version, when known
+}
+
+// AppTitles names the configured apps: "Sonarr", "Sonarr and Radarr",
+// "Sonarr, Radarr and Bazarr". With none it is "the apps it connects to".
+func (s Site) AppTitles() string {
+	t := make([]string, 0, len(s.Apps))
+	for _, a := range s.Apps {
+		t = append(t, a.Title)
+	}
+	return JoinAnd(t, "the apps it connects to")
+}
+
+// JoinAnd joins names as prose; none is the text for an empty list.
+func JoinAnd(names []string, none string) string {
+	switch len(names) {
+	case 0:
+		return none
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// LinkState is the top bar's dot: "live" when every app answered its last
+// check, "off" when one did not, "" with no app.
+func (s Site) LinkState() string {
+	if len(s.Apps) == 0 {
+		return ""
+	}
+	for _, a := range s.Apps {
+		if a.Link == nil || !a.Link().OK {
+			return "off"
+		}
+	}
+	return "live"
 }
 
 // asset is one embedded static file.
@@ -238,17 +281,32 @@ var chipLabels = map[string]string{
 	"sonarr:read":    "Read",
 	"sonarr:write":   "Add, search, grab, import",
 	"sonarr:delete":  "Delete series",
+	"radarr:read":    "Read",
 	"offline_access": "Stay connected",
 }
 
+// scopeChips labels a grant's scopes. When the grant covers more than one
+// app, each label is its app and what it may do ("Sonarr: write"), so the
+// scopes read grouped by app and stay short (multi-app.md §8).
 func scopeChips(scope string) []chip {
+	fields := strings.Fields(scope)
+	apps := map[string]bool{}
+	for _, sc := range fields {
+		if app, _, ok := strings.Cut(sc, ":"); ok {
+			apps[app] = true
+		}
+	}
 	var out []chip
-	for _, sc := range strings.Fields(scope) {
+	for _, sc := range fields {
 		l := chipLabels[sc]
 		if l == "" {
 			l = sc
 		}
-		out = append(out, chip{Name: sc, Label: l, Warn: sc == "sonarr:write" || sc == "sonarr:delete"})
+		app, verb, ok := strings.Cut(sc, ":")
+		if ok && len(apps) > 1 && chipLabels[sc] != "" {
+			l = strings.ToUpper(app[:1]) + app[1:] + ": " + verb
+		}
+		out = append(out, chip{Name: sc, Label: l, Warn: ok && (verb == "write" || verb == "delete")})
 	}
 	return out
 }

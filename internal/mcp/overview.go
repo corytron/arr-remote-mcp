@@ -21,7 +21,13 @@ const (
 )
 
 const overviewDescription = "Start here for \"what is going on\": one call gives Sonarr's status, health issues, the queue by status, stuck imports " +
-	"grouped by series and reason, the next 7 days, wanted counts and running commands. A part that fails is empty and named in errors. " + untrustedShort
+	"grouped by series and reason, the next 7 days, wanted counts and running commands. A part that fails is empty and named in errors. "
+
+// overviewDescriptionMulti is the description when the server is more than
+// Sonarr alone (multi-app.md §5.2).
+const overviewDescriptionMulti = "Start here for \"what is going on\": one call gives, for each app this connection may read (sonarr, radarr), its status, health issues, " +
+	"the queue by status, stuck imports grouped by series or movie and reason, the next 7 days, wanted counts and running commands. " +
+	"A part that fails is empty and named in that app's errors. An app in not_granted is configured but not approved for this connection: reconnect to add it. "
 
 // OverviewHealth is the health part of get_overview.
 type OverviewHealth struct {
@@ -74,9 +80,17 @@ type OverviewWanted struct {
 	CutoffUnmet int `json:"cutoff_unmet"`
 }
 
-// OverviewOut is the get_overview output.
+// OverviewOut is the get_overview output: one section per configured app
+// that the token may read (multi-app.md §5.1, §5.2).
 type OverviewOut struct {
-	Sonarr   SonarrInfo       `json:"sonarr"`
+	Sonarr     *SonarrOverview `json:"sonarr,omitempty"`
+	Radarr     *RadarrOverview `json:"radarr,omitempty"`
+	NotGranted []string        `json:"not_granted" jsonschema:"configured apps this connection was not granted: nothing about them is returned; reconnect and approve them on the consent page"`
+}
+
+// SonarrOverview is the Sonarr section of get_overview.
+type SonarrOverview struct {
+	Status   AppInfo          `json:"status"`
 	Health   OverviewHealth   `json:"health"`
 	Queue    OverviewQueue    `json:"queue"`
 	Stuck    OverviewStuck    `json:"stuck"`
@@ -86,8 +100,8 @@ type OverviewOut struct {
 	Errors   []PartError      `json:"errors,omitempty" jsonschema:"parts that could not be read, left empty above"`
 }
 
-func emptyOverview() OverviewOut {
-	return OverviewOut{Health: OverviewHealth{Issues: []HealthIssue{}}, Queue: OverviewQueue{ByStatus: []StatusCount{}},
+func emptyOverview() SonarrOverview {
+	return SonarrOverview{Health: OverviewHealth{Issues: []HealthIssue{}}, Queue: OverviewQueue{ByStatus: []StatusCount{}},
 		Stuck: OverviewStuck{Groups: []StuckGroup{}}, Upcoming: OverviewUpcoming{Days: OverviewDays, Episodes: []UpcomingEpisode{}},
 		Commands: []CommandOut{}}
 }
@@ -104,12 +118,33 @@ func (r *reads) clock() time.Time {
 	return time.Now()
 }
 
-func (r *reads) getOverview(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, OverviewOut, error) {
-	out := emptyOverview()
+func (r *reads) getOverview(ctx context.Context, req *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, OverviewOut, error) {
+	granted, notGranted := r.apps.readableApps(req)
+	out := OverviewOut{NotGranted: notGranted}
+	if out.NotGranted == nil {
+		out.NotGranted = []string{}
+	}
+	// One section per granted app, read side by side: an app that is down
+	// costs its own timeout, not the other's answer.
+	forEachLimit(len(granted), 0, func(i int) {
+		switch granted[i] {
+		case AppSonarr:
+			out.Sonarr = r.sonarrOverview(ctx)
+		case AppRadarr:
+			out.Radarr = r.radarrOverview(ctx)
+		}
+	})
+	return nil, out, nil
+}
+
+// sonarrOverview is the Sonarr section of get_overview.
+func (r *reads) sonarrOverview(ctx context.Context) *SonarrOverview {
+	o := emptyOverview()
+	out := &o
 	info, ok := r.systemInfo(ctx, "get_overview")
-	out.Sonarr = info
+	out.Status = info
 	if !ok {
-		return nil, out, nil
+		return out
 	}
 	start := r.clock().UTC().Truncate(time.Minute)
 	var (
@@ -166,5 +201,5 @@ func (r *reads) getOverview(ctx context.Context, _ *sdk.CallToolRequest, _ struc
 	out.Wanted = OverviewWanted{Missing: missing.TotalRecords, CutoffUnmet: cutoff.TotalRecords}
 	active := activeCommands(cmds)
 	out.Commands = active[:min(len(active), MaxOverviewItems)]
-	return nil, out, nil
+	return out
 }

@@ -1,0 +1,49 @@
+{
+  "added": "2024-03-01T10:00:00Z",
+  "alternate_titles": [
+    "Letters from the Lighthouse"
+  ],
+  "certification": "PG-13",
+  "collection": "Lighthouse Collection",
+  "digital_release": "2019-08-01T00:00:00Z",
+  "file": {
+    "audio_codec": "EAC3",
+    "custom_format_score": 120,
+    "cutoff_not_met": false,
+    "date_added": "2026-11-01T11:00:00Z",
+    "dynamic_range": "HDR10",
+    "languages": [
+      "English"
+    ],
+    "quality": "Bluray-1080p",
+    "relative_path": "The Lighthouse Letters (2019).mkv",
+    "release_group": "EXAMPLE",
+    "resolution": "1920x1080",
+    "size_bytes": 8589934592,
+    "subtitles": "eng",
+    "video_codec": "x265"
+  },
+  "genres": [
+    "Drama"
+  ],
+  "has_file": true,
+  "imdb_id": "tt9000001",
+  "in_cinemas": "2019-05-01T00:00:00Z",
+  "is_available": true,
+  "minimum_availability": "released",
+  "monitored": true,
+  "movie_id": 1,
+  "original_language": "English",
+  "overview": "A keeper writes to a sister she has never met.",
+  "path": "/movies/The Lighthouse Letters (2019)",
+  "physical_release": "2019-09-01T00:00:00Z",
+  "quality": "Bluray-1080p",
+  "quality_profile": "HD Bluray and WEB",
+  "runtime_minutes": 112,
+  "size_bytes": 8589934592,
+  "status": "released",
+  "studio": "Example Pictures",
+  "title": "The Lighthouse Letters",
+  "tmdb_id": 800001,
+  "year": 2019
+}

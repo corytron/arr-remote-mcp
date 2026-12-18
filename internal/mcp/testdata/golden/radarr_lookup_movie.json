@@ -1,0 +1,24 @@
+{
+  "count": 2,
+  "results": [
+    {
+      "imdb_id": "tt9000005",
+      "in_library": true,
+      "movie_id": 5,
+      "overview": "A ferry that only runs after dark.",
+      "status": "announced",
+      "title": "Midnight Ferry",
+      "tmdb_id": 800005,
+      "year": 2027
+    },
+    {
+      "imdb_id": "tt9000010",
+      "in_library": false,
+      "overview": "Vendors who trade in memories.",
+      "status": "released",
+      "title": "Night Market",
+      "tmdb_id": 800010,
+      "year": 2024
+    }
+  ]
+}

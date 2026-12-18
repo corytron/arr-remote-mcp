@@ -25,13 +25,24 @@
         },
         {
           "name": "ARR_MCP_SONARR_URL",
-          "description": "Sonarr's URL as this container reaches it, http://<host>:8989 (plus any URL base)",
-          "isRequired": true
+          "description": "Sonarr's URL as this container reaches it, http://<host>:8989 (plus any URL base). At least one app (Sonarr or Radarr) is needed",
+          "isRequired": false
         },
         {
           "name": "ARR_MCP_SONARR_API_KEY",
-          "description": "Sonarr API key (Settings > General)",
-          "isRequired": true,
+          "description": "Sonarr API key (Settings > General); required with ARR_MCP_SONARR_URL",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "ARR_MCP_RADARR_URL",
+          "description": "Optional: Radarr's URL as this container reaches it, http://<host>:7878 (plus any URL base). Radarr is read only for now",
+          "isRequired": false
+        },
+        {
+          "name": "ARR_MCP_RADARR_API_KEY",
+          "description": "Radarr API key (Settings > General); required with ARR_MCP_RADARR_URL",
+          "isRequired": false,
           "isSecret": true
         },
         {

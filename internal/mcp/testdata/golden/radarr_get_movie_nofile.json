@@ -1,0 +1,28 @@
+{
+  "added": "2024-03-01T10:00:00Z",
+  "alternate_titles": [],
+  "certification": "PG-13",
+  "collection": "Lighthouse Collection",
+  "digital_release": "2022-07-01T00:00:00Z",
+  "genres": [
+    "Drama"
+  ],
+  "has_file": false,
+  "imdb_id": "tt9000002",
+  "in_cinemas": "2022-04-01T00:00:00Z",
+  "is_available": true,
+  "minimum_availability": "announced",
+  "monitored": true,
+  "movie_id": 2,
+  "original_language": "English",
+  "overview": "The sister answers.",
+  "path": "/movies/Lighthouse Letters II (2022)",
+  "quality_profile": "HD Bluray and WEB",
+  "runtime_minutes": 105,
+  "size_bytes": 0,
+  "status": "released",
+  "studio": "Example Pictures",
+  "title": "Lighthouse Letters II",
+  "tmdb_id": 800002,
+  "year": 2022
+}

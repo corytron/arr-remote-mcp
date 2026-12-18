@@ -1,0 +1,25 @@
+{
+  "count": 2,
+  "movies": [
+    {
+      "has_file": true,
+      "monitored": true,
+      "movie_id": 1,
+      "size_bytes": 8589934592,
+      "status": "released",
+      "title": "The Lighthouse Letters",
+      "year": 2019
+    },
+    {
+      "has_file": false,
+      "monitored": true,
+      "movie_id": 2,
+      "size_bytes": 0,
+      "status": "released",
+      "title": "Lighthouse Letters II",
+      "year": 2022
+    }
+  ],
+  "total": 2,
+  "truncated": false
+}

@@ -75,7 +75,7 @@ func asMap(t *testing.T, v any) map[string]any {
 
 func TestOverviewGolden(t *testing.T) {
 	p := newProxied(t, nil)
-	_, out, err := p.r.getOverview(context.Background(), nil, struct{}{})
+	out, err := p.r.sonarrOverview(context.Background()), error(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,8 +96,12 @@ func TestOverviewOverTheWire(t *testing.T) {
 	cs := newRig(t, nil).session(t)
 	res := call(t, cs, "get_overview", nil)
 	m := structured(t, res)
-	for _, k := range []string{"sonarr", "health", "queue", "stuck", "upcoming", "wanted", "commands"} {
-		if _, ok := m[k]; !ok {
+	sec, _ := m["sonarr"].(map[string]any)
+	if ng, ok := m["not_granted"].([]any); !ok || len(ng) != 0 || m["radarr"] != nil {
+		t.Fatalf("not_granted %v, radarr %v", m["not_granted"], m["radarr"])
+	}
+	for _, k := range []string{"status", "health", "queue", "stuck", "upcoming", "wanted", "commands"} {
+		if _, ok := sec[k]; !ok {
 			t.Errorf("missing %s", k)
 		}
 	}
@@ -111,12 +115,12 @@ func TestOverviewOnePartFails(t *testing.T) {
 	for part, suffix := range map[string]string{"queue": "/queue", "wanted_cutoff": "/wanted/cutoff", "health": "/health", "commands": "/command"} {
 		t.Run(part, func(t *testing.T) {
 			p := newProxied(t, failPath(suffix))
-			_, out, err := p.r.getOverview(context.Background(), nil, struct{}{})
+			out, err := p.r.sonarrOverview(context.Background()), error(nil)
 			if err != nil {
 				t.Fatalf("a failed part failed the call: %v", err)
 			}
-			if !out.Sonarr.Reachable {
-				t.Fatalf("sonarr: %+v", out.Sonarr)
+			if !out.Status.Reachable {
+				t.Fatalf("sonarr: %+v", out.Status)
 			}
 			if len(out.Errors) != 1 || out.Errors[0].Part != part || out.Errors[0].Code != CodeSonarrError {
 				t.Fatalf("errors: %+v", out.Errors)
@@ -138,13 +142,13 @@ func TestOverviewOnePartFails(t *testing.T) {
 func TestOverviewSonarrDown(t *testing.T) {
 	p := newProxied(t, nil)
 	p.fake.SetDown(true)
-	_, out, err := p.r.getOverview(context.Background(), nil, struct{}{})
+	out, err := p.r.sonarrOverview(context.Background()), error(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := asMap(t, out)
-	if out.Sonarr.Reachable || out.Sonarr.Error != "bad_response" {
-		t.Fatalf("sonarr: %+v", out.Sonarr)
+	if out.Status.Reachable || out.Status.Error != "bad_response" {
+		t.Fatalf("sonarr: %+v", out.Status)
 	}
 	if _, ok := m["errors"]; ok {
 		t.Fatal("errors present when Sonarr is down")
@@ -174,8 +178,8 @@ func TestOverviewReadsAtTheSameTime(t *testing.T) {
 		return false
 	})
 	start := time.Now()
-	if _, _, err := p.r.getOverview(context.Background(), nil, struct{}{}); err != nil {
-		t.Fatal(err)
+	if out := p.r.sonarrOverview(context.Background()); out == nil {
+		t.Fatal("no section")
 	}
 	if peak.Load() != 6 || time.Since(start) > 400*time.Millisecond {
 		t.Fatalf("peak %d in flight, %v: parts were not read at the same time", peak.Load(), time.Since(start))
@@ -184,7 +188,7 @@ func TestOverviewReadsAtTheSameTime(t *testing.T) {
 
 func TestHealthPartialFailure(t *testing.T) {
 	p := newProxied(t, failPath("/indexer"))
-	_, out, err := p.r.getHealth(context.Background(), nil, struct{}{})
+	_, out, err := p.r.getHealth(context.Background(), nil, AppIn{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,13 +202,13 @@ func TestHealthPartialFailure(t *testing.T) {
 	p = newProxied(t, func(w http.ResponseWriter, r *http.Request) bool {
 		return (failPath("/diskspace")(w, r) || failPath("/health")(w, r))
 	})
-	_, out, _ = p.r.getHealth(context.Background(), nil, struct{}{})
+	_, out, _ = p.r.getHealth(context.Background(), nil, AppIn{})
 	if len(out.Errors) != 2 || out.Errors[0].Part != "issues" || out.Errors[1].Part != "disks" {
 		t.Fatalf("errors: %+v", out.Errors)
 	}
 	// No failure: errors is left out.
 	p = newProxied(t, nil)
-	_, out, _ = p.r.getHealth(context.Background(), nil, struct{}{})
+	_, out, _ = p.r.getHealth(context.Background(), nil, AppIn{})
 	if _, ok := asMap(t, out)["errors"]; ok {
 		t.Fatal("errors present with every part read")
 	}

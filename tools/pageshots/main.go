@@ -41,12 +41,20 @@ func main() {
 }
 
 func run(out string) error {
-	site := &web.Site{Version: "1.0 beta 1", Host: "arr-mcp.example.net", Writes: true, Sonarr: func() web.SonarrLink { return web.SonarrLink{OK: true, Version: "4.0.17.2952"} }}
+	site := &web.Site{Version: "1.0 beta 1", Host: "arr-mcp.example.net", Writes: true, Apps: []web.AppTile{
+		{Name: "sonarr", Title: "Sonarr", Link: func() web.AppLink { return web.AppLink{OK: true, Version: "4.0.17.2952"} }},
+		{Name: "radarr", Title: "Radarr", Link: func() web.AppLink { return web.AppLink{OK: true, Version: "6.0.4.10291"} }},
+	}}
 	at := func(s string) time.Time { t, _ := time.Parse("2006-01-02 15:04", s); return t }
 	type scope struct{ Name, Text string }
 	type opt struct {
 		Name, Text, Field, Icon, Help string
 		Checked                       bool
+	}
+	type app struct {
+		Title    string
+		Scopes   []scope
+		Optional []opt
 	}
 	pages := []page{
 		{"setup", "login", map[string]string{"Mode": "setup", "ReturnTo": "/sessions"}, true, nil},
@@ -55,16 +63,16 @@ func run(out string) error {
 		{"add-passkey", "login", map[string]string{"Mode": "add", "ReturnTo": "/sessions", "CSRF": "csrf"}, true, nil},
 		{"authorize", "consent", map[string]any{
 			"Origin": "claude.ai", "Issuer": "https://arr-mcp.example.net", "CSRF": "csrf",
-			"Scopes": []scope{{oauth.ScopeRead, "Read your Sonarr library, queue and health"}},
-			"Optional": []opt{
+			"AnyOptional": true,
+			"Apps": []app{{Title: "Sonarr", Scopes: []scope{{oauth.ScopeRead, "Read your Sonarr library, queue and health"}}, Optional: []opt{
 				{oauth.ScopeWrite, "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files", "allow_write", "i-refresh", "Lets Claude add series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
 				{oauth.ScopeDelete, "Delete series (and, when asked, their files)", "allow_delete", "i-trash", "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk. You can revoke this any time on Connected apps.", false},
-			},
+			}}, {Title: "Radarr", Scopes: []scope{{oauth.Scope("radarr", "read"), "Read your Radarr library, queue and health"}}}},
 			"Fields": map[string]string{"client_id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "state": "s"},
 		}, false, nil},
 		{"connected", "sessions", map[string]any{"CSRF": "csrf", "Msg": "Revoked.",
 			"Items": []oauth.SessionInfo{
-				{ID: "f1", ClientOrigin: "https://claude.ai", Scope: "sonarr:read sonarr:write", Created: at("2026-12-12 21:40"), LastUsed: at("2026-12-13 09:02"), LastIP: "192.0.2.41"},
+				{ID: "f1", ClientOrigin: "https://claude.ai", Scope: "sonarr:read sonarr:write radarr:read", Created: at("2026-12-12 21:40"), LastUsed: at("2026-12-13 09:02"), LastIP: "192.0.2.41"},
 				{ID: "f2", ClientOrigin: "https://claude.ai", Scope: "sonarr:read", Created: at("2026-12-10 18:05"), LastUsed: at("2026-12-11 07:44"), LastIP: "198.51.100.7"},
 			},
 			"Passkeys": []oauth.PasskeyInfo{

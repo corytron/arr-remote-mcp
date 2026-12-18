@@ -20,7 +20,8 @@ import (
 
 func testConfig(t *testing.T, s *fake.Server) config.Config {
 	return config.Config{
-		Listen: "127.0.0.1:0", PublicURL: "https://arr-mcp.example.net", SonarrURL: s.URL, SonarrAPIKey: fake.Key,
+		Listen: "127.0.0.1:0", PublicURL: "https://arr-mcp.example.net",
+		Apps:    []config.AppConfig{{Name: "sonarr", URL: s.URL, APIKey: fake.Key}},
 		DataDir: t.TempDir(), SessionKey: []byte(strings.Repeat("s", 32)), LogLevel: "info", Writes: true,
 	}
 }
@@ -143,5 +144,66 @@ func TestServeAndShutdown(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(cfg.DataDir, f)); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}
+	}
+}
+
+// With Sonarr and Radarr configured the server starts a client and a link
+// monitor for each, names both read scopes, shows a tile per app, and still
+// stops cleanly (multi-app.md §3, §4, §8).
+func TestServeTwoApps(t *testing.T) {
+	s, r := fake.New(), fake.NewRadarr()
+	defer s.Close()
+	defer r.Close()
+	cfg := testConfig(t, s)
+	cfg.Apps = append(cfg.Apps, config.AppConfig{Name: "radarr", URL: r.URL, APIKey: fake.RadarrKey})
+	cfg.DevInsecureOwner = true
+	ctx, cancel := context.WithCancel(context.Background())
+	ready, done := make(chan string, 1), make(chan error, 1)
+	go func() { done <- run(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), ready) }()
+	var base string
+	select {
+	case a := <-ready:
+		base = "http://" + a
+	case err := <-done:
+		t.Fatalf("did not start: %v", err)
+	}
+
+	resp, err := http.Post(base+"/mcp", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if want := `Bearer resource_metadata="https://arr-mcp.example.net/.well-known/oauth-protected-resource/mcp", scope="sonarr:read radarr:read"`; resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") != want {
+		t.Fatalf("/mcp: %d %q", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+	}
+	resp, err = http.Get(base + "/.well-known/oauth-protected-resource/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prm struct {
+		Scopes []string `json:"scopes_supported"`
+	}
+	json.NewDecoder(resp.Body).Decode(&prm)
+	resp.Body.Close()
+	if got := strings.Join(prm.Scopes, " "); got != "sonarr:read sonarr:write radarr:read offline_access" {
+		t.Fatalf("scopes_supported: %q", got)
+	}
+	// Each link monitor reads its app's status once at start.
+	deadline := time.Now().Add(5 * time.Second)
+	for r.Count("GET /api/v3/system/status") == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if r.Count("GET /api/v3/system/status") == 0 {
+		t.Error("Radarr's link was never checked")
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("shutdown: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("no shutdown")
 	}
 }

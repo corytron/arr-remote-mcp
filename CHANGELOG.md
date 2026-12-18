@@ -9,6 +9,16 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+- **Radarr, read only (#69).** Set `ARR_MCP_RADARR_URL` and `ARR_MCP_RADARR_API_KEY_FILE` (or `ARR_MCP_RADARR_API_KEY`) and the same server also reads one Radarr: `list_movies`, `get_movie`, `lookup_movie`, `list_collections`, and Radarr's health, quality profiles, queue, stuck imports, import candidates, commands, calendar, wanted movies, history, blocklist and release-name parsing. Nothing adds, searches for, imports or deletes a movie yet. How to add it: [Adding Radarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-radarr).
+- **Reconnect Claude after adding Radarr (#69).** A connection keeps the permissions it was given, so one made before Radarr was added gets `insufficient_scope` from Radarr's tools. Disconnect and reconnect the connector, approve Radarr on the consent page (it now has a block per app), and start a new chat.
+- **Tools that both apps have take `app` (#69):** `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist` and `parse_release` take `app: "sonarr"` or `"radarr"`, and their answers say which app they are for. With Sonarr alone, `app` is optional and every call works as before.
+- **`get_overview` has one section per app (#69).** Sonarr's status, health, queue, stuck imports, upcoming episodes, wanted counts and commands moved under `sonarr`, with Sonarr's status at `sonarr.status`; Radarr's are under `radarr`. An app that the connection may not read is named in `not_granted`.
+- **Sonarr is no longer required (#69):** the server needs at least one app. A URL without its API key, or a key without its URL, stops the start with an error that names the setting.
+- **`ARR_MCP_ENABLE_WRITES` and `ARR_MCP_ENABLE_DELETE` are switches for the whole server (#69),** also under their old `SONARR_MCP_` names: when Radarr's write tools arrive, they will cover those too. Today they only matter for Sonarr.
+- **Error codes name the app (#69):** `radarr_unreachable`, `radarr_unauthorized`, `radarr_error` and `radarr_rejected` beside Sonarr's. Sonarr's codes are unchanged.
+- **The owner pages name every configured app (#69):** one status tile per app on Connected apps, each connection's permissions grouped by app, and the footer lists the apps.
+- A sign-in request that asks for a permission this server does not offer (an app or feature that is off) now gets the rest instead of an error (#69).
+
 ## 2.0 beta 2 (2026-12-18)
 
 A new icon. Nothing else changes from beta 1.

@@ -268,7 +268,7 @@ func TestGrabReleaseBusy(t *testing.T) {
 
 func TestReleaseCache(t *testing.T) {
 	clock := &testClock{t: time.Unix(1_800_000_000, 0)}
-	c := newReleaseCache(clock.Now)
+	c := newReleaseCache(AppSonarr, clock.Now)
 	c.max = 3
 	k1 := c.put(releaseEntry{guid: "g1", indexerID: 1})
 	if k1 != c.key(1, "g1") || len(k1) != 16 {
@@ -277,7 +277,7 @@ func TestReleaseCache(t *testing.T) {
 	if k := c.put(releaseEntry{guid: "g1", indexerID: 2}); k == k1 {
 		t.Fatal("indexer id not part of the key")
 	}
-	if c2 := newReleaseCache(clock.Now); c2.key(1, "g1") == k1 {
+	if c2 := newReleaseCache(AppSonarr, clock.Now); c2.key(1, "g1") == k1 {
 		t.Fatal("secret is not random per cache")
 	}
 	e, ok := c.get(k1)

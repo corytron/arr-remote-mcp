@@ -151,14 +151,45 @@ const (
 // DefaultScopes are advertised when Config.Scopes is empty.
 var DefaultScopes = []string{ScopeRead, ScopeOffline}
 
-// ScopesFor returns the scopes to advertise for the enabled optional features.
-func ScopesFor(writes, del bool) []string {
-	out := []string{ScopeRead}
-	if writes {
-		out = append(out, ScopeWrite)
+// Scope is an app's scope: Scope("radarr", "read") is "radarr:read"
+// (multi-app.md §4).
+func Scope(app, verb string) string { return app + ":" + verb }
+
+// ScopeApp splits a resource scope into its app and verb. ok is false for a
+// scope that names no app (offline_access).
+func ScopeApp(scope string) (app, verb string, ok bool) {
+	app, verb, ok = strings.Cut(scope, ":")
+	return app, verb, ok && app != "" && verb != ""
+}
+
+// ReadScopes returns the <app>:read scopes among scopes, in order.
+func ReadScopes(scopes []string) []string {
+	var out []string
+	for _, sc := range scopes {
+		if _, verb, ok := ScopeApp(sc); ok && verb == "read" {
+			out = append(out, sc)
+		}
 	}
-	if del {
-		out = append(out, ScopeDelete)
+	return out
+}
+
+// appsWithWrites are the apps that have write and delete tools so far.
+// Radarr's come with its write step (multi-app.md §10).
+var appsWithWrites = map[string]bool{"sonarr": true}
+
+// ScopesFor returns the scopes to advertise for the configured apps and the
+// enabled optional features: each app's read scope, then its write and
+// delete scopes where it has such tools and the feature is on.
+func ScopesFor(apps []string, writes, del bool) []string {
+	var out []string
+	for _, app := range apps {
+		out = append(out, Scope(app, "read"))
+		if writes && appsWithWrites[app] {
+			out = append(out, Scope(app, "write"))
+		}
+		if del && appsWithWrites[app] {
+			out = append(out, Scope(app, "delete"))
+		}
 	}
 	return append(out, ScopeOffline)
 }
@@ -187,10 +218,11 @@ func isOptionalScope(sc string) bool {
 
 // scopeText is the consent page's plain-language line for each scope.
 var scopeText = map[string]string{
-	ScopeRead:    "Read your Sonarr library, queue and health",
-	ScopeWrite:   "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
-	ScopeDelete:  "Delete series (and, when asked, their files)",
-	ScopeOffline: "Stay connected (refresh tokens)",
+	ScopeRead:               "Read your Sonarr library, queue and health",
+	Scope("radarr", "read"): "Read your Radarr library, queue and health",
+	ScopeWrite:              "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
+	ScopeDelete:             "Delete series (and, when asked, their files)",
+	ScopeOffline:            "Stay connected (refresh tokens)",
 }
 
 // New validates cfg and returns a Server.
@@ -441,14 +473,21 @@ func (s *Server) parseScope(raw string) ([]string, *oauthError) {
 		}
 		return out, nil
 	}
+	// A requested scope that this server does not offer is left out, not
+	// refused (multi-app.md §4, D27): a client may still ask for the scope
+	// of an app or feature that is off here. A request with nothing that is
+	// offered is refused, so that nothing is granted that was not asked for.
 	var out []string
 	for _, sc := range strings.Fields(raw) {
 		if !slices.Contains(s.cfg.Scopes, sc) {
-			return nil, oerr("invalid_scope", "unknown scope")
+			continue
 		}
 		if !slices.Contains(out, sc) {
 			out = append(out, sc)
 		}
+	}
+	if len(out) == 0 {
+		return nil, oerr("invalid_scope", "unknown scope")
 	}
 	return out, nil
 }
@@ -500,6 +539,60 @@ func (s *Server) errorPage(w http.ResponseWriter, e *oauthError) {
 }
 
 type consentScope struct{ Name, Text string }
+
+// consentApp is one app's block on the consent page (multi-app.md §4): its
+// always-granted lines, then its checkboxes.
+type consentApp struct {
+	Title    string
+	Scopes   []consentScope
+	Optional []consentOpt
+}
+
+// consentBlocks groups the consent page by app, in the order the scopes are
+// advertised. listed are the always-granted scopes of the request and opts
+// the offered checkboxes; other holds what names no app (offline_access).
+func (s *Server) consentBlocks(listed []consentScope, opts []consentOpt) (apps []consentApp, other []consentScope) {
+	idx := map[string]int{}
+	block := func(scope string) *consentApp {
+		app, _, ok := ScopeApp(scope)
+		if !ok {
+			return nil
+		}
+		i, seen := idx[app]
+		if !seen {
+			i = len(apps)
+			idx[app] = i
+			apps = append(apps, consentApp{Title: strings.ToUpper(app[:1]) + app[1:]})
+		}
+		return &apps[i]
+	}
+	// Advertised order first, so the blocks do not depend on the request.
+	for _, sc := range s.cfg.Scopes {
+		for _, l := range listed {
+			if l.Name == sc {
+				block(sc)
+			}
+		}
+		for _, o := range opts {
+			if o.Name == sc {
+				block(sc)
+			}
+		}
+	}
+	for _, l := range listed {
+		if b := block(l.Name); b != nil {
+			b.Scopes = append(b.Scopes, l)
+		} else {
+			other = append(other, l)
+		}
+	}
+	for _, o := range opts {
+		if b := block(o.Name); b != nil {
+			b.Optional = append(b.Optional, o)
+		}
+	}
+	return apps, other
+}
 
 // consentOpt is one optional checkbox on the consent page.
 type consentOpt struct {
@@ -566,9 +659,10 @@ func (s *Server) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	for _, o := range s.offeredOptional() {
 		opts = append(opts, consentOpt{o.Scope, scopeText[o.Scope], o.Field, o.Icon, o.Help, o.Checked})
 	}
+	apps, other := s.consentBlocks(listed, opts)
 	pageHeaders(w)
 	_ = s.cfg.Site.Render(w, "consent", map[string]any{
-		"Origin": client.Origin, "Scopes": listed, "Optional": opts, "Fields": fields,
+		"Origin": client.Origin, "Apps": apps, "Other": other, "AnyOptional": len(opts) > 0, "Fields": fields,
 		"CSRF": s.cfg.Sessions.CSRFToken(sess), "Issuer": s.cfg.Issuer,
 	}, false)
 }
@@ -825,6 +919,13 @@ func (s *Server) grantRefresh(p map[string]string, ip string) (*tokenResponse, *
 	// An empty scope on refresh keeps the grant (parseScope's default is for
 	// /authorize and could exceed an older, narrower grant).
 	if raw, has := p["scope"]; has && strings.TrimSpace(raw) != "" {
+		// A refresh may only narrow the grant (RFC 6749 §6): unlike
+		// /authorize, a scope this server does not offer is refused here.
+		for _, sc := range strings.Fields(raw) {
+			if !slices.Contains(s.cfg.Scopes, sc) {
+				return nil, oerr("invalid_scope", "unknown scope")
+			}
+		}
 		req, perr := s.parseScope(raw)
 		if perr != nil {
 			return nil, perr

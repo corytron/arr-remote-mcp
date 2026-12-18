@@ -47,6 +47,7 @@ type releaseEntry struct {
 // (oldest dropped when full), expires entries after ttl and is safe for
 // concurrent use.
 type releaseCache struct {
+	app    string // the app whose releases these are: part of every key (D17)
 	mu     sync.Mutex
 	secret []byte
 	now    func() time.Time
@@ -56,7 +57,7 @@ type releaseCache struct {
 	order  []string // oldest first
 }
 
-func newReleaseCache(now func() time.Time) *releaseCache {
+func newReleaseCache(app string, now func() time.Time) *releaseCache {
 	if now == nil {
 		now = time.Now
 	}
@@ -64,13 +65,13 @@ func newReleaseCache(now func() time.Time) *releaseCache {
 	if _, err := rand.Read(secret); err != nil {
 		panic("mcp: no randomness: " + err.Error())
 	}
-	return &releaseCache{secret: secret, now: now, ttl: ReleaseKeyTTL, max: ReleaseCacheLimit, m: map[string]releaseEntry{}}
+	return &releaseCache{app: app, secret: secret, now: now, ttl: ReleaseKeyTTL, max: ReleaseCacheLimit, m: map[string]releaseEntry{}}
 }
 
-// key is the first 16 hex characters of HMAC-SHA256(secret, indexerId NUL guid).
+// key is the first 16 hex characters of HMAC-SHA256(secret, app NUL indexerId NUL guid).
 func (c *releaseCache) key(indexerID int, guid string) string {
 	h := hmac.New(sha256.New, c.secret)
-	h.Write([]byte(strconv.Itoa(indexerID) + "\x00" + guid))
+	h.Write([]byte(c.app + "\x00" + strconv.Itoa(indexerID) + "\x00" + guid))
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
@@ -181,7 +182,7 @@ func releaseOut(r sonarr.Release) ReleaseOut {
 
 func (w *writes) cache() *releaseCache {
 	if w.rel == nil {
-		w.rel = newReleaseCache(time.Now)
+		w.rel = newReleaseCache(AppSonarr, time.Now)
 	}
 	return w.rel
 }

@@ -6,15 +6,76 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/corytron/arr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/internal/arr"
 )
+
+// The HTTP client, retry rule, error kinds, link monitor and read cache are
+// tested in internal/arr. These tests cover what Sonarr chooses on top.
 
 func newClient(t *testing.T, url, key string) *Client {
 	t.Helper()
 	c, err := New(Config{URL: url, APIKey: key, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// stub is a Sonarr stand-in that counts the requests per method and path.
+type stub struct {
+	*httptest.Server
+	mu   sync.Mutex
+	hits map[string]int
+}
+
+func newStub(t *testing.T, h http.HandlerFunc) *stub {
+	t.Helper()
+	s := &stub{hits: map[string]int{}}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.hits[r.Method+" "+strings.TrimPrefix(r.URL.Path, "/api/v3")]++
+		s.mu.Unlock()
+		h(w, r)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *stub) count(k string) int { s.mu.Lock(); defer s.mu.Unlock(); return s.hits[k] }
+
+func (s *stub) total() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, v := range s.hits {
+		n += v
+	}
+	return n
+}
+
+func quickRetry(t *testing.T) {
+	t.Helper()
+	old := arr.RetryWait
+	arr.RetryWait = 5 * time.Millisecond
+	t.Cleanup(func() { arr.RetryWait = old })
+}
+
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) now() time.Time      { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *clock) add(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
+
+func cachedClient(t *testing.T, url string, clk *clock) *Client {
+	t.Helper()
+	c, err := New(Config{URL: url, APIKey: "k", Log: slog.New(slog.DiscardHandler), Now: clk.now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,119 +93,64 @@ func TestNewValidates(t *testing.T) {
 	}
 }
 
-func TestLinkAndStatus(t *testing.T) {
-	f := fake.New()
-	defer f.Close()
-	c := newClient(t, f.URL, fake.Key)
-	l := c.CheckLink(context.Background())
-	if !l.Checked || !l.Reachable || l.Version != "4.0.17.2952" || l.LastOK.IsZero() {
-		t.Fatalf("link %+v", l)
-	}
-	f.SetDown(true)
-	if l := c.CheckLink(context.Background()); l.Reachable || l.Err != KindBadResponse || l.Version != "4.0.17.2952" {
-		t.Fatalf("down link %+v", l)
-	}
-	bad := newClient(t, f.URL, "wrong")
-	f.SetDown(false)
-	if l := bad.CheckLink(context.Background()); l.Reachable || l.Err != KindUnauthorized {
-		t.Fatalf("wrong key link %+v", l)
-	}
-}
-
-func TestURLBaseAndKeyHeader(t *testing.T) {
-	var gotPath, gotKey string
+// New names the app Sonarr and uses its API prefix, whatever the config says.
+func TestNewSetsAppAndAPIPath(t *testing.T) {
+	var gotPath string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotKey = r.URL.Path, r.Header.Get("X-Api-Key")
-		w.Write([]byte(`{"version":"4.0"}`))
+		gotPath = r.URL.Path
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
-	c := newClient(t, srv.URL+"/sonarr/", "k1")
-	if _, err := c.SystemStatus(context.Background()); err != nil {
+	c, err := New(Config{App: "radarr", APIPath: "/api/v1", URL: srv.URL, APIKey: "k", Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if gotPath != "/sonarr/api/v3/system/status" || gotKey != "k1" {
-		t.Fatalf("path %q key %q", gotPath, gotKey)
+	if c.App() != "sonarr" || App != "sonarr" {
+		t.Fatalf("App() = %q", c.App())
+	}
+	_, err = c.SystemStatus(context.Background())
+	if gotPath != "/api/v3/system/status" {
+		t.Fatalf("request path %q", gotPath)
+	}
+	var e *Error
+	if e, _ = err.(*Error); e == nil || e.App != "sonarr" || arr.AppOf(err) != "sonarr" || !strings.HasPrefix(err.Error(), "sonarr:") || KindOf(err) != KindNotFound {
+		t.Fatalf("err = %#v (%v)", err, err)
 	}
 }
 
-func TestErrorsClassifiedAndKeyFree(t *testing.T) {
-	const key = "secret-key-value"
-	for status, want := range map[int]Kind{401: KindUnauthorized, 403: KindUnauthorized, 404: KindNotFound, 400: KindRejected, 500: KindBadResponse, 302: KindBadResponse} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if status == 302 {
-				http.Redirect(w, r, "http://elsewhere.example/"+key, http.StatusFound)
-				return
+// A search of every indexer and a folder scan are never sent twice
+// (design §4): Sonarr may still be doing the first one.
+func TestNoRetryForSlowGets(t *testing.T) {
+	quickRetry(t)
+	for _, path := range []string{"/release", "/manualimport"} {
+		t.Run(path, func(t *testing.T) {
+			var n atomic.Int32
+			s := newStub(t, func(w http.ResponseWriter, _ *http.Request) {
+				if n.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.Write([]byte("[]"))
+			})
+			c := newClient(t, s.URL, "k")
+			var out []any
+			err := c.do(context.Background(), http.MethodGet, path, nil, nil, &out, RequestTimeout)
+			if err == nil || n.Load() != 1 {
+				t.Fatalf("err %v after %d requests, want an error after 1", err, n.Load())
 			}
-			w.WriteHeader(status)
-			if status == 400 {
-				w.Write([]byte(`[{"propertyName":"Path","errorMessage":"Path already configured"}]`))
-			}
-		}))
-		c := newClient(t, srv.URL, key)
-		_, err := c.SystemStatus(context.Background())
-		srv.Close()
-		if KindOf(err) != want {
-			t.Errorf("%d: kind %v (%v)", status, KindOf(err), err)
+		})
+	}
+	// Any other GET is retried once.
+	var n atomic.Int32
+	s := newStub(t, func(w http.ResponseWriter, _ *http.Request) {
+		if n.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
 		}
-		if err != nil && strings.Contains(err.Error(), key) {
-			t.Errorf("%d: key in error %v", status, err)
-		}
-		if status == 400 {
-			if e := err.(*Error); len(e.Messages) != 1 || e.Messages[0] != "Path already configured" {
-				t.Errorf("messages %v", e.Messages)
-			}
-		}
-	}
-	// Transport failure.
-	c := newClient(t, "http://127.0.0.1:1", key)
-	if _, err := c.SystemStatus(context.Background()); KindOf(err) != KindUnreachable || strings.Contains(err.Error(), key) {
-		t.Fatalf("unreachable: %v", err)
-	}
-}
-
-func TestOversizeAndGarbage(t *testing.T) {
-	big := strings.Repeat("x", MaxResponse+10)
-	for name, body := range map[string]string{"oversize": big, "garbage": "{not json"} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) }))
-		c := newClient(t, srv.URL, "k")
-		_, err := c.SystemStatus(context.Background())
-		srv.Close()
-		if KindOf(err) != KindBadResponse {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-}
-
-func TestRunStopsWithContext(t *testing.T) {
-	f := fake.New()
-	defer f.Close()
-	c := newClient(t, f.URL, fake.Key)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { c.Run(ctx, 10*time.Millisecond); close(done) }()
-	for end := time.Now().Add(2 * time.Second); !c.Link().Checked && time.Now().Before(end); {
-		time.Sleep(5 * time.Millisecond)
-	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Run did not stop")
-	}
-	if !c.Link().Reachable {
-		t.Fatal("never reachable")
-	}
-}
-
-func FuzzValidationMessages(f *testing.F) {
-	for _, s := range []string{`[{"propertyName":"Path","errorMessage":"x"}]`, `{"message":"m"}`, `plain`, `<html>`, ``, `[{}]`} {
-		f.Add([]byte(s))
-	}
-	f.Fuzz(func(t *testing.T, b []byte) {
-		for _, m := range validationMessages(b) {
-			if m == "" {
-				t.Fatal("empty message")
-			}
-		}
+		w.Write([]byte("[]"))
 	})
+	c := newClient(t, s.URL, "k")
+	if err := c.get(context.Background(), "/series", nil, nil); err != nil || n.Load() != 2 {
+		t.Fatalf("err %v after %d requests, want success after 2", err, n.Load())
+	}
 }

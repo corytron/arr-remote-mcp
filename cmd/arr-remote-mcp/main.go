@@ -21,12 +21,14 @@ import (
 
 	bolt "go.etcd.io/bbolt"
 
+	"github.com/corytron/arr-remote-mcp/internal/arr"
 	"github.com/corytron/arr-remote-mcp/internal/cli"
 	"github.com/corytron/arr-remote-mcp/internal/config"
 	"github.com/corytron/arr-remote-mcp/internal/datafmt"
 	"github.com/corytron/arr-remote-mcp/internal/mcp"
 	"github.com/corytron/arr-remote-mcp/internal/oauth"
 	"github.com/corytron/arr-remote-mcp/internal/passkey"
+	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/internal/session"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	"github.com/corytron/arr-remote-mcp/internal/web"
@@ -163,9 +165,21 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	if err != nil {
 		return err
 	}
-	sc, err := sonarr.New(sonarr.Config{URL: cfg.SonarrURL, APIKey: cfg.SonarrAPIKey, Log: log})
-	if err != nil {
-		return fmt.Errorf("sonarr client: %w", err)
+	// One client per configured app (multi-app.md §3); nil means off.
+	var sc *sonarr.Client
+	var rc *radarr.Client
+	var links []*arr.Client
+	if a, ok := cfg.App("sonarr"); ok {
+		if sc, err = sonarr.New(sonarr.Config{URL: a.URL, APIKey: a.APIKey, Log: log}); err != nil {
+			return fmt.Errorf("sonarr client: %w", err)
+		}
+		links = append(links, sc.Client)
+	}
+	if a, ok := cfg.App("radarr"); ok {
+		if rc, err = radarr.New(radarr.Config{URL: a.URL, APIKey: a.APIKey, Log: log}); err != nil {
+			return fmt.Errorf("radarr client: %w", err)
+		}
+		links = append(links, rc.Client)
 	}
 	if err := datafmt.PrepareDir(cfg.DataDir, version, log); err != nil {
 		return err
@@ -182,10 +196,13 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	sm.SetStore(ss)
 	// The owner pages' layout and status strip (design §3.4): only what the
 	// server already knows.
-	site := &web.Site{Version: version, Writes: cfg.Writes, Delete: cfg.Delete, Sonarr: func() web.SonarrLink {
-		l := sc.Link()
-		return web.SonarrLink{OK: l.Reachable, Version: l.Version}
-	}}
+	site := &web.Site{Version: version, Writes: cfg.Writes, Delete: cfg.Delete}
+	for _, c := range links {
+		site.Apps = append(site.Apps, web.AppTile{Name: c.App(), Title: config.AppTitle(c.App()), Link: func() web.AppLink {
+			l := c.Link()
+			return web.AppLink{OK: l.Reachable, Version: l.Version}
+		}})
+	}
 	if u, err := url.Parse(cfg.PublicURL); err == nil {
 		site.Host = u.Hostname()
 	}
@@ -199,7 +216,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	for _, id := range cfg.ExtraClients {
 		clients = append(clients, oauth.AllowedClient{ID: id})
 	}
-	scopes := oauth.ScopesFor(cfg.Writes, cfg.Delete)
+	scopes := oauth.ScopesFor(cfg.AppList(), cfg.Writes, cfg.Delete)
 	if cfg.Writes { // D7: on by default
 		log.Info("writes enabled: add_series, run_command and manual_import (preview first)", "scope", oauth.ScopeWrite)
 	} else {
@@ -217,7 +234,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	if err != nil {
 		return fmt.Errorf("oauth: %w", err)
 	}
-	mcpH, err := mcp.Handler(mcp.Options{Sonarr: sc, Verify: as.Verify, Resource: cfg.Resource(), Version: version, Log: log,
+	mcpH, err := mcp.Handler(mcp.Options{Sonarr: sc, Radarr: rc, Verify: as.Verify, Resource: cfg.Resource(), Version: version, Log: log,
 		Writes: cfg.Writes, Delete: cfg.Delete, Background: ctx})
 	if err != nil {
 		return fmt.Errorf("mcp: %w", err)
@@ -253,7 +270,8 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 
 	bg, cancel := context.WithCancel(ctx)
 	defer cancel()
-	done := make(chan struct{}, 2)
+	tasks := len(links) + 1 // one link monitor per app, and the OAuth purge
+	done := make(chan struct{}, tasks)
 	task := func(name string, f func()) {
 		go func() {
 			f()
@@ -263,7 +281,9 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 			done <- struct{}{}
 		}()
 	}
-	task("sonarr link", func() { sc.Run(bg, sonarr.DefaultLinkEvery) })
+	for _, c := range links {
+		task(c.App()+" link", func() { c.Run(bg, arr.DefaultLinkEvery) })
+	}
 	task("oauth purge", func() { as.Run(bg) })
 
 	errc := make(chan error, 1)
@@ -286,7 +306,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 		err = serr
 	}
 	cancel()
-	for i := 0; i < 2; i++ {
+	for i := 0; i < tasks; i++ {
 		select {
 		case <-done:
 		case <-sctx.Done():

@@ -65,7 +65,7 @@ The code in `internal/oauth`, `internal/passkey` and `internal/session` is lifte
 - the footer: "not affiliated with iXsystems" → "not affiliated with Sonarr"
 
 Summary:
-- Discovery per RFC 9728 and RFC 8414. A 401 on `/mcp` names `scope="sonarr:read"`.
+- Discovery per RFC 9728 and RFC 8414. A 401 on `/mcp` names the read scope of every configured app: `scope="sonarr:read"` with Sonarr alone, `scope="sonarr:read radarr:read"` with both (§3.1).
 - Clients register by CIMD only (allowlisted `client_id` URLs; claude.ai clients matched by host with the pinned callback `https://claude.ai/api/mcp/auth_callback`). There is no DCR.
 - `/authorize` requires PKCE S256, the owner signs in with a passkey, and a consent page follows. Codes are single-use and last 60 s.
 - Tokens:
@@ -87,7 +87,15 @@ Summary:
 | `sonarr:read` | every read tool | always | a plain line: "Read your Sonarr library, queue and health" |
 | `sonarr:write` | `add_series`, `run_command`, `manual_import`, and from release 2 `set_monitored`, `edit_series` (D21), `rename_files`, `remove_from_queue`, `mark_failed`, `remove_blocklist`, `search_releases`, `grab_release` (§5.3) | when writes are on (default **on**) | its own checkbox, **ticked by default**: "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files" |
 | `sonarr:delete` | `delete_series` | only when deleting is on (default **off**) | its own checkbox, **unticked by default**: "Delete series (and, when asked, their files)" |
+| `radarr:read` | Radarr's read tools and the Radarr side of the shared ones (§5.6) | always, when Radarr is configured | a plain line in Radarr's own block: "Read your Radarr library, queue and health" |
 | `offline_access` | refresh tokens | always | "Stay connected" |
+
+**Per app (D23, [multi-app.md](multi-app.md) §4):** a scope is `<app>:<verb>`, and an app's scopes exist only while the app is configured. Radarr has no write or delete scope until its write step.
+- `/mcp` accepts a token that holds **at least one** configured app's read scope; a token with none is refused with 403 `insufficient_scope`. The SDK's bearer check verifies the token, and the one-of-several rule and the challenge's `scope` are ours (the SDK's own check wants every listed scope).
+- Every tool call is checked against the app it is for, before the tool runs: an app's own tool against that app, a shared tool against its `app` argument. Without that app's read scope the answer is `insufficient_scope` with a message to reconnect, and nothing is asked of the app. `get_overview` answers for the apps the token may read and names the others in `not_granted`.
+- The consent page has one block per configured app, in the order Sonarr, Radarr: the read line of each requested read scope, then that app's checkboxes. `offline_access` is listed after the blocks.
+- **A connection made before an app was added gains nothing** (a refresh never widens a grant): the owner reconnects to approve the new app.
+- **A requested scope that this server does not offer is left out of the grant, not refused** (D27): a client may ask for the scope of an app or feature that is off here. A request in which nothing is offered is still `invalid_scope`, and a refresh that names an unknown scope is refused as before.
 
 The sister project's rules on optional scopes apply:
 - A checkbox is offered whenever its feature is on, whether or not the client requested the scope (claude.ai requests only `sonarr:read`).
@@ -161,7 +169,7 @@ They are re-themed to feel at home next to Sonarr:
 
 ## 5. MCP tools and output contract
 
-Official MCP Go SDK (`modelcontextprotocol/go-sdk`, pinned v1.9.x), stateless streamable HTTP with JSON responses, behind `auth.RequireBearerToken` (scope `sonarr:read`). The request body is capped at 64 KiB, and the HTTP write timeout is 90 s. Server info is `{name: "arr-remote-mcp", title: "Arr", version, websiteUrl, icons}`.
+Official MCP Go SDK (`modelcontextprotocol/go-sdk`, pinned v1.9.x), stateless streamable HTTP with JSON responses, behind `auth.RequireBearerToken` and the read-scope check of §3.1. The request body is capped at 64 KiB, and the HTTP write timeout is 90 s. Server info is `{name: "arr-remote-mcp", title: "Arr", version, websiteUrl, icons}`.
 
 Kept from the sister project as they are:
 - the client log (`mcp client` lines)
@@ -187,11 +195,11 @@ Kept from the sister project as they are:
 
 | Tool | Returns |
 |---|---|
-| `get_overview` | D19. One call for "what is going on": `{sonarr{...as in get_health}, health{counts{error, warning, notice}, issues[]}, queue{total, stuck, by_status[{status, count}]}, stuck{total, groups[]}, upcoming{days, count, episodes[]}, wanted{missing, cutoff_unmet}, commands[], errors[]}`. `health.issues` are as in `get_health`, error first, at most 10. `queue.total` counts downloads (merged as in `list_queue`), `by_status` counts them per `status`. `stuck.groups` are those of `list_stuck_imports`, at most 10. `upcoming` is the monitored episodes airing in the next 7 days (`days: 7`), soonest first: `count` is all of them, `episodes` the first 10 as `{episode_id, series_id, series_title, season_number, episode_number, title, air_date_utc, has_file}`. `wanted` holds the two totals (`GET /wanted/missing` and `/wanted/cutoff` with `pageSize=1`). `commands` are the queued and started commands as in `get_command`, at most 10. The parts are read at the same time. When Sonarr is not reachable (`GET /system/status` fails) the rest is empty, as in `get_health`. Any other part that fails is left empty and named in `errors[{part, code}]` (`part` is `health`, `queue`, `upcoming`, `wanted_missing`, `wanted_cutoff` or `commands`); the call still succeeds. The description and the server instructions say to start here. |
+| `get_overview` | D19, D28. One call for "what is going on", with one section per configured app that the token may read: `{sonarr?{...}, radarr?{...}, not_granted[]}`. `not_granted` names the configured apps whose read scope the token lacks; nothing else about them is returned and they are not asked. The sections are read at the same time, so an app that is down costs only its own section. The Radarr section is in §5.6. The Sonarr section is `{status{...as sonarr in get_health}, health{counts{error, warning, notice}, issues[]}, queue{total, stuck, by_status[{status, count}]}, stuck{total, groups[]}, upcoming{days, count, episodes[]}, wanted{missing, cutoff_unmet}, commands[], errors[]}` (before D28 these were the top level, with the status under `sonarr`). `health.issues` are as in `get_health`, error first, at most 10. `queue.total` counts downloads (merged as in `list_queue`), `by_status` counts them per `status`. `stuck.groups` are those of `list_stuck_imports`, at most 10. `upcoming` is the monitored episodes airing in the next 7 days (`days: 7`), soonest first: `count` is all of them, `episodes` the first 10 as `{episode_id, series_id, series_title, season_number, episode_number, title, air_date_utc, has_file}`. `wanted` holds the two totals (`GET /wanted/missing` and `/wanted/cutoff` with `pageSize=1`). `commands` are the queued and started commands as in `get_command`, at most 10. The parts are read at the same time. When Sonarr is not reachable (`GET /system/status` fails) the rest is empty, as in `get_health`. Any other part that fails is left empty and named in `errors[{part, code}]` (`part` is `health`, `queue`, `upcoming`, `wanted_missing`, `wanted_cutoff` or `commands`); the call still succeeds. The description and the server instructions say to start here. |
 | `list_series(query?, detail?, limit?)` | The library: `{count, total, truncated, series[]}`, sorted by sort title. `limit` is 1–500 (default 200, also for 0); `total` is how many match and `truncated` says there are more (narrow with `query`). By default (D19) each row is `{id, title, year, status, monitored, percent_complete, size_bytes, next_airing?}`. With `detail: true` each is `{id, title, year, tvdb_id, status, monitored, series_type, network?, quality_profile, path, season_count, episode_file_count, episode_count, total_episode_count, percent_complete, size_bytes, next_airing?, previous_airing?}`. `query` filters by a case-insensitive substring of the title (also matching alternate titles). No seasons, to keep a large library small. |
 | `get_series(series_id)` | One series with the list fields plus `overview`, `root_folder`, `season_folder`, `monitor_new_items`, `genres[]`, `release_groups[]`, `added`, and `seasons[{season_number, monitored, episode_file_count, episode_count, total_episode_count, percent_complete, size_bytes, next_airing?, previous_airing?}]`, ascending (season 0 = specials). |
 | `lookup_series(term)` | Search the metadata provider for a series to add: `{count, results[]}` (at most 20), each `{tvdb_id, title, year, status, network?, season_count, overview, in_library, series_id?}`. `term` may be `tvdb:<id>`, which is fast. A title search can take 20 s and fails as `lookup_unavailable` when Sonarr's metadata service is slow or down (§4); answers are kept 10 min. |
-| `get_health` | `{sonarr{reachable, version?, branch?, os?, docker?, start_time?, error?}, issues[{source, type, message, wiki_url?}], download_clients[], indexers[], import_lists[], notifications[], root_folders[{path, accessible, free_bytes, total_bytes?, unmapped_folder_count}], disks[{path, label?, free_bytes, total_bytes, used_percent}], counts{error, warning, notice}}`. Each provider is `{id, name, implementation, enabled?, protocol?, issues[]}` (`enabled` is a download client's switch or an import list's automatic add; notifications have none), where `issues` are the health messages whose source belongs to that kind (research §5) and that name it. Indexers report `rss`, `automatic_search` and `interactive_search` instead of one `enabled`. Provider settings (`fields`) are never read into the output. Issues sort error first. After `GET /system/status` the parts are read at the same time (D19); a part that fails is left empty and named in `errors[{part, code}]` (`part` is `issues`, `download_clients`, `indexers`, `import_lists`, `notifications`, `root_folders` or `disks`), and the call still succeeds. `errors` is left out when empty. |
+| `get_health(app?)` | `{app, sonarr{reachable, version?, branch?, os?, docker?, start_time?, error?}, issues[{source, type, message, wiki_url?}], download_clients[], indexers[], import_lists[], notifications[], root_folders[{path, accessible, free_bytes, total_bytes?, unmapped_folder_count}], disks[{path, label?, free_bytes, total_bytes, used_percent}], counts{error, warning, notice}}`. Each provider is `{id, name, implementation, enabled?, protocol?, issues[]}` (`enabled` is a download client's switch or an import list's automatic add; notifications have none), where `issues` are the health messages whose source belongs to that kind (research §5) and that name it. Indexers report `rss`, `automatic_search` and `interactive_search` instead of one `enabled`. Provider settings (`fields`) are never read into the output. Issues sort error first. After `GET /system/status` the parts are read at the same time (D19); a part that fails is left empty and named in `errors[{part, code}]` (`part` is `issues`, `download_clients`, `indexers`, `import_lists`, `notifications`, `root_folders` or `disks`), and the call still succeeds. `errors` is left out when empty. |
 | `get_quality_profiles` | `{profiles[{id, name, upgrade_allowed, cutoff, allowed_qualities[], min_format_score, cutoff_format_score}], definitions[{quality, title, source, resolution, min_size, max_size?, preferred_size?}]}`. `allowed_qualities` is the profile tree flattened to names in Sonarr's order (highest last), with a group shown as `"Group: A, B"`. Sizes are MB per minute, as Sonarr defines them. |
 | `list_queue(stuck_only?)` | The download queue, one item per download (Sonarr's v3 queue has one record per episode, so a season pack's records are merged; research §7.1): `{count, total, items[]}`, at most 200, newest first. `total` counts downloads before `stuck_only` and the cap. Each item is `{download_id?, title, series_id?, series_title?, season_number?, episode_numbers[], status, state?, tracked_status?, stuck, messages[], quality, languages[], size_bytes, left_bytes, eta?, download_client, indexer?, protocol, output_path?, error?}`. `messages` flattens `statusMessages` to `"<title>: <message>"` lines; when `<title>` is the item's own `title` the prefix is dropped (D19). Also D19: `left_bytes` and `eta` are left out when nothing is left to download, `tracked_status` when it is `ok`, and `stuck` when false. `download_id` is absent while a delay profile holds the release (Sonarr has not sent it to a client yet). `stuck_only` keeps the stuck items (research §7.1). |
 | `list_stuck_imports(detail?)` | The stuck downloads of `list_queue`, grouped (D19): `{total, count, groups[], items?}`. `total` is the stuck downloads, `count` the groups. A group is the downloads that share a series and a reason: `{series_id?, series_title?, reason, count, season_numbers[], download_ids[], example_title, truncated?}`, largest group first. `reason` is the item's first message without its title prefix (or its `state` when it has no message). `download_ids` holds at most 20, what one batch call takes (`truncated` when the group has more; `detail: true` lists them all). `items` (each as in `list_queue`) is returned only with `detail: true`. The description explains the triage path: `get_import_candidates` with a group's `download_ids`, then `manual_import` with `downloads`. |
@@ -327,7 +335,8 @@ Errors are tool errors (`isError: true`) with the text `{"error":{"code","messag
 
 | Codes | Meaning |
 |---|---|
-| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on |
+| `sonarr_unreachable`, `sonarr_unauthorized`, `sonarr_error` | Transport failure, wrong key, any other Sonarr failure. No detail is passed on. Each has a twin per app, with the app's name in the message: `radarr_unreachable`, `radarr_unauthorized`, `radarr_error`, and `radarr_rejected` beside `sonarr_rejected` |
+| `app_not_configured` | An `app` value that this build knows but that is off in this deployment. A client can only send it by ignoring the tool's schema |
 | `sonarr_rejected` | Sonarr refused a write with a validation message (sanitized) |
 | `not_found` | Not found in Sonarr. Sonarr's error body for an unknown id (a .NET stack trace in `description`) is never passed on |
 | `invalid_input` | Bad combination of inputs |
@@ -352,6 +361,49 @@ The instructions name the tool groups:
 
 They also carry the untrusted-text note in full (§5.1), and say to start with `get_overview` for a general "what is going on" question and to pass several downloads in one call where a tool takes them (D19).
 
+### 5.6 Apps: the `app` argument and Radarr's tools (D23, D28)
+
+Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) hold; this is what is built.
+
+**Which tools exist.** A tool is registered only when one of its apps is configured. Sonarr's own tools (`list_series`, `get_series`, `lookup_series`, `get_episodes` and every write tool) need Sonarr; Radarr's own (`list_movies`, `get_movie`, `lookup_movie`, `list_collections`) need Radarr; `get_overview` is always there. The eleven **shared read tools** serve both: `get_health`, `get_quality_profiles`, `list_queue`, `list_stuck_imports`, `get_import_candidates`, `get_command`, `get_calendar`, `list_wanted`, `get_history`, `list_blocklist`, `parse_release`.
+
+**The `app` argument.** Every shared tool takes `app`. Its enum lists the configured apps that serve the tool. It is required when that is more than one and optional when it is one; there is no default among several. An id of an app that is not behind the tool in this deployment is not in the schema at all (a Sonarr-only server has no `movie_id`). A wrong id kind (`series_id` with `app: "radarr"`, `movie_id` with `app: "sonarr"`) is `invalid_input` before anything is asked. An `app` the build knows but that is off is `app_not_configured`.
+
+**The answer.** Every shared tool's answer has a top-level `app`. Rows carry the fields of their app only: `series_id`, `season_number`, `episode_numbers` and the like for Sonarr, `movie_id`, `movie_title`, `year` for Radarr. `get_calendar` and `list_wanted` return `episodes[]` for Sonarr and `movies[]` for Radarr. `get_health` holds the app's status under the app's name (`sonarr{...}` or `radarr{...}`).
+
+**Texts.** A Sonarr-only server keeps the tool titles, descriptions and server instructions it had before there were apps. Any other set of apps gets app-neutral texts, and with two apps the instructions say that TV is `sonarr`, movies are `radarr`, and that an id belongs to one app.
+
+**Locks and release keys** carry their app (multi-app.md §5.1): `sonarr:series:<id>`.
+
+**Radarr's side of the shared tools** (`radarr:read`; limits, sanitising and errors as the Sonarr twin):
+
+| Tool | With `app: "radarr"` |
+|---|---|
+| `get_health` | As Sonarr, with the status under `radarr`. An import list's `enabled` is "adds movies by itself": the list is on and automatic add is on |
+| `get_quality_profiles` | Each profile adds `language?` (the wanted language) and `min_upgrade_format_score?`. `GET /customformat` is never called |
+| `list_queue`, `list_stuck_imports` | One item per queue record (a movie has one). Items and groups carry `movie_id?`, `movie_title?`, `year?` in place of the series and episode fields; a download Radarr could not match has none. The stuck rule is Sonarr's |
+| `get_import_candidates` | Each file carries `movie_id?`, `movie_title?`, `year?`. `importable`: no permanent rejection and the movie is known. Several downloads in one call, as Sonarr |
+| `get_command` | As Sonarr |
+| `get_calendar` | `movies[]` in place of `episodes[]`: one row per movie and date that falls in the window, `{movie_id, title, year, date, date_kind, monitored, has_file, status, minimum_availability, is_available}`, where `date_kind` is `cinema`, `digital` or `physical`. By date, then title; at most 200 |
+| `list_wanted` | `movies[]`: `{movie_id, title, year, status, minimum_availability, is_available, in_cinemas?, digital_release?, physical_release?, quality?}`, by title. `quality` is the file's, with `cutoff_unmet`. No sort input: the client keeps a fixed list of sort keys that a real Radarr was seen to honour, for a later step |
+| `get_history` | Filter by `movie_id` or `download_id` (at most one) and `event_type` (the six names of Sonarr; `imported` covers both of Radarr's import events). Events carry `movie_id?`, `movie_title?`. A `movie_id` that matches nothing is checked with one read of that movie: `not_found` when it does not exist. Details are an allowlist: no download link |
+| `list_blocklist` | Filter by `movie_id`. Items carry `movie_id?`, `movie_title?` |
+| `parse_release` | The movie match: `movie_id?`, `movie_title?`, `year?`, `edition?`. `parsed` is false when Radarr read no movie title from the name |
+| `get_overview` | The `radarr` section: `{status, health{counts, issues[]}, queue{total, stuck, by_status[]}, stuck{total, groups[]}, upcoming{days, count, movies[]}, wanted{missing, cutoff_unmet}, commands[], errors[]}`, with the limits of the Sonarr section. It never reads the movie list |
+
+**Radarr's own read tools** (`radarr:read`, registered only when Radarr is configured):
+
+| Tool | Returns |
+|---|---|
+| `list_movies(query?, detail?, limit?)` | The library from a cached, trimmed copy (30 s; `GET /movie` is megabytes and is read only into that cache): `{count, total, truncated, movies[]}`, by sort title, `limit` 1 to 500 (default 200). Rows are `{movie_id, title, year, status, monitored, has_file, size_bytes}`; `detail` adds `tmdb_id`, `imdb_id?`, `minimum_availability`, `is_available`, `quality_profile`, `quality?`, `path`, `collection?`, `added`. `query` matches the title, the original title or the year |
+| `get_movie(movie_id)` | One movie: the detail fields plus `overview`, `studio?`, `certification?`, `genres[]`, `runtime_minutes`, `original_language?`, the three release dates, `alternate_titles[]` (at most 20) and `file?{relative_path, size_bytes, quality, languages[], release_group?, edition?, custom_format_score, cutoff_not_met, date_added, video_codec?, audio_codec?, resolution?, dynamic_range?, subtitles?}`. No image, trailer, website or rating link (#61 n1) |
+| `lookup_movie(term)` | The metadata provider, for a movie to add later: at most 20 of `{tmdb_id, imdb_id?, title, year, status, overview, in_library, movie_id?}`. `term` is a title, `tmdb:<id>` or `imdb:<id>`. Fails as `lookup_unavailable` like `lookup_series`; answers are kept 10 min |
+| `list_collections(query?, missing_only?, limit?)` | `{count, total, truncated, collections[]}`, each `{collection_id, title, tmdb_id, monitored, movie_count, in_library, missing, missing_movies[]}` (at most 10 missing movies each, with title and year). `limit` 1 to 100 (default 50) |
+
+**Size (multi-app.md §5.5, #61 n2):** with Sonarr and Radarr, writes and delete on, the list is 32 tools and 27,464 bytes of descriptions plus input schemas; the test holds it under 27,648. Sonarr alone is 28 tools and 23,873 bytes, under 24,576.
+
+**Checked against a real Radarr 7.1 (GET only, 2026-12-18):** the history filter by movie, the history event numbers (1, 3, 4, 6, 8 seen; Radarr's enum has 7 and 9 for the two with no rows there), and which wanted sort keys order the rows (title, year, the three release dates and last search do; no key for the added date was found). A stuck Radarr import is still unseen live.
+
 ## 6. Change tracking
 
 None in release 1. Sonarr has its own history and notifications. A change feed (as in the sister project) is a later decision (§11).
@@ -371,10 +423,10 @@ The image is `ghcr.io/corytron/arr-remote-mcp`, pinned to version and digest, co
 | Variable | Default | Meaning |
 |---|---|---|
 | `PUBLIC_URL` | required | https origin, the OAuth issuer; the MCP URL is this plus `/mcp` |
-| `SONARR_URL` | required | `http(s)://host:port[/urlbase]` |
-| `SONARR_API_KEY` or `SONARR_API_KEY_FILE` | one required | The file wins. The env value is cleared from the process environment after reading and never logged |
-| `ENABLE_WRITES` | `true` | `false` turns off `add_series`, `run_command`, `manual_import` and the `sonarr:write` scope |
-| `ENABLE_DELETE` | `false` | `true` turns on `delete_series` and the `sonarr:delete` scope |
+| `SONARR_URL`, `RADARR_URL` | at least one | `http(s)://host:port[/urlbase]`. An app is configured when its URL is set, and the server needs at least one app ([multi-app.md](multi-app.md) §3). `RADARR_*` has no pre-2.0 name |
+| `<APP>_API_KEY` or `<APP>_API_KEY_FILE` | one, for each configured app | The file wins. The env value is cleared from the process environment after reading and never logged. A URL without a key, or a key without a URL, stops the start with an error that names the app's setting |
+| `ENABLE_WRITES` | `true` | `false` turns off every write tool and every `<app>:write` scope |
+| `ENABLE_DELETE` | `false` | `true` turns on the delete tools and the `<app>:delete` scopes. Both switches are for the whole server: they cover every configured app that has such tools, also when set under the old `SONARR_MCP_` name (D27) |
 | `DATA_DIR` | `/data` | |
 | `SESSION_KEY_FILE` | generated `<data>/session_key` | |
 | `CLIENT_IDS` | | Extra CIMD `client_id` URLs |
@@ -394,7 +446,7 @@ Flags: `--listen`, `--dev-insecure-owner`. Subcommands: `healthcheck`, `revoke -
 |---|---|---|
 | Unit | Tools, output shaping, sanitizer, config, Sonarr client (`httptest`) | `go test`, CI |
 | Golden | `tools/list` and every tool's output on the fake, pinned in `internal/mcp/testdata/golden/` | `go test`, CI |
-| Size budget (D19) | `tools/list` descriptions plus input schemas stay under 23 KB with every tool on (22 KB until `edit_series`, the 28th tool, D21) | `go test`, CI |
+| Size budget (D19) | `tools/list` descriptions plus input schemas stay under 24 KB with Sonarr alone and every tool on (23 KB before the `app` argument, D23), and under the two-app budget of §5.6 with Sonarr and Radarr | `go test`, CI |
 | Fake Sonarr | `test/fake`: an in-memory Sonarr v3 API. It covers the endpoints of research §2–§7, with seeded series (made-up titles), a stuck queue item with each kind of status message, manual-import candidates with rejections that the reprocess clears or keeps, commands that move from queued to started to completed (or failed) over a few polls, a wrong-key mode, slow and garbage responses | `go test`, CI |
 | OAuth end-to-end | The lifted flow with a virtual authenticator | `go test`, CI |
 | Fuzz | CIMD and `/authorize` and `/token` parameters (lifted), Sonarr response decoding, manual-import input resolution | Go native fuzzing |
@@ -466,6 +518,8 @@ Any change on the NAS, the VPS or Cloudflare is proposed with its exact commands
 | D24 | The public address of an existing deployment does not change with the rename: a passkey is bound to the host name and a client stores the connector by URL. A move is a separate later step (owner, #59) | 2026-12-17 |
 | D25 | Limits for the new apps (#59): no indexer is added, edited or deleted and no link is returned through Prowlarr; Bazarr's settings routes are never called; Profilarr is used through its public API only, so profiles and custom formats are not edited ([multi-app.md](multi-app.md) §6) | 2026-12-17 |
 | D26 | The rename starts the **2.0** line (owner, #59; the codename is in `.github/codenames.json`). 1.0 ends at beta 5 and gets no further releases; the rename alone is 2.0 beta 1 | 2026-12-17 |
+| D27 | Two rules for a server with more than one app (#69, settling m9 and m10 of #61). **The switches are for the whole server:** `ENABLE_WRITES` and `ENABLE_DELETE` cover every configured app that has such tools, also when set under their old `SONARR_MCP_` names, and the startup warning for an old name says so. **A requested scope that is not offered is left out of the grant, not refused:** the 401 names every configured app's read scope, so a client may ask for one this server does not have (an app or feature that is off). A request with nothing offered is still `invalid_scope`; a refresh stays strict | 2026-12-18 |
+| D28 | How an answer names its app (#69, a change to [multi-app.md](multi-app.md) §5.1 as first written). **A shared tool's answer has one top-level `app`**, and its rows carry typed ids (`series_id`, `movie_id`): one call is for one app, so an `app` on every row only repeats it. **`get_overview` has one object per app** (`sonarr`, `radarr`), each with that app's status and parts, and `not_granted[]`; before 2.0 beta 3 the Sonarr parts were at the top level. Lock keys and release keys carry the app (`sonarr:series:12`), so one app's id never locks or names another's | 2026-12-18 |
 
 ## 11. Open items
 - **O1:** a change feed (new downloads, imports, health changes) for scheduled routines, like the sister's `get_changes`. Not in release 1.

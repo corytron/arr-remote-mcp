@@ -1,0 +1,35 @@
+{
+  "app": "radarr",
+  "count": 3,
+  "groups": [
+    {
+      "count": 1,
+      "download_ids": [
+        "qbit-hash-pending-0003r"
+      ],
+      "example_title": "Mystery.Film.2025.1080p.mystery.release",
+      "reason": "Unknown Movie"
+    },
+    {
+      "count": 1,
+      "download_ids": [
+        "RDL_failedpend04"
+      ],
+      "example_title": "Lighthouse.Letters.II.2022.720p",
+      "movie_id": 2,
+      "movie_title": "Lighthouse Letters II",
+      "reason": "Download failed: par2 repair failed"
+    },
+    {
+      "count": 1,
+      "download_ids": [
+        "RDL_blocked0002"
+      ],
+      "example_title": "Tidewater.Run.2026.2160p.WEB-DL-EXAMPLE",
+      "movie_id": 8,
+      "movie_title": "Tidewater Run",
+      "reason": "Found matching movie via grab history, but release was matched to movie by ID. Manual Import required."
+    }
+  ],
+  "total": 3
+}
