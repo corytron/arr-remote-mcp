@@ -25,7 +25,7 @@
       "name": "Searching subtitles for Lanterns of Vell S01E06",
       "progress": 0,
       "progress_max": 0,
-      "progress_message": "Provider One: daily limit reached",
+      "progress_message": "Provider One: 429 for url: https://subs.example/…",
       "status": "failed"
     },
     {

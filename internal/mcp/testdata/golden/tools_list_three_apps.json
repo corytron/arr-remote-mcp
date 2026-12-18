@@ -8978,7 +8978,7 @@
           "type": "integer"
         },
         "status": {
-          "description": "after a confirm: done",
+          "description": "after a confirm: done, or queued when Bazarr had not answered in time",
           "type": "string"
         },
         "title": {

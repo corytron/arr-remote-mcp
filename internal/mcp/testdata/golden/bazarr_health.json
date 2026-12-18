@@ -36,7 +36,7 @@
     {
       "name": "Provider Two",
       "retry": "in 10 minutes",
-      "status": "ConnectionError"
+      "status": "ConnectionError for url: https://subs.example/…"
     }
   ]
 }

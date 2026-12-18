@@ -360,7 +360,7 @@ func (b *bazarrTools) getHistory(ctx context.Context, _ *sdk.CallToolRequest, in
 		out.Events = append(out.Events, SubtitleEvent{When: ts(e.When), Action: Sanitize(e.Action), SeriesID: e.SeriesID, EpisodeID: e.EpisodeID, MovieID: e.MovieID,
 			Title: Sanitize(e.Title), Episode: Sanitize(e.EpisodeNumber), EpisodeTitle: Sanitize(e.EpisodeTitle), Language: Sanitize(e.Language.Code2),
 			LanguageName: Sanitize(e.Language.Name), Forced: e.Language.Forced, HearingImpaired: e.Language.HI, Provider: Sanitize(e.Provider), Score: e.Score,
-			Matched: cleanList(e.Matches), NotMatched: cleanList(e.DontMatches), Description: cutText(e.Description, 300), Upgradable: e.Upgradable, Blacklisted: e.Blacklisted})
+			Matched: cleanList(e.Matches), NotMatched: cleanList(e.DontMatches), Description: bzCut(e.Description, 300), Upgradable: e.Upgradable, Blacklisted: e.Blacklisted})
 	}
 	out.Count = len(out.Events)
 	return nil, out, nil
@@ -492,8 +492,8 @@ func (b *bazarrTools) listJobs(ctx context.Context, _ *sdk.CallToolRequest, in L
 	}
 	out := SubtitleJobsOut{Status: in.Status, Count: len(jl.Jobs), Total: jl.Total, Truncated: jl.Total > len(jl.Jobs), Jobs: []SubtitleJob{}, Counts: []StatusCount{}}
 	for _, j := range jl.Jobs {
-		out.Jobs = append(out.Jobs, SubtitleJob{JobID: j.ID, Name: cutText(j.Name, 200), Status: Sanitize(j.Status), LastRun: ts(j.LastRun), Progress: j.Progress,
-			ProgressMax: j.ProgressMax, ProgressMessage: cutText(j.ProgressMessage, 300)})
+		out.Jobs = append(out.Jobs, SubtitleJob{JobID: j.ID, Name: bzCut(j.Name, 200), Status: Sanitize(j.Status), LastRun: ts(j.LastRun), Progress: j.Progress,
+			ProgressMax: j.ProgressMax, ProgressMessage: bzCut(j.ProgressMessage, 300)})
 	}
 	for _, c := range counts {
 		out.Counts = append(out.Counts, StatusCount{Status: Sanitize(c.Status), Count: c.Count})

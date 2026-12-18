@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -42,7 +43,17 @@ func (b *bazarrTools) await(ctx context.Context, req *sdk.CallToolRequest, tool 
 	began := time.Now()
 	go func() {
 		defer cancel()
-		err := call(cctx)
+		// A panic here would end the process: it is logged, the lock is
+		// freed and the caller gets an internal error instead.
+		err := func() (err error) {
+			defer func() {
+				if p := recover(); p != nil {
+					b.log.Error(tool+" panic", "app", AppBazarr, "panic", fmt.Sprint(p))
+					err = errors.New("panic in a Bazarr write")
+				}
+			}()
+			return call(cctx)
+		}()
 		release()
 		outcome := "done"
 		if err != nil {
@@ -249,6 +260,11 @@ func (b *bazarrTools) downloadSubtitles(ctx context.Context, req *sdk.CallToolRe
 	}
 	handed = true
 	ended, err := b.await(ctx, req, tool, attrs, func() { b.locks.unlock(key) }, call)
+	if bazarr.KindOf(err) == bazarr.KindNotFound {
+		// The item was read a moment ago: Bazarr's 404 here is its answer
+		// when it finds no subtitle.
+		return fail(&toolError{CodeNotFound, "Bazarr found no subtitle for it in that language (or no longer holds the item). Nothing was downloaded."})
+	}
 	if err != nil {
 		return fail(b.err(tool, "", err))
 	}
@@ -373,7 +389,7 @@ type SetSubtitleProfileOut struct {
 	Title      string `json:"title" jsonschema:"untrusted text"`
 	OldProfile string `json:"old_profile" jsonschema:"its name, or none; untrusted text"`
 	NewProfile string `json:"new_profile" jsonschema:"its name, or none; after a confirm: as Bazarr now holds it; untrusted text"`
-	Status     string `json:"status,omitempty" jsonschema:"after a confirm: done"`
+	Status     string `json:"status,omitempty" jsonschema:"after a confirm: done, or queued when Bazarr had not answered in time"`
 	Note       string `json:"note,omitempty"`
 }
 
@@ -434,11 +450,16 @@ func (b *bazarrTools) setProfile(ctx context.Context, req *sdk.CallToolRequest, 
 	if movie {
 		key, what = "movie:"+strconv.Itoa(in.MovieID), "movie "+strconv.Itoa(in.MovieID)
 	}
+	handed := false
 	if in.Confirm {
 		if !b.locks.tryLock(key) {
 			return fail(busy("this " + strings.Fields(what)[0]))
 		}
-		defer b.locks.unlock(key)
+		defer func() {
+			if !handed {
+				b.locks.unlock(key)
+			}
+		}()
 	}
 	read := func() (title string, id *int, err error) {
 		if movie {
@@ -483,25 +504,33 @@ func (b *bazarrTools) setProfile(ctx context.Context, req *sdk.CallToolRequest, 
 	if (old == nil && wantID == nil) || (old != nil && wantID != nil && *old == *wantID) {
 		return fail(&toolError{CodeNothingToChange, "It already has this profile (" + out.OldProfile + "). Nothing was sent to Bazarr."})
 	}
-	client := clientOf(req)
-	attrs := []any{"app", AppBazarr, "series_id", in.SeriesID, "movie_id", in.MovieID, "client_id", client}
-	b.log.Warn(tool+" start", attrs...)
+	// The waiting rule (design §5.7): the call runs on its own context and
+	// keeps the lock until it ends, so a cancelled tool call cannot leave a
+	// change half reported.
+	attrs := []any{"series_id", in.SeriesID, "movie_id", in.MovieID}
+	call := func(c context.Context) error { return b.c.SetSeriesProfile(c, in.SeriesID, wantID) }
 	if movie {
-		err = b.c.SetMovieProfile(ctx, in.MovieID, wantID)
-	} else {
-		err = b.c.SetSeriesProfile(ctx, in.SeriesID, wantID)
+		call = func(c context.Context) error { return b.c.SetMovieProfile(c, in.MovieID, wantID) }
 	}
+	handed = true
+	ended, err := b.await(ctx, req, tool, attrs, func() { b.locks.unlock(key) }, call)
 	if err != nil {
-		b.log.Warn(tool+" finish", append(slices.Clone(attrs), "outcome", "error", "kind", bazarr.KindOf(err))...)
 		return fail(b.err(tool, what, err))
 	}
+	out.Confirmed = true
+	if !ended {
+		out.Status = statusQueued
+		out.Note = "Bazarr has not answered yet. get_subtitles shows the profile it holds."
+		return nil, out, nil
+	}
+	// The change is made: a failed re-read must not turn it into an error.
+	out.Status = statusDone
 	_, now, err := read()
 	if err != nil {
-		b.log.Warn(tool+" finish", append(slices.Clone(attrs), "outcome", "applied, re-read failed")...)
-		return fail(b.err(tool, what, err))
+		out.Note = "The change was sent, but Bazarr could not be read back; get_subtitles shows the profile it holds."
+		return nil, out, nil
 	}
-	b.log.Warn(tool+" finish", append(slices.Clone(attrs), "outcome", "applied")...)
-	out.Confirmed, out.Status, out.NewProfile = true, statusDone, profileName(ps, now)
+	out.NewProfile = profileName(ps, now)
 	if (now == nil) != (wantID == nil) || (now != nil && *now != *wantID) {
 		out.Note = "Bazarr does not show the new profile yet; get_subtitles shows what it holds."
 	}
