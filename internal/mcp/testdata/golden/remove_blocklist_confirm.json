@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "blocklist_id": 15,
   "confirmed": true
 }

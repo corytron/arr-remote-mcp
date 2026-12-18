@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -199,8 +200,8 @@ func TestAppArgument(t *testing.T) {
 			}
 		}
 	}
-	// Without app the call is refused before anything is asked. The SDK
-	// checks the schema first, so the refusal is its own; either way it is an
+	// Without app the call is refused before anything is asked: by the scope
+	// guard, which runs before the SDK checks the schema. Either way it is an
 	// error and names app.
 	_, err = cs.CallTool(t.Context(), &sdk.CallToolParams{Name: "list_queue"})
 	if err == nil {
@@ -289,5 +290,80 @@ func TestKeysCarryApp(t *testing.T) {
 	r.secret = s.secret
 	if s.key(1, "g") == r.key(1, "g") {
 		t.Fatal("a release key is the same in two apps")
+	}
+}
+
+// With more than one app, a write on a plain row id needs the row's owner:
+// one app's history or blocklist id is never acted on in another
+// (multi-app.md §5.1).
+func TestRowIDWritesNeedOwner(t *testing.T) {
+	r, _ := twoApps(t)
+	cs := r.session(t)
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name != "mark_failed" && tool.Name != "remove_blocklist" {
+			continue
+		}
+		b, _ := json.Marshal(tool.InputSchema)
+		var s struct {
+			Required []string `json:"required"`
+		}
+		if err := json.Unmarshal(b, &s); err != nil || !slices.Contains(s.Required, "series_id") {
+			t.Errorf("%s: series_id is not required with two apps: %v", tool.Name, s.Required)
+		}
+	}
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"mark_failed", map[string]any{"history_id": fake.HistGrabbed}},
+		{"mark_failed", map[string]any{"history_id": fake.HistGrabbed, "confirm": true}},
+		{"remove_blocklist", map[string]any{"blocklist_id": 1}},
+		{"remove_blocklist", map[string]any{"blocklist_id": 1, "confirm": true}},
+	} {
+		if res := call(t, cs, c.tool, c.args); !res.IsError || !strings.Contains(text(res), "series_id") {
+			t.Errorf("%s %v: not refused for its missing series_id: %s", c.tool, c.args, text(res))
+		}
+	}
+	// A row of another series is not found; the right one previews and names its app.
+	wantCode(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed, "series_id": 2}), CodeNotFound)
+	if m := structured(t, call(t, cs, "mark_failed", map[string]any{"history_id": fake.HistGrabbed, "series_id": 1})); m["app"] != "sonarr" || m["confirmed"] != false {
+		t.Fatalf("mark_failed preview: %v", m)
+	}
+	// The handler's own check, behind the schema's.
+	two, one := appSet{AppSonarr, AppRadarr}, appSet{AppSonarr}
+	if two.needOwner(false, "series_id", "get_history") == nil || two.needOwner(true, "series_id", "get_history") != nil || one.needOwner(false, "series_id", "get_history") != nil {
+		t.Fatal("needOwner")
+	}
+}
+
+// The scope guard reads app from the raw arguments, the handler from the
+// decoded ones. A call that shows each a different app (keys that differ only
+// in case) never reaches an app the token was not granted.
+func TestAppKeyCaseCannotSkipScope(t *testing.T) {
+	r, fr := twoApps(t)
+	old := r.sessionAs(t, r.auth.tokenScope(t, "old", resource, time.Hour, "sonarr:read"))
+	before := len(fr.Seen())
+	for _, raw := range []string{
+		`{"app":"radarr","App":"sonarr"}`,
+		`{"App":"sonarr","app":"radarr"}`,
+		`{"app":"radarr","app":"sonarr"}`,
+		`{"APP":"sonarr","app":"radarr"}`,
+	} {
+		res, err := old.CallTool(context.Background(), &sdk.CallToolParams{Name: "list_queue", Arguments: json.RawMessage(raw)})
+		if err != nil {
+			continue // refused as a protocol error: also fine
+		}
+		if !res.IsError {
+			if m := structured(t, res); m["app"] != "sonarr" {
+				t.Fatalf("%s: answered for %v", raw, m["app"])
+			}
+		}
+	}
+	if n := len(fr.Seen()); n != before {
+		t.Fatalf("Radarr was asked %d times for a connection without radarr:read", n-before)
 	}
 }

@@ -5628,7 +5628,8 @@
         }
       },
       "required": [
-        "history_id"
+        "history_id",
+        "series_id"
       ],
       "type": "object"
     },
@@ -5636,6 +5637,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "confirmed": {
           "type": "boolean"
         },
@@ -5778,6 +5783,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "history_id"
       ],
@@ -6003,7 +6009,8 @@
         }
       },
       "required": [
-        "blocklist_id"
+        "blocklist_id",
+        "series_id"
       ],
       "type": "object"
     },
@@ -6011,6 +6018,10 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "description": "the app this was done in",
+          "type": "string"
+        },
         "blocklist_id": {
           "type": "integer"
         },
@@ -6106,6 +6117,7 @@
         }
       },
       "required": [
+        "app",
         "confirmed",
         "blocklist_id"
       ],

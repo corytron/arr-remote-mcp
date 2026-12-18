@@ -587,13 +587,13 @@ What changes for Claude with two apps:
 
 `ARR_MCP_ENABLE_WRITES` and `ARR_MCP_ENABLE_DELETE` are switches for the whole server. Today they only matter for Sonarr; when Radarr's write tools arrive they will cover those too.
 
-To run the server for Radarr alone, leave out the Sonarr lines.
+To run the server for Radarr alone, take out everything of Sonarr's, not only its address: in `compose.yaml` comment out `ARR_MCP_SONARR_URL`, `ARR_MCP_SONARR_API_KEY_FILE`, the `- sonarr_api_key` line under the service's `secrets` and the `sonarr_api_key` block under the top-level `secrets`. A Sonarr key left without its address stops the start with an error that says so.
 
 ## Part 9. Sessions and revoking
 
 Open `https://arr-mcp.example.net/sessions` (sign in with your passkey). The **Connected apps** page shows (§3.2):
 
-- **A status strip:** the version, Sonarr's link state (**Reachable**, with Sonarr's version, or **Not connected**), whether writes and deleting are on, and the public host.
+- **A status strip:** the version, each app's link state (**Reachable**, with the app's version, or **Not connected**; one tile per app you set up), whether writes and deleting are on, and the public host.
 - **Connected apps:** every client you approved, with **Client** (its site, such as `claude.ai`), **Scope**, **Created**, **Last used** and **Last IP**. **Revoke** ends one; **Revoke all** ends every one. A revoked client must be connected again (Part 7).
 - **Passkeys:** each passkey's short **ID**, **Created**, **Last used** and **Synced**. **Remove** deletes one; removing the last one is refused.
 - **This browser:** **Sign out** ends this browser's session; **Sign out everywhere** ends every browser's session (connected apps keep working).

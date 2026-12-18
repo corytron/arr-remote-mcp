@@ -1,4 +1,5 @@
 {
+  "app": "sonarr",
   "confirmed": false,
   "effects": [
     "Sonarr marks this grab as failed.",

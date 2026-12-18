@@ -136,6 +136,45 @@ func appSchema[In any](a appSet, tool string) *jsonschema.Schema {
 	return s
 }
 
+// ownerSchema is the input schema of a write on a plain numeric row id
+// (mark_failed, remove_blocklist): with more than one app configured the
+// owning id is required, so one app's row id cannot be acted on in another
+// (multi-app.md §5.1). With one app it is nil: the SDK infers the schema.
+func ownerSchema[In any](a appSet, tool, owner string) *jsonschema.Schema {
+	if len(a) < 2 {
+		return nil
+	}
+	s, err := jsonschema.For[In](nil)
+	if err != nil {
+		panic("mcp: schema of " + tool + ": " + err.Error())
+	}
+	if s.Properties[owner] == nil {
+		panic("mcp: " + tool + " takes no " + owner)
+	}
+	if !slices.Contains(s.Required, owner) {
+		s.Required = append(s.Required, owner)
+	}
+	return s
+}
+
+// schemaOrNil is s as a tool's InputSchema: an untyped nil when there is
+// none, so the SDK infers it.
+func schemaOrNil(s *jsonschema.Schema) any {
+	if s == nil {
+		return nil
+	}
+	return s
+}
+
+// needOwner refuses a write on a plain numeric row id that does not name its
+// owner, when more than one app is configured.
+func (a appSet) needOwner(given bool, owner, from string) *toolError {
+	if len(a) < 2 || given {
+		return nil
+	}
+	return &toolError{CodeInvalidInput, owner + " is required when more than one app is configured: pass the row's " + owner + " from " + from + `(app: "sonarr"). A row of another app cannot be changed with this tool.`}
+}
+
 // idApp says which app each typed id of a shared tool's input belongs to
 // (multi-app.md §5.1).
 var idApp = map[string]string{
@@ -155,7 +194,11 @@ func toolScope(a appSet) sdk.Middleware {
 				return next(ctx, method, req)
 			}
 			p, ok := req.GetParams().(*sdk.CallToolParamsRaw)
-			if !ok || p == nil || p.Name == "get_overview" {
+			if !ok || p == nil {
+				// Fail closed: a call this guard cannot read is never run.
+				return toolErrorResult(&toolError{CodeInvalidInput, "The tool call could not be read."}), nil
+			}
+			if p.Name == "get_overview" {
 				return next(ctx, method, req)
 			}
 			if len(toolApps[p.Name]) == 0 {
@@ -242,6 +285,12 @@ func addShared[In appInput, Out any](r *reads, s *sdk.Server, t *sdk.Tool, by ma
 		if terr != nil {
 			var zero Out
 			return nil, zero, terr
+		}
+		// toolScope checked the app it read from the raw arguments; this is
+		// the app the handler runs for, checked again on the decoded value.
+		if err := needScope(req, oauth.Scope(app, "read")); err != nil {
+			var zero Out
+			return nil, zero, err
 		}
 		return by[app](ctx, req, in)
 	})

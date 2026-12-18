@@ -375,6 +375,8 @@ Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) h
 
 **Locks and release keys** carry their app (multi-app.md §5.1): `sonarr:series:<id>`.
 
+**Row ids and writes (multi-app.md §5.1).** A history or blocklist id is a plain number in each app. With more than one app configured, `mark_failed` and `remove_blocklist` require `series_id` (in the schema, and again in the handler): a row that is not that series' is `not_found`, so an id read from Radarr is never acted on in Sonarr. Their previews and answers carry `app`. The other write tools get `app` in their answers when they become shared tools in step 3; until then they are Sonarr's alone, take typed ids or download ids, and say "Sonarr" in their effects.
+
 **Radarr's side of the shared tools** (`radarr:read`; limits, sanitising and errors as the Sonarr twin):
 
 | Tool | With `app: "radarr"` |
@@ -402,7 +404,7 @@ Built in step 2 of [multi-app.md](multi-app.md) (#69). The rules there (§5.1) h
 
 **Size (multi-app.md §5.5, #61 n2):** with Sonarr and Radarr, writes and delete on, the list is 32 tools and 27,464 bytes of descriptions plus input schemas; the test holds it under 27,648. Sonarr alone is 28 tools and 23,873 bytes, under 24,576.
 
-**Checked against a real Radarr 7.1 (GET only, 2026-12-18):** the history filter by movie, the history event numbers (1, 3, 4, 6, 8 seen; Radarr's enum has 7 and 9 for the two with no rows there), and which wanted sort keys order the rows (title, year, the three release dates and last search do; no key for the added date was found). A stuck Radarr import is still unseen live.
+**Checked against a real Radarr 7.1 (GET only, 2026-12-18):** the history filter by movie, the history event numbers (1, 3, 4, 6, 8 seen; Radarr's enum has 7 and 9 for the two with no rows there), and which wanted sort keys order the rows (title, year, the three release dates and last search do; no key for the added date was found). Every Radarr read tool was then run through the server against that Radarr (a library of several hundred movies): `get_overview` for both apps answers in well under a second, and the default `list_movies` answer is about 27 KB. A stuck Radarr import is still unseen live.
 
 ## 6. Change tracking
 

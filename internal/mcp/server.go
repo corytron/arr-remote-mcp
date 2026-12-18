@@ -251,7 +251,7 @@ func NewServer(o Options) *sdk.Server {
 		if bg == nil {
 			bg = context.Background()
 		}
-		w := &writes{c: o.Sonarr, log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
+		w := &writes{c: o.Sonarr, apps: o.apps(), log: o.Log, locks: newKeyLocks(AppSonarr), responseWait: o.ResponseWait, poll: o.CommandPoll, bg: bg, rel: newReleaseCache(AppSonarr, o.Now)}
 		w.register(s, o.Writes, o.Delete)
 	}
 	return s

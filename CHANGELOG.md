@@ -17,6 +17,8 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 - **`ARR_MCP_ENABLE_WRITES` and `ARR_MCP_ENABLE_DELETE` are switches for the whole server (#69),** also under their old `SONARR_MCP_` names: when Radarr's write tools arrive, they will cover those too. Today they only matter for Sonarr.
 - **Error codes name the app (#69):** `radarr_unreachable`, `radarr_unauthorized`, `radarr_error` and `radarr_rejected` beside Sonarr's. Sonarr's codes are unchanged.
 - **The owner pages name every configured app (#69):** one status tile per app on Connected apps, each connection's permissions grouped by app, and the footer lists the apps.
+- **With Radarr added, `mark_failed` and `remove_blocklist` need `series_id` (#69).** History and blocklist ids are plain numbers in each app, so the server asks for the row's series and refuses a row that is not that series': an id read from Radarr cannot be acted on in Sonarr. Both answers now carry `app`. With Sonarr alone `series_id` stays optional.
+- In `get_history`, `list_blocklist` and `get_import_candidates`, `series_id`, `episode_id` and `release_type` are left out when Sonarr gives none (they used to show as `0` or an empty text) (#69).
 - A sign-in request that asks for a permission this server does not offer (an app or feature that is off) now gets the rest instead of an error (#69).
 
 ## 2.0 beta 2 (2026-12-18)
