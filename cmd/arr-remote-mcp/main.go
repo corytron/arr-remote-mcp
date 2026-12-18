@@ -256,7 +256,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	case cfg.Delete && sonarrOnly: // D8: off by default
 		log.Warn("delete enabled: delete_series may delete series and, when asked, their files", "scope", oauth.ScopeDelete)
 	case cfg.Delete:
-		log.Warn("delete enabled: delete_series and delete_movie may delete from the library and, when asked, the files", "scopes", strings.Join(ofKind("delete"), " "))
+		log.Warn("delete enabled: each app's delete tool may delete from the library and, when asked, the files", "scopes", strings.Join(ofKind("delete"), " "))
 	case sonarrOnly:
 		log.Info("delete disabled (set " + config.EnvDelete + "=true to enable delete_series)")
 	default:

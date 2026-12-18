@@ -351,3 +351,40 @@ func TestStatusCached(t *testing.T) {
 		t.Fatalf("status read %d times", n)
 	}
 }
+
+// Bazarr's total counts the whole history even with a filter (seen on a
+// real Bazarr 1.6, #75): a filtered page must not claim older rows from it.
+func TestFilteredHistoryHasMore(t *testing.T) {
+	_, c := newFake(t)
+	all, err := c.EpisodeHistory(bg, 0, 0, 0, 100)
+	if err != nil || len(all.Entries) < 3 {
+		t.Fatalf("history %+v %v", all, err)
+	}
+	id, n := all.Entries[0].EpisodeID, 0
+	for _, e := range all.Entries {
+		if e.EpisodeID == id {
+			n++
+		}
+	}
+	if n == len(all.Entries) {
+		t.Fatal("the fake's history is all one episode: the test proves nothing")
+	}
+	p, err := c.EpisodeHistory(bg, 0, id, 0, 100)
+	if err != nil || len(p.Entries) != n || p.HasMore || p.Total != n {
+		t.Fatalf("one episode: %d rows, total %d, has more %v, %v; want %d rows and no more", len(p.Entries), p.Total, p.HasMore, err, n)
+	}
+	// A full page may have more behind it.
+	if p, err = c.EpisodeHistory(bg, 0, id, 0, n); err != nil || !p.HasMore {
+		t.Fatalf("a full page: has more %v, %v", p.HasMore, err)
+	}
+	// An id with no history, in either kind: nothing, and no more.
+	if p, err = c.EpisodeHistory(bg, 0, 987654, 0, 25); err != nil || len(p.Entries) != 0 || p.HasMore || p.Total != 0 {
+		t.Fatalf("unknown episode: %+v %v", p, err)
+	}
+	if p, err = c.MovieHistory(bg, 987654, 0, 25); err != nil || len(p.Entries) != 0 || p.HasMore || p.Total != 0 {
+		t.Fatalf("unknown movie: %+v %v", p, err)
+	}
+	if m, err := c.MovieHistory(bg, 0, 0, 100); err != nil || m.Total != len(m.Entries) || m.HasMore {
+		t.Fatalf("all movie history: %+v %v", m, err)
+	}
+}

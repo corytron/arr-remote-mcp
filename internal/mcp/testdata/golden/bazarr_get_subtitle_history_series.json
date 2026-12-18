@@ -1,0 +1,106 @@
+{
+  "count": 4,
+  "events": [
+    {
+      "action": "downloaded",
+      "blacklisted": false,
+      "description": "English subtitles downloaded from Provider One with a score of 92.5%.",
+      "episode": "1x5",
+      "episode_id": 107,
+      "episode_title": "Episode 5",
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "en",
+      "language_name": "English",
+      "matched": [
+        "series",
+        "season",
+        "episode",
+        "year"
+      ],
+      "not_matched": [
+        "release_group"
+      ],
+      "provider": "Provider One",
+      "score": 92.5,
+      "series_id": 1,
+      "title": "The Quiet Harbor",
+      "upgradable": false,
+      "when": "2026-12-17T17:12:52Z"
+    },
+    {
+      "action": "upgraded",
+      "blacklisted": false,
+      "description": "French subtitles upgraded from Provider Two with a score of 88.0%.",
+      "episode": "1x1",
+      "episode_id": 103,
+      "episode_title": "Episode 1",
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "fr",
+      "language_name": "French",
+      "matched": [
+        "series",
+        "season",
+        "episode"
+      ],
+      "not_matched": [
+        "year",
+        "source"
+      ],
+      "provider": "Provider Two",
+      "score": 88,
+      "series_id": 1,
+      "title": "The Quiet Harbor",
+      "upgradable": true,
+      "when": "2026-12-17T14:30:00Z"
+    },
+    {
+      "action": "synced",
+      "blacklisted": false,
+      "description": "English subtitles synced.",
+      "episode": "1x2",
+      "episode_id": 104,
+      "episode_title": "Episode 2",
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "en",
+      "language_name": "English",
+      "matched": [],
+      "not_matched": [],
+      "series_id": 1,
+      "title": "The Quiet Harbor",
+      "upgradable": false,
+      "when": "2026-12-15T13:15:30Z"
+    },
+    {
+      "action": "downloaded",
+      "blacklisted": true,
+      "description": "French subtitles downloaded from Provider Two with a score of 61.39%.",
+      "episode": "1x8",
+      "episode_id": 110,
+      "episode_title": "Episode 8",
+      "forced": false,
+      "hearing_impaired": false,
+      "language": "fr",
+      "language_name": "French",
+      "matched": [
+        "series",
+        "season"
+      ],
+      "not_matched": [
+        "episode",
+        "year",
+        "source"
+      ],
+      "provider": "Provider Two",
+      "score": 61.39,
+      "series_id": 1,
+      "title": "The Quiet Harbor",
+      "upgradable": false,
+      "when": "2026-12-10T12:00:00Z"
+    }
+  ],
+  "has_more": false,
+  "scanned": 6
+}

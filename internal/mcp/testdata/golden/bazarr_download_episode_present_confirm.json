@@ -1,0 +1,13 @@
+{
+  "app": "bazarr",
+  "confirmed": true,
+  "episode_id": 105,
+  "forced": false,
+  "hearing_impaired": false,
+  "language": "en",
+  "language_name": "English",
+  "note": "Bazarr took the download. get_subtitles shows the result.",
+  "series_id": 1,
+  "status": "queued",
+  "title": "The Quiet Harbor S01E03 Episode 3"
+}

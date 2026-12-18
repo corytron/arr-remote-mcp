@@ -950,6 +950,41 @@
           "description": "the app this answer is for",
           "type": "string"
         },
+        "bazarr": {
+          "additionalProperties": false,
+          "description": "with app bazarr",
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "docker": {
+              "type": "boolean"
+            },
+            "error": {
+              "description": "unreachable, unauthorized or bad_response, when not reachable",
+              "type": "string"
+            },
+            "os": {
+              "type": "string"
+            },
+            "reachable": {
+              "type": "boolean"
+            },
+            "start_time": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reachable"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        },
         "counts": {
           "additionalProperties": false,
           "properties": {
@@ -1302,6 +1337,31 @@
             "array"
           ]
         },
+        "links": {
+          "description": "with app bazarr: its connection to Sonarr and Radarr",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "description": "sonarr or radarr",
+                "type": "string"
+              },
+              "state": {
+                "description": "Bazarr's word for it, e.g. LIVE; empty when it gave none; untrusted text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "app",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "notifications": {
           "items": {
             "additionalProperties": false,
@@ -1509,6 +1569,35 @@
           "type": [
             "null",
             "object"
+          ]
+        },
+        "subtitle_providers": {
+          "description": "with app bazarr: the throttled subtitle providers, none when empty",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "untrusted text",
+                "type": "string"
+              },
+              "retry": {
+                "description": "when Bazarr tries it again, in its words; untrusted text",
+                "type": "string"
+              },
+              "status": {
+                "description": "why, in Bazarr's words; untrusted text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
           ]
         }
       },

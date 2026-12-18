@@ -1,0 +1,297 @@
+{
+  "episode_count": 11,
+  "episodes": [
+    {
+      "episode_id": 103,
+      "episode_number": 1,
+      "missing": [],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40100,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "embedded": false,
+          "file_size": 40100,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "title": "Episode 1"
+    },
+    {
+      "episode_id": 104,
+      "episode_number": 2,
+      "missing": [],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40200,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "embedded": false,
+          "file_size": 40200,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "title": "Episode 2"
+    },
+    {
+      "episode_id": 105,
+      "episode_number": 3,
+      "missing": [],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40300,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "embedded": false,
+          "file_size": 40300,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "title": "Episode 3"
+    },
+    {
+      "episode_id": 106,
+      "episode_number": 4,
+      "missing": [],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40400,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "embedded": false,
+          "file_size": 40400,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "title": "Episode 4"
+    },
+    {
+      "episode_id": 107,
+      "episode_number": 5,
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40500,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        }
+      ],
+      "title": "Episode 5"
+    },
+    {
+      "episode_id": 108,
+      "episode_number": 6,
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        }
+      ],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40600,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "title": "Episode 6"
+    },
+    {
+      "episode_id": 109,
+      "episode_number": 7,
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [],
+      "title": "Episode 7"
+    },
+    {
+      "episode_id": 110,
+      "episode_number": 8,
+      "missing": [],
+      "monitored": true,
+      "season_number": 1,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40800,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "embedded": false,
+          "file_size": 40800,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        },
+        {
+          "embedded": true,
+          "file_size": 0,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "de",
+          "name": "German"
+        }
+      ],
+      "title": "Episode 8"
+    },
+    {
+      "episode_id": 111,
+      "episode_number": 1,
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "monitored": true,
+      "season_number": 2,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40100,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        }
+      ],
+      "title": "Episode 1"
+    },
+    {
+      "episode_id": 112,
+      "episode_number": 2,
+      "missing": [
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "monitored": true,
+      "season_number": 2,
+      "subtitles": [],
+      "title": "Episode 2"
+    },
+    {
+      "episode_id": 113,
+      "episode_number": 3,
+      "missing": [],
+      "monitored": true,
+      "season_number": 2,
+      "subtitles": [
+        {
+          "embedded": false,
+          "file_size": 40300,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "en",
+          "name": "English"
+        },
+        {
+          "embedded": false,
+          "file_size": 40300,
+          "forced": false,
+          "hearing_impaired": false,
+          "language": "fr",
+          "name": "French"
+        }
+      ],
+      "title": "Episode 3"
+    }
+  ],
+  "missing_count": 5,
+  "monitored": true,
+  "profile": {
+    "name": "English and French",
+    "profile_id": 2
+  },
+  "series_id": 1,
+  "title": "The Quiet Harbor",
+  "year": 2019
+}
