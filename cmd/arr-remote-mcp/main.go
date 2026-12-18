@@ -30,6 +30,7 @@ import (
 	"github.com/corytron/arr-remote-mcp/internal/mcp"
 	"github.com/corytron/arr-remote-mcp/internal/oauth"
 	"github.com/corytron/arr-remote-mcp/internal/passkey"
+	"github.com/corytron/arr-remote-mcp/internal/profilarr"
 	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/internal/session"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
@@ -171,6 +172,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	var sc *sonarr.Client
 	var rc *radarr.Client
 	var bc *bazarr.Client
+	var pc *profilarr.Client
 	var links []*arr.Client
 	if a, ok := cfg.App("sonarr"); ok {
 		if sc, err = sonarr.New(sonarr.Config{URL: a.URL, APIKey: a.APIKey, Log: log}); err != nil {
@@ -189,6 +191,12 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 			return fmt.Errorf("bazarr client: %w", err)
 		}
 		links = append(links, bc.Client)
+	}
+	if a, ok := cfg.App("profilarr"); ok {
+		if pc, err = profilarr.New(profilarr.Config{URL: a.URL, APIKey: a.APIKey, Log: log}); err != nil {
+			return fmt.Errorf("profilarr client: %w", err)
+		}
+		links = append(links, pc.Client)
 	}
 	if err := datafmt.PrepareDir(cfg.DataDir, version, log); err != nil {
 		return err
@@ -261,7 +269,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready chan<- 
 	if err != nil {
 		return fmt.Errorf("oauth: %w", err)
 	}
-	mcpH, err := mcp.Handler(mcp.Options{Sonarr: sc, Radarr: rc, Bazarr: bc, Verify: as.Verify, Resource: cfg.Resource(), Version: version, Log: log,
+	mcpH, err := mcp.Handler(mcp.Options{Sonarr: sc, Radarr: rc, Bazarr: bc, Profilarr: pc, Verify: as.Verify, Resource: cfg.Resource(), Version: version, Log: log,
 		Writes: cfg.Writes, Delete: cfg.Delete, Background: ctx})
 	if err != nil {
 		return fmt.Errorf("mcp: %w", err)

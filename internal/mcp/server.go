@@ -14,6 +14,7 @@ import (
 
 	"github.com/corytron/arr-remote-mcp/internal/bazarr"
 	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/profilarr"
 	"github.com/corytron/arr-remote-mcp/internal/radarr"
 	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	"github.com/corytron/arr-remote-mcp/internal/web"
@@ -45,6 +46,8 @@ type Options struct {
 	Sonarr *sonarr.Client
 	Radarr *radarr.Client
 	Bazarr *bazarr.Client
+	// Profilarr is the client of the configured Profilarr; nil means off.
+	Profilarr *profilarr.Client
 	// AppWait is how long a call waits for an app that does its work inside
 	// the request (multi-app.md §5.4, the waiting rule). Zero: DefaultAppWait.
 	AppWait time.Duration
@@ -135,6 +138,9 @@ func (o Options) apps() appSet {
 	}
 	if o.Bazarr != nil {
 		a = append(a, AppBazarr)
+	}
+	if o.Profilarr != nil {
+		a = append(a, AppProfilarr)
 	}
 	return a
 }
@@ -252,6 +258,11 @@ func NewServer(o Options) *sdk.Server {
 		if apps.has(AppBazarr) {
 			instr += lead + "one Bazarr instance: which episodes and movies lack subtitles, what Bazarr downloaded, its providers and jobs. " +
 				"Bazarr's tools take Sonarr's series_id and episode_id and Radarr's movie_id. "
+			lead = "Also "
+		}
+		if apps.has(AppProfilarr) {
+			instr += lead + "one Profilarr instance: the profile databases it has linked, when each was last pulled, and whether its profiles are in sync with the apps. "
+			lead = "Also "
 		}
 		if apps.bothArrs() {
 			instr += "A tool that serves both takes app (sonarr or radarr): TV is sonarr, movies are radarr. Ids belong to one app: " +
@@ -275,6 +286,9 @@ func NewServer(o Options) *sdk.Server {
 	if o.Writes && o.Bazarr != nil {
 		instr += "It can download a subtitle, search for the missing subtitles of one series or movie, and change a subtitle profile, only when the user asks (preview first). "
 	}
+	if o.Writes && o.Profilarr != nil {
+		instr += "It can have Profilarr pull a linked database, only when the user asks (preview first). "
+	}
 	if o.Delete && len(thing) > 0 {
 		instr += "It can delete " + strings.Join(thing, " or ") + ", only after the user says yes to the preview's question. "
 	}
@@ -294,7 +308,12 @@ func NewServer(o Options) *sdk.Server {
 		bz = &bazarrTools{c: o.Bazarr, apps: apps, log: o.Log, locks: newKeyLocks(AppBazarr), wait: o.AppWait, bg: bg, now: o.Now}
 		bz.register(s, o.Writes)
 	}
-	(&reads{c: o.Sonarr, rc: o.Radarr, bz: bz, apps: apps, log: o.Log}).register(s)
+	var pf *profilarrTools
+	if apps.has(AppProfilarr) {
+		pf = &profilarrTools{c: o.Profilarr, apps: apps, log: o.Log, locks: newKeyLocks(AppProfilarr), wait: o.AppWait, poll: o.CommandPoll, bg: bg}
+		pf.register(s, o.Writes)
+	}
+	(&reads{c: o.Sonarr, rc: o.Radarr, bz: bz, pf: pf, apps: apps, log: o.Log}).register(s)
 	if o.Writes || o.Delete {
 		t := &writeTools{apps: apps}
 		if apps.has(AppSonarr) {
