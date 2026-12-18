@@ -17,19 +17,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
 const (
-	issuer   = "https://sonarr-mcp.example.net"
-	resource = "https://sonarr-mcp.example.net/mcp"
-	prmURL   = "https://sonarr-mcp.example.net/.well-known/oauth-protected-resource/mcp"
+	issuer   = "https://arr-mcp.example.net"
+	resource = "https://arr-mcp.example.net/mcp"
+	prmURL   = "https://arr-mcp.example.net/.well-known/oauth-protected-resource/mcp"
 )
 
 // authEnv is a real oauth.Server over a MemStore, so tokens go through the
@@ -304,9 +304,9 @@ func TestInstructionsFollowOptions(t *testing.T) {
 		writes, del bool
 		want, not   []string
 	}{
-		{false, false, nil, []string{"add series", "delete a series"}},
+		{false, false, nil, []string{"add and edit series", "delete a series"}},
 		{true, false, []string{"change monitoring, run searches, pick and grab releases"}, []string{"delete a series"}},
-		{true, true, []string{"add series", "delete a series"}, nil},
+		{true, true, []string{"add and edit series", "delete a series"}, nil},
 	} {
 		r := newRig(t, func(o *Options) { o.Writes, o.Delete = tc.writes, tc.del })
 		cs := r.session(t)
@@ -329,12 +329,12 @@ func TestInstructionsFollowOptions(t *testing.T) {
 
 // The server info carries our icon, same-origin with the MCP URL (#68).
 func TestServerIcons(t *testing.T) {
-	icons := serverIcons("https://sonarr-mcp.example.net/mcp")
-	if len(icons) != 3 || icons[0].Source != "https://sonarr-mcp.example.net/assets/icon-256.png" ||
-		icons[1].Sizes[0] != "512x512" || icons[2].Source != "https://sonarr-mcp.example.net/favicon.svg" {
+	icons := serverIcons("https://arr-mcp.example.net/mcp")
+	if len(icons) != 3 || icons[0].Source != "https://arr-mcp.example.net/assets/icon-256.png" ||
+		icons[1].Sizes[0] != "512x512" || icons[2].Source != "https://arr-mcp.example.net/favicon.svg" {
 		t.Fatalf("icons: %+v", icons)
 	}
-	if serverIcons("http://sonarr-mcp.example.net/mcp") != nil || serverIcons("") != nil {
+	if serverIcons("http://arr-mcp.example.net/mcp") != nil || serverIcons("") != nil {
 		t.Fatal("icons for a non-https resource")
 	}
 }

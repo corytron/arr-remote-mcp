@@ -82,6 +82,7 @@ type series struct {
 	Network          string
 	Monitored        bool
 	SeriesType       string
+	NoSeasonFolder   bool // season folders are on unless set
 	Path, Root       string
 	ProfileID        int
 	Overview         string
@@ -462,7 +463,7 @@ func (s *Server) seriesJSON(x *series) map[string]any {
 	}
 	m := map[string]any{"id": x.ID, "title": x.Title, "sortTitle": x.SortTitle, "year": x.Year, "tvdbId": x.TvdbID,
 		"status": x.Status, "ended": x.Status == "ended", "overview": x.Overview, "network": x.Network, "monitored": x.Monitored,
-		"monitorNewItems": newItems(x), "seriesType": x.SeriesType, "seasonFolder": true, "path": x.Path, "rootFolderPath": x.Root,
+		"monitorNewItems": newItems(x), "seriesType": x.SeriesType, "seasonFolder": !x.NoSeasonFolder, "path": x.Path, "rootFolderPath": x.Root,
 		"qualityProfileId": x.ProfileID, "languageProfileId": 1, "tags": []int{}, "genres": x.Genres, "added": x.Added,
 		"alternateTitles": alts, "seasons": seasons, "statistics": stats, "runtime": 45,
 		"images":  []map[string]any{{"coverType": "poster", "remoteUrl": "https://images.example.net/p.jpg"}},
@@ -759,6 +760,10 @@ func (s *Server) getCandidates(w http.ResponseWriter, r *http.Request) {
 		key = q.Get("folder")
 	}
 	if key == "" {
+		http.Error(w, "Object reference not set to an instance of an object.", http.StatusInternalServerError)
+		return
+	}
+	if strings.HasPrefix(key, DLUnreadablePrefix) { // the candidates of this download cannot be read
 		http.Error(w, "Object reference not set to an instance of an object.", http.StatusInternalServerError)
 		return
 	}

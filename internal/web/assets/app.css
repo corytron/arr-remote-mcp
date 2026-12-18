@@ -1,4 +1,4 @@
-/* sonarr-remote-mcp — app.css (served as /assets/app.css; needs style-src 'self'). Design §3.2. */
+/* arr-remote-mcp — app.css (served as /assets/app.css; needs style-src 'self'). Design §3.2. */
 :root{
   color-scheme:dark;
   --frame:#18233a;--frame-2:#1f2d49;--frame-text:#e8eef7;--frame-muted:#a7b6cc;--frame-line:#2c3c5c;

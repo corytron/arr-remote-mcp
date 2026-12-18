@@ -1,0 +1,79 @@
+{
+  "command": {
+    "command_id": 1001,
+    "duration_seconds": 2,
+    "ended": "2026-12-14T12:16:44Z",
+    "message": "Completed",
+    "name": "ManualImport",
+    "result": "successful",
+    "started": "2026-12-14T12:16:42Z",
+    "state": "completed"
+  },
+  "confirmed": true,
+  "downloads": [
+    {
+      "download_id": "DL_blocked0002",
+      "files": [
+        {
+          "changes": [],
+          "episodes": [
+            {
+              "episode_id": 114,
+              "episode_number": 4,
+              "has_file": false,
+              "season_number": 2,
+              "title": "Episode 4"
+            }
+          ],
+          "importable": true,
+          "languages": [
+            "English"
+          ],
+          "path": "/downloads/complete/The.Quiet.Harbor.S02E04.2160p.WEB-DL/qh.s02e04.mkv",
+          "quality": "WEBDL-2160p",
+          "rejections": [],
+          "release_group": "EXAMPLE",
+          "season_number": 2,
+          "series_id": 1,
+          "series_title": "The Quiet Harbor"
+        }
+      ]
+    },
+    {
+      "download_id": "qbit-hash-pending-0003",
+      "files": [
+        {
+          "changes": [
+            "series (none) → The Quiet Harbor",
+            "season (none) → 2",
+            "episodes [] → [S02E05]",
+            "quality WEBDL-1080p → WEBDL-2160p",
+            "release group (none) → FIXED"
+          ],
+          "episodes": [
+            {
+              "episode_id": 115,
+              "episode_number": 5,
+              "has_file": false,
+              "season_number": 2,
+              "title": "Episode 5"
+            }
+          ],
+          "importable": true,
+          "languages": [
+            "English"
+          ],
+          "path": "/downloads/complete/QH.s2e5.mystery.release/mystery.mkv",
+          "quality": "WEBDL-2160p",
+          "rejections": [],
+          "release_group": "FIXED",
+          "season_number": 2,
+          "series_id": 1,
+          "series_title": "The Quiet Harbor"
+        }
+      ]
+    }
+  ],
+  "imported_count": 2,
+  "skipped": []
+}

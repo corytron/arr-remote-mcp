@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 // ---- tools/list and every read tool's output, pinned (design §8) ----
@@ -37,6 +37,7 @@ func TestReadToolsGolden(t *testing.T) {
 		args       map[string]any
 	}{
 		{"list_series", "list_series", nil},
+		{"list_series_detail", "list_series", map[string]any{"detail": true}},
 		{"list_series_query", "list_series", map[string]any{"query": "HARBOUR"}},
 		{"get_series", "get_series", map[string]any{"series_id": 1}},
 		{"lookup_series", "lookup_series", map[string]any{"term": "moon"}},
@@ -144,12 +145,12 @@ func TestQueueGroupsAndStuck(t *testing.T) {
 	if _, ok := items[0].(map[string]any)["download_id"]; ok {
 		t.Fatalf("held release (newest) has a download id: %v", items[0])
 	}
-	s := structured(t, call(t, cs, "list_stuck_imports", nil))
+	s := structured(t, call(t, cs, "list_stuck_imports", map[string]any{"detail": true}))
 	q := structured(t, call(t, cs, "list_queue", map[string]any{"stuck_only": true}))
-	a, _ := json.Marshal(s)
-	b, _ := json.Marshal(q)
-	if string(a) != string(b) || s["count"].(float64) != 3 {
-		t.Fatalf("list_stuck_imports differs from list_queue(stuck_only):\n%s\n%s", a, b)
+	a, _ := json.Marshal(s["items"])
+	b, _ := json.Marshal(q["items"])
+	if string(a) != string(b) || s["total"].(float64) != 3 || q["count"].(float64) != 3 {
+		t.Fatalf("list_stuck_imports items differ from list_queue(stuck_only):\n%s\n%s", a, b)
 	}
 }
 

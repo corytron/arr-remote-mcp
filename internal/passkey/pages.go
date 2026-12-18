@@ -3,7 +3,7 @@ package passkey
 import (
 	"net/http"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 )
 
 // pageHeaders mirrors the consent page's strict headers, plus a same-origin

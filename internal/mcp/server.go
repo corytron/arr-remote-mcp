@@ -10,9 +10,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -32,7 +32,7 @@ type Options struct {
 	Sonarr *sonarr.Client
 	// Verify checks an access token (oauth.Server.Verify).
 	Verify func(token string) (oauth.TokenInfo, error)
-	// Resource is the exact MCP URL, e.g. https://sonarr-mcp.example.net/mcp.
+	// Resource is the exact MCP URL, e.g. https://arr-mcp.example.net/mcp.
 	// A token whose audience differs is refused here as well as in Verify.
 	Resource string
 	// MetadataURL is the RFC 9728 document named in the 401 challenge.
@@ -118,19 +118,22 @@ func NewServer(o Options) *sdk.Server {
 		o.CommandPoll = 2 * time.Second
 	}
 	instr := "View of one Sonarr instance: the TV library and every episode, the calendar, missing and below-cutoff episodes, the download " +
-		"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how Sonarr reads a release name. "
+		"queue and downloads stuck on import, history, the blocklist, health and quality profiles; it can show how Sonarr reads a release name. " +
+		"For a general \"what is going on\" question start with get_overview: one call covers health, the queue, stuck imports, upcoming " +
+		"episodes and wanted counts. Where a tool takes several downloads (download_ids, downloads), pass them in one call instead of one call each. "
 	if o.Writes {
-		instr += "It can add series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
+		instr += "It can add and edit series, change monitoring, run searches, pick and grab releases, manage the queue and blocklist, and import or " +
 			"rename files, only when the user asks (preview first). "
 	}
 	if o.Delete {
 		instr += "It can delete a series, only after the user says yes to the preview's question. "
 	}
-	s := sdk.NewServer(&sdk.Implementation{Name: "sonarr-remote-mcp", Title: "Sonarr", Version: o.Version,
-		WebsiteURL: "https://github.com/corytron/sonarr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
+	s := sdk.NewServer(&sdk.Implementation{Name: "arr-remote-mcp", Title: "Arr", Version: o.Version,
+		WebsiteURL: "https://github.com/corytron/arr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{
 		Instructions: instr + untrustedNote,
 	})
-	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now))
+	// The first is outermost: timing, then the deadline, then the recovery.
+	s.AddReceivingMiddleware(clientLog(o.Log), toolTiming(o.Log, o.Now), toolDeadline(), toolRecovery(o.Log))
 	(&reads{c: o.Sonarr, log: o.Log}).register(s)
 	if o.Writes || o.Delete {
 		bg := o.Background

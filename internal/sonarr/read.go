@@ -13,7 +13,7 @@ import (
 // AllSeries is GET /series.
 func (c *Client) AllSeries(ctx context.Context) ([]Series, error) {
 	var out []Series
-	err := c.get(ctx, "/series", nil, &out)
+	err := c.getCached(ctx, CacheSeriesList, "/series", nil, &out)
 	return out, err
 }
 
@@ -27,7 +27,8 @@ func (c *Client) SeriesByID(ctx context.Context, id int) (Series, error) {
 // LookupSeries is GET /series/lookup?term=.
 func (c *Client) LookupSeries(ctx context.Context, term string) ([]Series, error) {
 	var out []Series
-	err := c.get(ctx, "/series/lookup", url.Values{"term": {term}}, &out)
+	q := url.Values{"term": {term}}
+	err := c.getCachedAs(ctx, CacheLookup, LookupTimeout, lookupKey(term), "/series/lookup", q, &out)
 	return out, err
 }
 
@@ -45,21 +46,21 @@ func (c *Client) Episodes(ctx context.Context, seriesID, season int) ([]Episode,
 // QualityProfiles is GET /qualityprofile.
 func (c *Client) QualityProfiles(ctx context.Context) ([]QualityProfile, error) {
 	var out []QualityProfile
-	err := c.get(ctx, "/qualityprofile", nil, &out)
+	err := c.getCached(ctx, CacheStatic, "/qualityprofile", nil, &out)
 	return out, err
 }
 
 // QualityDefinitions is GET /qualitydefinition.
 func (c *Client) QualityDefinitions(ctx context.Context) ([]QualityDefinition, error) {
 	var out []QualityDefinition
-	err := c.get(ctx, "/qualitydefinition", nil, &out)
+	err := c.getCached(ctx, CacheStatic, "/qualitydefinition", nil, &out)
 	return out, err
 }
 
 // Languages is GET /language.
 func (c *Client) Languages(ctx context.Context) ([]Language, error) {
 	var out []Language
-	err := c.get(ctx, "/language", nil, &out)
+	err := c.getCached(ctx, CacheStatic, "/language", nil, &out)
 	return out, err
 }
 
@@ -101,7 +102,7 @@ func (c *Client) Providers(ctx context.Context, kind string) ([]Provider, error)
 		return nil, errors.New("sonarr: unknown provider kind")
 	}
 	var out []Provider
-	err := c.get(ctx, "/"+kind, nil, &out)
+	err := c.getCached(ctx, CacheProviders, "/"+kind, nil, &out)
 	return out, err
 }
 

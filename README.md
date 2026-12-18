@@ -1,9 +1,9 @@
-# sonarr-remote-mcp
+# arr-remote-mcp
 
-[![CI](https://github.com/corytron/sonarr-remote-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/corytron/sonarr-remote-mcp/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/corytron/sonarr-remote-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/corytron/sonarr-remote-mcp)
-[![Latest release](https://img.shields.io/github/v/release/corytron/sonarr-remote-mcp?include_prereleases)](https://github.com/corytron/sonarr-remote-mcp/releases)
-[![License](https://img.shields.io/github/license/corytron/sonarr-remote-mcp)](LICENSE)
+[![CI](https://github.com/corytron/arr-remote-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/corytron/arr-remote-mcp/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/corytron/arr-remote-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/corytron/arr-remote-mcp)
+[![Latest release](https://img.shields.io/github/v/release/corytron/arr-remote-mcp?include_prereleases)](https://github.com/corytron/arr-remote-mcp/releases)
+[![License](https://img.shields.io/github/license/corytron/arr-remote-mcp)](LICENSE)
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-corytron-sonarr-remote-mcp-9ece9901/badge.svg)](https://www.tensorblock.co/mcp/servers/github-corytron-sonarr-remote-mcp-9ece9901)
 
@@ -13,36 +13,38 @@
 
 A **remote Sonarr MCP server** (Model Context Protocol): Claude (a claude.ai **custom connector**, scheduled Claude tasks, Claude Code) reads your **TV library**, queue and health from your self-hosted Sonarr over the internet, and, with your say-so, adds a series, runs a search and fixes **stuck downloads with a manual import**. It runs as a small container next to Sonarr, behind an HTTPS edge, with its own OAuth 2.1 sign-in protected by your passkey. It is built for a **homelab**: one owner, one Sonarr.
 
+**Renamed in 2.0:** this project was `sonarr-remote-mcp`. Radarr, Prowlarr, Bazarr and Profilarr are joining the same connector ([the plan](docs/multi-app.md)); today it serves Sonarr. Coming from a 1.0 release: [what to change](docs/install.md#coming-from-sonarr-remote-mcp-a-release-before-20).
+
 An independent personal project, offered as is. It is not affiliated with, endorsed by or supported by Sonarr or Anthropic (Claude); see [License and trademarks](#license-and-trademarks). To try it: [what you need](#what-you-need), then the [install guide](docs/install.md).
 
 ## What it does
 
-Most Sonarr MCP servers run on your own computer over stdio. This one is a **remote MCP** server: it sits on the internet (safely, see below), so a cloud assistant can reach it. It has 26 tools in five groups:
+Most Sonarr MCP servers run on your own computer over stdio. This one is a **remote MCP** server: it sits on the internet (safely, see below), so a cloud assistant can reach it. It has 28 tools in five groups, and it starts with `get_overview`: one call that answers "what is going on?" with health issues, the queue, stuck downloads grouped by cause, the next week's episodes and the wanted counts.
 
-- **Library:** `list_series` (every series with status, quality profile, episode counts, percent complete, size and next airing), `get_series` (one series in full, with every season), `get_episodes` (every episode of a series or season, with its file), `lookup_series` (search Sonarr's metadata source by title or `tvdb:<id>`, and see what is already in the library), `get_calendar` (what airs in the next days) and `list_wanted` (missing or below-cutoff episodes).
+- **Library:** `list_series` (every series with status, percent complete, size and next airing; more columns on request), `get_series` (one series in full, with every season), `get_episodes` (every episode of a series or season, with its file), `lookup_series` (search Sonarr's metadata source by title or `tvdb:<id>`, and see what is already in the library), `get_calendar` (what airs in the next days) and `list_wanted` (missing or below-cutoff episodes).
 - **Health and quality:** `get_health` (Sonarr's version, every health issue, download clients, indexers, import lists, notifications, root folders and disk space) and `get_quality_profiles` (profiles and quality definitions).
-- **Queue, history and stuck downloads:** `list_queue` (the download queue, newest first) and `list_stuck_imports` (downloads Sonarr will not import by itself, with its reasons), then `get_import_candidates` (what Sonarr would import from one download, and why it refuses). `get_history` (grabs, imports, failures, deletions and renames, without download links), `list_blocklist` (releases Sonarr will not grab again) and `parse_release` (how Sonarr reads a release name).
+- **Queue, history and stuck downloads:** `list_queue` (the download queue, newest first) and `list_stuck_imports` (downloads Sonarr will not import by itself, grouped by series and reason), then `get_import_candidates` (what Sonarr would import from one download or a whole group, and why it refuses). `get_history` (grabs, imports, failures, deletions and renames, without download links), `list_blocklist` (releases Sonarr will not grab again) and `parse_release` (how Sonarr reads a release name).
 - **Writes** (on by default, with a preview before each; ask your assistant to fix, not to guess):
   - `add_series` adds a series you asked for, after showing the profile, root folder and folder it would use.
-  - `set_monitored` turns monitoring on or off for a series, some seasons or some episodes. `rename_files` renames a series' (or a season's) files to Sonarr's naming scheme.
+  - `edit_series` changes a series' type (standard, daily or anime), quality profile or season folders. `set_monitored` turns monitoring on or off for a series, some seasons or some episodes. `rename_files` renames a series' (or a season's) files to Sonarr's naming scheme.
   - `run_command` runs one of an allowlist of Sonarr commands (refresh, rescan, RSS sync, missing or cutoff-unmet search, a series, season or episode search, and so on) and waits for it. `get_command` reads one later.
   - `search_releases` asks every indexer for one episode or season and lists the releases; `grab_release` sends the one you pick to the download client, with an explicit agreement for a release Sonarr rejected.
   - `manual_import` imports the files of a stuck download with corrections (series, season, episodes, quality, language, release group): a preview first, then a confirm, and an explicit `allow_rejected` for a file Sonarr still rejects.
   - `remove_from_queue` removes one download (and says whether it leaves the download client, gets blocklisted, and triggers a new search), `mark_failed` blocklists a grabbed release so Sonarr searches again, and `remove_blocklist` lets Sonarr grab a release again.
-- **Delete (off by default):** `delete_series` exists only if you set `SONARR_MCP_ENABLE_DELETE=true`, and then asks a plain "Are you sure?" before it does anything.
+- **Delete (off by default):** `delete_series` exists only if you set `ARR_MCP_ENABLE_DELETE=true`, and then asks a plain "Are you sure?" before it does anything.
 
 ## What keeps it safe
 
 - **You sign in with a passkey;** no passwords. Claude gets short-lived tokens you can revoke on a `/sessions` page, and approves each permission on a consent page with its own checkbox.
 - **The API paths answer only Anthropic's published addresses** at the edge (Cloudflare Tunnel or your own proxy).
-- **Writes are narrow and previewed.** Commands are an allowlist, there is no generic API pass-through, and every write shows a preview first. Writes can be switched off (`SONARR_MCP_ENABLE_WRITES=false`) for a read-only connection.
+- **Writes are narrow and previewed.** Commands are an allowlist, there is no generic API pass-through, and every write shows a preview first. Writes can be switched off (`ARR_MCP_ENABLE_WRITES=false`) for a read-only connection.
 - **Deleting is off unless you turn it on,** has its own scope and its own unticked checkbox, and needs a "yes" from you in the conversation.
 - **Text from Sonarr, indexers and download clients is treated as data:** sanitised, capped and labelled, never as instructions. Provider settings are never read into the output.
 - **A locked-down container:** distroless, non-root, read-only filesystem, no capabilities, a 128 MiB memory limit, signed images pinned by digest.
 - **Honest risk:** Sonarr has only one kind of API key, and it has full access to Sonarr. The server's code is limited by design, but a stolen key or a compromised container is not. Keep it on a private network. See [SECURITY.md](SECURITY.md).
 
 ```
-Claude ──HTTPS──> edge (Cloudflare Tunnel or your proxy) ──> sonarr-remote-mcp (port 8921) ──> Sonarr /api/v3
+Claude ──HTTPS──> edge (Cloudflare Tunnel or your proxy) ──> arr-remote-mcp (port 8921) ──> Sonarr /api/v3
 ```
 
 ## Status
@@ -66,17 +68,17 @@ Follow **[docs/install.md](docs/install.md)**. In short:
 2. Start the container: **Docker Compose** with [`deploy/compose.yaml`](deploy/compose.yaml) on any host, or **Apps > Discover Apps > Custom App ⋮ > Install via YAML** on TrueNAS SCALE. Pin the image by tag **and** digest.
 3. Give it a public HTTPS name (Cloudflare Tunnel or your proxy), with the API paths limited to Anthropic's addresses.
 4. Enrol your passkey: type the one-time code from the log into the server's setup page (not into a password app), and let your device save the passkey.
-5. Add `https://sonarr-mcp.example.net/mcp` (your own name) as a custom connector in claude.ai and approve it.
+5. Add `https://arr-mcp.example.net/mcp` (your own name) as a custom connector in claude.ai and approve it.
 
-Images: `ghcr.io/corytron/sonarr-remote-mcp`, `linux/amd64` and `linux/arm64`, signed with cosign. Each release's notes give the tag and digest.
+Images: `ghcr.io/corytron/arr-remote-mcp`, `linux/amd64` and `linux/arm64`, signed with cosign. Each release's notes give the tag and digest.
 
 ## Updating
 
 Check the release notes, optionally verify the signature (cosign 3 or later), then change the image tag **and** digest and recreate the container. Your passkey and connections are kept in the data volume. Details and rollback: [install guide, Updating](docs/install.md#10-updating).
 
 ```
-cosign verify ghcr.io/corytron/sonarr-remote-mcp@sha256:<digest> \
-  --certificate-identity-regexp '^https://github.com/corytron/sonarr-remote-mcp/\.github/workflows/release\.yml@refs/tags/v' \
+cosign verify ghcr.io/corytron/arr-remote-mcp@sha256:<digest> \
+  --certificate-identity-regexp '^https://github.com/corytron/arr-remote-mcp/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -88,14 +90,14 @@ Turn the connector on in a chat and ask, for example:
 - "Which series in my library are less than 90% complete, and what airs next?"
 - "Is there a series called *Example Show*? Add it with the default profile, and show me what you would do first."
 - "Search for the missing episodes of season 2 of *Example Show*."
-- **Stuck-import triage:** "Some downloads are stuck. List what Sonarr will not import, explain each reason in plain words, and for the ones that are fixable show me what a manual import would do. Don't import anything until I say so." Claude calls `list_stuck_imports`, then `get_import_candidates`, explains each rejection, proposes a correction and shows a preview. You say yes, and it confirms. See [install guide, the stuck-import triage](docs/install.md#the-stuck-import-triage).
+- **Stuck-import triage:** "Some downloads are stuck. List what Sonarr will not import, explain each reason in plain words, and for the ones that are fixable show me what a manual import would do. Don't import anything until I say so." Claude calls `list_stuck_imports`, then `get_import_candidates` for a whole group at once, explains each rejection, proposes a correction and shows one preview for all of them. You say yes, and it confirms. See [install guide, the stuck-import triage](docs/install.md#the-stuck-import-triage).
 
 Manage connections and passkeys at `https://<your host>/sessions`.
 
 ## Help and security
 
 - **Troubleshooting:** every log message and what to do: [install guide, Troubleshooting](docs/install.md#12-troubleshooting).
-- **Reporting a problem:** open an [issue](https://github.com/corytron/sonarr-remote-mcp/issues). Never paste your API key, setup code, real hostnames or addresses, or your own library paths.
+- **Reporting a problem:** open an [issue](https://github.com/corytron/arr-remote-mcp/issues). Never paste your API key, setup code, real hostnames or addresses, or your own library paths.
 - **Security:** report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Contributing

@@ -114,7 +114,7 @@ pull request.
 ## Reporting a problem
 
 Open a GitHub issue with the bug report form. Questions go to
-[Discussions](https://github.com/corytron/sonarr-remote-mcp/discussions).
+[Discussions](https://github.com/corytron/arr-remote-mcp/discussions).
 For something security-sensitive use GitHub's private vulnerability reporting
 ([SECURITY.md](SECURITY.md)) instead of a public issue. Everyone taking part
 follows the [code of conduct](CODE_OF_CONDUCT.md).

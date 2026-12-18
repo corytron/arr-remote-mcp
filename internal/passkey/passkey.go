@@ -36,11 +36,11 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	bolt "go.etcd.io/bbolt"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/termqr"
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/termqr"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/session"
 )
 
 // PreauthCookiePrefix starts the name of the short-lived cookie that binds a
@@ -74,7 +74,7 @@ const (
 type Config struct {
 	RPID     string // the public hostname, e.g. mcp.example.net
 	Origin   string // https://mcp.example.net
-	RPName   string // shown by the authenticator; default "sonarr-remote-mcp"
+	RPName   string // shown by the authenticator; default "arr-remote-mcp"
 	Sessions *session.Manager
 	Log      *slog.Logger
 	Now      func() time.Time
@@ -130,7 +130,7 @@ func New(cfg Config, db *bolt.DB) (*Authenticator, error) {
 		return nil, errors.New("passkey: Sessions needs a server-side store (SetStore) so sign-out can revoke")
 	}
 	if cfg.RPName == "" {
-		cfg.RPName = "sonarr-remote-mcp"
+		cfg.RPName = "arr-remote-mcp"
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now

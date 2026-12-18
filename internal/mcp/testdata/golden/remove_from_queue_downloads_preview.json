@@ -1,0 +1,42 @@
+{
+  "confirmed": false,
+  "downloads": [
+    {
+      "download_client": "Grabber",
+      "download_id": "DL_blocked0002",
+      "episode_numbers": [
+        4
+      ],
+      "series_id": 1,
+      "series_title": "The Quiet Harbor",
+      "size_bytes": 4294967296,
+      "state": "importBlocked",
+      "title": "The.Quiet.Harbor.S02E04.2160p.WEB-DL"
+    },
+    {
+      "download_id": "DL_nope",
+      "error": "not_found"
+    },
+    {
+      "download_client": "Grabber",
+      "download_id": "DL_seasonpack06",
+      "effects": [
+        "All 2 queue records of this download (one per episode) are removed together."
+      ],
+      "episode_numbers": [
+        4,
+        5
+      ],
+      "series_id": 2,
+      "series_title": "Lanterns of Vell",
+      "size_bytes": 3221225472,
+      "state": "downloading",
+      "title": "Lanterns.of.Vell.S01.1080p.BluRay"
+    }
+  ],
+  "effects": [
+    "The download and its files are deleted from the download client.",
+    "This release is blocklisted: Sonarr will not grab it again.",
+    "Sonarr searches for another release."
+  ]
+}

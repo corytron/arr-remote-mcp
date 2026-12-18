@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 func newClient(t *testing.T, url, key string) *Client {

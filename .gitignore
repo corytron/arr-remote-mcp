@@ -7,4 +7,4 @@ dist/
 coverage.*
 .DS_Store
 /.claude/
-/sonarr-remote-mcp
+/arr-remote-mcp

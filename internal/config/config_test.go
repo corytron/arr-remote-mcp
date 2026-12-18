@@ -40,7 +40,7 @@ var stat600 = statMode(0o600)
 
 func base() map[string]string {
 	return map[string]string{
-		EnvPublicURL: "https://sonarr-mcp.example.net/", EnvSonarrURL: "http://sonarr:8989/",
+		EnvPublicURL: "https://arr-mcp.example.net/", EnvSonarrURL: "http://sonarr:8989/",
 		EnvSonarrKeyFile: "/k/api", EnvSessionKeyFile: "/k/session",
 	}
 }
@@ -55,7 +55,7 @@ func TestLoadDefaultsAndDerived(t *testing.T) {
 	if c.Listen != ":8080" || !c.Writes || c.Delete || c.DataDir != "/data" || c.LogLevel != "info" || len(c.Warnings) != 0 {
 		t.Errorf("defaults: %+v", c)
 	}
-	if c.Issuer() != "https://sonarr-mcp.example.net" || c.Resource() != "https://sonarr-mcp.example.net/mcp" {
+	if c.Issuer() != "https://arr-mcp.example.net" || c.Resource() != "https://arr-mcp.example.net/mcp" {
 		t.Errorf("issuer/resource: %s %s", c.Issuer(), c.Resource())
 	}
 	if c.SonarrURL != "http://sonarr:8989" {
@@ -99,8 +99,8 @@ func TestSonarrURLWarnings(t *testing.T) {
 func TestLoadErrors(t *testing.T) {
 	cases := map[string]func(map[string]string){
 		"missing public url": func(m map[string]string) { delete(m, EnvPublicURL) },
-		"http public url":    func(m map[string]string) { m[EnvPublicURL] = "http://sonarr-mcp.example.net" },
-		"path in public url": func(m map[string]string) { m[EnvPublicURL] = "https://sonarr-mcp.example.net/x" },
+		"http public url":    func(m map[string]string) { m[EnvPublicURL] = "http://arr-mcp.example.net" },
+		"path in public url": func(m map[string]string) { m[EnvPublicURL] = "https://arr-mcp.example.net/x" },
 		"bad writes":         func(m map[string]string) { m[EnvWrites] = "yes" },
 		"bad delete":         func(m map[string]string) { m[EnvDelete] = "1" },
 		"missing sonarr url": func(m map[string]string) { delete(m, EnvSonarrURL) },
@@ -294,5 +294,68 @@ func TestBlankEnvKeyRefusedAndCleared(t *testing.T) {
 	}
 	if _, ok := os.LookupEnv(EnvSonarrKey); ok {
 		t.Error("blank key still in the process environment")
+	}
+}
+
+// The settings of a deployment made before the rename (D22) still load, each
+// with one warning that names its replacement, and a new name wins over an old.
+func TestLegacyNamesStillRead(t *testing.T) {
+	if LegacyName(EnvSonarrURL) != "SONARR_MCP_SONARR_URL" || LegacyName("PATH") != "" {
+		t.Fatalf("LegacyName: %q %q", LegacyName(EnvSonarrURL), LegacyName("PATH"))
+	}
+	want, err := Load(nil, env(base()), files(secrets), stat600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := map[string]string{LegacyName(EnvWrites): "false", LegacyName(EnvDelete): "true", LegacyName(EnvDataDir): "/old"}
+	for k, v := range base() {
+		old[LegacyName(k)] = v
+	}
+	c, err := Load(nil, env(old), files(secrets), stat600)
+	if err != nil {
+		t.Fatalf("old names: %v", err)
+	}
+	if c.PublicURL != want.PublicURL || c.SonarrURL != want.SonarrURL || c.SonarrAPIKey != want.SonarrAPIKey || string(c.SessionKey) != string(want.SessionKey) {
+		t.Errorf("old names loaded differently: %+v", c)
+	}
+	if c.Writes || !c.Delete || c.DataDir != "/old" || DataDirFrom(env(old)) != "/old" {
+		t.Errorf("old flags or data dir not read: writes=%v delete=%v dir=%q", c.Writes, c.Delete, c.DataDir)
+	}
+	if len(c.Warnings) != len(old) {
+		t.Errorf("want one warning per old name (%d), got %d: %v", len(old), len(c.Warnings), c.Warnings)
+	}
+	for _, w := range c.Warnings {
+		if !strings.HasPrefix(w, "SONARR_MCP_") || !strings.Contains(w, "ARR_MCP_") || strings.Contains(w, "1-key") {
+			t.Errorf("warning should name the old and new setting and no value: %q", w)
+		}
+	}
+
+	both := base()
+	both[LegacyName(EnvSonarrURL)] = "http://old:8989"
+	both[LegacyName(EnvWrites)] = "false"
+	both[EnvWrites] = "true"
+	c, err = Load(nil, env(both), files(secrets), stat600)
+	if err != nil || c.SonarrURL != "http://sonarr:8989" || !c.Writes || len(c.Warnings) != 0 {
+		t.Errorf("the new name must win without a warning: %q writes=%v %v %v", c.SonarrURL, c.Writes, c.Warnings, err)
+	}
+}
+
+// An API key given under the old variable name is cleared from the process
+// environment like the new one.
+func TestLegacyEnvKeyCleared(t *testing.T) {
+	old := LegacyName(EnvSonarrKey)
+	m := map[string]string{}
+	for k, v := range base() {
+		m[LegacyName(k)] = v
+	}
+	delete(m, LegacyName(EnvSonarrKeyFile))
+	m[old] = "env-key"
+	t.Setenv(old, "env-key")
+	c, err := Load(nil, env(m), files(secrets), stat600)
+	if err != nil || c.SonarrAPIKey != "env-key" {
+		t.Fatalf("old env key: %q %v", c.SonarrAPIKey, err)
+	}
+	if _, ok := os.LookupEnv(old); ok {
+		t.Error("API key still in the process environment under its old name")
 	}
 }

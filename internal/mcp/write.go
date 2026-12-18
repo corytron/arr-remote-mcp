@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -10,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -94,17 +96,30 @@ func terminal(status string) bool {
 	return false
 }
 
+// awaitSteps are the first waits of await (design §5.3, D19): a command
+// that ends at once costs 100 ms, not a whole poll interval.
+var awaitSteps = []time.Duration{100 * time.Millisecond, 250 * time.Millisecond, 500 * time.Millisecond, time.Second}
+
+// awaitWait is the wait before poll number i (0-based): the schedule, then
+// every poll, and never longer than poll.
+func awaitWait(i int, poll time.Duration) time.Duration {
+	if i < len(awaitSteps) {
+		return min(awaitSteps[i], poll)
+	}
+	return poll
+}
+
 // await polls cmd until it ends or the call's budget (started +
 // responseWait) runs out. It returns the last state seen and whether it
 // ended.
 func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Command) (sonarr.Command, bool) {
 	deadline := started.Add(w.responseWait)
-	for !terminal(cmd.Status) {
+	for i := 0; !terminal(cmd.Status); i++ {
 		left := time.Until(deadline)
 		if left <= 0 {
 			return cmd, false
 		}
-		t := time.NewTimer(min(w.poll, left))
+		t := time.NewTimer(min(awaitWait(i, w.poll), left))
 		select {
 		case <-ctx.Done():
 			t.Stop()
@@ -123,15 +138,42 @@ func (w *writes) await(ctx context.Context, started time.Time, cmd sonarr.Comman
 	return cmd, true
 }
 
+// tryLockAll takes every key, in sorted order, all or none: when one is
+// held it frees the ones it took and returns that key.
+func (w *writes) tryLockAll(keys []string) (busyKey string, ok bool) {
+	keys = slices.Clone(keys)
+	slices.Sort(keys)
+	for i, k := range keys {
+		if !w.locks.tryLock(k) {
+			for _, t := range keys[:i] {
+				w.locks.unlock(t)
+			}
+			return k, false
+		}
+	}
+	return "", true
+}
+
+func (w *writes) unlockAll(keys []string) {
+	for _, k := range keys {
+		w.locks.unlock(k)
+	}
+}
+
 // release unlocks key once cmd ends (or LockHold passes), polling in the
 // background, and logs the finish of a command that outlived its call.
 func (w *writes) release(key string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
+	w.releaseAll([]string{key}, cmd, ended, log)
+}
+
+// releaseAll is release for the several keys one command holds.
+func (w *writes) releaseAll(keys []string, cmd sonarr.Command, ended bool, log func(sonarr.Command, bool)) {
 	if ended {
-		w.locks.unlock(key)
+		w.unlockAll(keys)
 		return
 	}
 	go func() {
-		defer w.locks.unlock(key)
+		defer w.unlockAll(keys)
 		ctx, cancel := context.WithTimeout(w.bg, LockHold)
 		defer cancel()
 		for !terminal(cmd.Status) {
@@ -192,14 +234,14 @@ var monitorTypes = map[string]string{
 // AddSeriesIn is the add_series input.
 type AddSeriesIn struct {
 	TvdbID          int    `json:"tvdb_id" jsonschema:"the tvdb_id from lookup_series"`
-	QualityProfile  string `json:"quality_profile,omitempty" jsonschema:"a profile name or id from get_quality_profiles; may be omitted when there is only one"`
-	RootFolder      string `json:"root_folder,omitempty" jsonschema:"a root folder path from get_health; may be omitted when there is only one"`
+	QualityProfile  string `json:"quality_profile,omitempty" jsonschema:"a profile name or id from get_quality_profiles; optional when there is only one"`
+	RootFolder      string `json:"root_folder,omitempty" jsonschema:"a root folder path from get_health; optional when there is only one"`
 	Monitor         string `json:"monitor,omitempty" jsonschema:"which episodes to monitor: all (default), future, missing, existing, first_season, last_season, pilot, recent, monitor_specials, unmonitor_specials or none"`
 	SeriesType      string `json:"series_type,omitempty" jsonschema:"standard, daily or anime; default from the lookup"`
 	SeasonFolder    *bool  `json:"season_folder,omitempty" jsonschema:"one folder per season; default true"`
 	Search          *bool  `json:"search,omitempty" jsonschema:"search for missing monitored episodes once added; default true"`
 	MonitorNewItems string `json:"monitor_new_items,omitempty" jsonschema:"all (default) or none: whether seasons added later are monitored"`
-	Confirm         bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: add the series"`
+	Confirm         bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // ProfileRef names a quality profile.
@@ -381,7 +423,7 @@ func pickRoot(rs []sonarr.RootFolder, want string) (sonarr.RootFolder, error) {
 // RunCommandIn is the run_command input.
 type RunCommandIn struct {
 	Name         string `json:"name" jsonschema:"RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth"`
-	SeriesID     int    `json:"series_id,omitempty" jsonschema:"for RefreshSeries, RescanSeries, MissingEpisodeSearch, CutoffUnmetEpisodeSearch (optional) and SeriesSearch, SeasonSearch (required)"`
+	SeriesID     int    `json:"series_id,omitempty" jsonschema:"optional for the refresh, rescan and wanted searches; required for SeriesSearch and SeasonSearch"`
 	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"for SeasonSearch"`
 	EpisodeIDs   []int  `json:"episode_ids,omitempty" jsonschema:"for EpisodeSearch: 1 to 100 episode ids"`
 	Path         string `json:"path,omitempty" jsonschema:"for DownloadedEpisodesScan: an absolute folder as Sonarr sees it; omit to scan the download clients' completed folders"`
@@ -515,25 +557,39 @@ func (w *writes) runCommand(ctx context.Context, req *sdk.CallToolRequest, in Ru
 
 // ImportFileIn is one file to import, with optional corrections.
 type ImportFileIn struct {
-	Path           string   `json:"path" jsonschema:"a path from get_import_candidates for this download or folder"`
-	SeriesID       int      `json:"series_id,omitempty" jsonschema:"correct the series (episodes are then cleared unless given)"`
-	SeasonNumber   *int     `json:"season_number,omitempty" jsonschema:"correct the season (episodes are then cleared unless given)"`
-	EpisodeNumbers []int    `json:"episode_numbers,omitempty" jsonschema:"episode numbers within season_number"`
-	EpisodeIDs     []int    `json:"episode_ids,omitempty" jsonschema:"episode ids instead of episode_numbers"`
-	Quality        string   `json:"quality,omitempty" jsonschema:"a quality name from get_quality_profiles definitions, e.g. WEBDL-1080p"`
-	Languages      []string `json:"languages,omitempty" jsonschema:"language names, e.g. English"`
+	Path           string   `json:"path"`
+	SeriesID       int      `json:"series_id,omitempty"`
+	SeasonNumber   *int     `json:"season_number,omitempty"`
+	EpisodeNumbers []int    `json:"episode_numbers,omitempty" jsonschema:"within season_number"`
+	EpisodeIDs     []int    `json:"episode_ids,omitempty" jsonschema:"instead of episode_numbers"`
+	Quality        string   `json:"quality,omitempty" jsonschema:"a name, e.g. WEBDL-1080p"`
+	Languages      []string `json:"languages,omitempty" jsonschema:"names, e.g. English"`
 	ReleaseGroup   string   `json:"release_group,omitempty"`
 	ReleaseType    string   `json:"release_type,omitempty" jsonschema:"unknown, singleEpisode, multiEpisode or seasonPack"`
 }
 
+// MaxImportDownloads is the most downloads one manual_import takes in
+// downloads, MaxBatchImportFiles the most files in all (D19).
+const (
+	MaxImportDownloads  = 20
+	MaxBatchImportFiles = 100
+)
+
+// DownloadImportIn is one entry of manual_import's downloads.
+type DownloadImportIn struct {
+	DownloadID string         `json:"download_id" jsonschema:"from list_stuck_imports"`
+	Files      []ImportFileIn `json:"files,omitempty" jsonschema:"1 to 50 corrected files; left out: every candidate as Sonarr matched it"`
+}
+
 // ManualImportIn is the manual_import input.
 type ManualImportIn struct {
-	DownloadID    string         `json:"download_id,omitempty" jsonschema:"the download_id from list_stuck_imports (preferred)"`
-	Folder        string         `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead of download_id"`
-	Files         []ImportFileIn `json:"files" jsonschema:"1 to 50 files"`
-	ImportMode    string         `json:"import_mode,omitempty" jsonschema:"auto (default: Sonarr chooses), move or copy"`
-	AllowRejected bool           `json:"allow_rejected,omitempty" jsonschema:"import files Sonarr still rejects; only after explaining each rejection and the user agreeing"`
-	Confirm       bool           `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: import"`
+	DownloadID    string             `json:"download_id,omitempty" jsonschema:"from list_stuck_imports (preferred)"`
+	Folder        string             `json:"folder,omitempty" jsonschema:"an absolute folder as Sonarr sees it, instead"`
+	Files         []ImportFileIn     `json:"files,omitempty" jsonschema:"1 to 50 files; with download_id or folder"`
+	Downloads     []DownloadImportIn `json:"downloads,omitempty" jsonschema:"1 to 20 distinct downloads instead of the three above; at most 100 files in all"`
+	ImportMode    string             `json:"import_mode,omitempty" jsonschema:"auto (default: Sonarr chooses), move or copy"`
+	AllowRejected bool               `json:"allow_rejected,omitempty" jsonschema:"import files Sonarr still rejects; only after explaining each rejection and the user agreeing"`
+	Confirm       bool               `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // ImportFileOut is one file of the manual_import preview or result.
@@ -553,20 +609,81 @@ type ImportFileOut struct {
 
 // SkippedFile is a file a confirmed import left out.
 type SkippedFile struct {
-	Path    string   `json:"path" jsonschema:"untrusted text"`
-	Error   string   `json:"error" jsonschema:"rejected (permanent rejections; allow_rejected imports it anyway) or incomplete (no series or no episodes)"`
-	Reasons []string `json:"reasons" jsonschema:"untrusted text"`
+	DownloadID string   `json:"download_id,omitempty" jsonschema:"with downloads: the download the file belongs to"`
+	Path       string   `json:"path" jsonschema:"untrusted text"`
+	Error      string   `json:"error" jsonschema:"rejected (permanent rejections; allow_rejected imports it anyway) or incomplete (no series or no episodes)"`
+	Reasons    []string `json:"reasons" jsonschema:"untrusted text"`
 }
 
-// ManualImportOut is the manual_import output.
+// ErrorOut is an error carried by one item of a batch call, with the code
+// and message the tool error would have had.
+type ErrorOut struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func errorOut(err error) *ErrorOut {
+	var te *toolError
+	if errors.As(err, &te) {
+		return &ErrorOut{Code: te.Code, Message: te.Message}
+	}
+	return &ErrorOut{Code: CodeInternal, Message: "Internal error."}
+}
+
+// DownloadImportOut is one download of a batch manual_import.
+type DownloadImportOut struct {
+	DownloadID string          `json:"download_id" jsonschema:"untrusted text"`
+	Files      []ImportFileOut `json:"files"`
+	Error      *ErrorOut       `json:"error,omitempty" jsonschema:"set when this download's candidates could not be read or its files could not be resolved; the other downloads went on"`
+}
+
+// ManualImportOut is the manual_import output. The one-download form
+// (download_id or folder) and the several-downloads form (downloads) have
+// their own JSON shapes, written by MarshalJSON; this type holds both.
 type ManualImportOut struct {
-	Confirmed     bool            `json:"confirmed"`
-	DownloadID    string          `json:"download_id,omitempty"`
-	Folder        string          `json:"folder,omitempty"`
-	Files         []ImportFileOut `json:"files"`
-	Command       *CommandState   `json:"command,omitempty" jsonschema:"the ManualImport command, after confirm"`
-	ImportedCount int             `json:"imported_count" jsonschema:"files handed to Sonarr's import, after confirm"`
-	Skipped       []SkippedFile   `json:"skipped"`
+	Confirmed       bool                `json:"confirmed"`
+	DownloadID      string              `json:"download_id,omitempty"`
+	Folder          string              `json:"folder,omitempty"`
+	Files           []ImportFileOut     `json:"files,omitempty" jsonschema:"download_id or folder form"`
+	Downloads       []DownloadImportOut `json:"downloads,omitempty" jsonschema:"downloads form: each download's files, or its error"`
+	Command         *CommandState       `json:"command,omitempty" jsonschema:"the ManualImport command, after confirm"`
+	ImportedCount   int                 `json:"imported_count,omitempty" jsonschema:"files handed to Sonarr's import, after confirm"`
+	ImportableCount int                 `json:"importable_count,omitempty" jsonschema:"downloads form, preview: files Sonarr would import"`
+	BlockedCount    int                 `json:"blocked_count,omitempty" jsonschema:"downloads form, preview: files that are not importable"`
+	Skipped         []SkippedFile       `json:"skipped,omitempty"`
+}
+
+// MarshalJSON writes the shape of the form that was asked for.
+func (o ManualImportOut) MarshalJSON() ([]byte, error) {
+	switch {
+	case o.Downloads == nil:
+		return json.Marshal(struct {
+			Confirmed     bool            `json:"confirmed"`
+			DownloadID    string          `json:"download_id,omitempty"`
+			Folder        string          `json:"folder,omitempty"`
+			Files         []ImportFileOut `json:"files"`
+			Command       *CommandState   `json:"command,omitempty"`
+			ImportedCount int             `json:"imported_count"`
+			Skipped       []SkippedFile   `json:"skipped"`
+		}{o.Confirmed, o.DownloadID, o.Folder, o.Files, o.Command, o.ImportedCount, o.Skipped})
+	case !o.Confirmed:
+		return json.Marshal(struct {
+			Confirmed       bool                `json:"confirmed"`
+			Downloads       []DownloadImportOut `json:"downloads"`
+			ImportableCount int                 `json:"importable_count"`
+			BlockedCount    int                 `json:"blocked_count"`
+		}{false, o.Downloads, o.ImportableCount, o.BlockedCount})
+	}
+	if o.Skipped == nil {
+		o.Skipped = []SkippedFile{}
+	}
+	return json.Marshal(struct {
+		Confirmed     bool                `json:"confirmed"`
+		Command       *CommandState       `json:"command,omitempty"`
+		ImportedCount int                 `json:"imported_count"`
+		Skipped       []SkippedFile       `json:"skipped"`
+		Downloads     []DownloadImportOut `json:"downloads"`
+	}{true, o.Command, o.ImportedCount, o.Skipped, o.Downloads})
 }
 
 var releaseTypes = map[string]bool{"unknown": true, "singleEpisode": true, "multiEpisode": true, "seasonPack": true}
@@ -578,49 +695,31 @@ type importPlan struct {
 	titles  map[int]string // series id → sanitized title, for the reprocess reply
 }
 
-func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in ManualImportIn) (*sdk.CallToolResult, ManualImportOut, error) {
-	started := time.Now()
-	fail := func(err error) (*sdk.CallToolResult, ManualImportOut, error) { return nil, ManualImportOut{}, err }
-	if err := needScope(req, oauth.ScopeWrite); err != nil {
-		return fail(err)
-	}
-	in.DownloadID, in.Folder = strings.TrimSpace(in.DownloadID), strings.TrimSpace(in.Folder)
-	if err := checkDownloadID(in.DownloadID); err != nil {
-		return fail(err)
-	}
-	if (in.DownloadID == "") == (in.Folder == "") {
-		return fail(&toolError{CodeInvalidInput, "Give exactly one of download_id or folder."})
-	}
-	if in.Folder != "" && !strings.HasPrefix(in.Folder, "/") && !isWindowsPath(in.Folder) {
-		return fail(&toolError{CodeInvalidInput, "folder must be an absolute path as Sonarr sees it."})
-	}
-	if len(in.Files) == 0 || len(in.Files) > MaxImportFiles {
-		return fail(&toolError{CodeInvalidInput, "files must hold 1 to 50 files."})
-	}
-	if in.ImportMode == "" {
-		in.ImportMode = "auto"
-	}
-	if in.ImportMode != "auto" && in.ImportMode != "move" && in.ImportMode != "copy" {
-		return fail(&toolError{CodeInvalidInput, "import_mode must be auto, move or copy."})
-	}
-	cands, err := w.c.ImportCandidates(ctx, in.DownloadID, in.Folder)
+// evalFile is one file after Sonarr re-evaluated it: what to show, and on
+// confirm either the item to import or the reason it is left out.
+type evalFile struct {
+	out   ImportFileOut
+	ready *sonarr.ReprocessItem
+	skip  *SkippedFile
+}
+
+// evaluateImport resolves files against cands, applies their corrections,
+// has Sonarr re-evaluate them (POST /manualimport, which changes nothing)
+// and, when confirm is set, decides for each file whether it is imported.
+func (w *writes) evaluateImport(ctx context.Context, cands []sonarr.ImportCandidate, files []ImportFileIn, confirm, allowRejected bool) ([]evalFile, error) {
+	plan, err := w.plan(ctx, cands, files)
 	if err != nil {
-		return fail(sonarrErr(w.log, "manual_import", "such download or folder", err))
-	}
-	plan, err := w.plan(ctx, cands, in.Files)
-	if err != nil {
-		return fail(err)
+		return nil, err
 	}
 	re, err := w.c.Reprocess(ctx, plan.items)
 	if err != nil {
-		return fail(sonarrErr(w.log, "manual_import", "", err))
+		return nil, sonarrErr(w.log, "manual_import", "", err)
 	}
 	byPath := map[string]sonarr.ImportCandidate{}
 	for _, c := range re {
 		byPath[c.Path] = c
 	}
-	out := ManualImportOut{DownloadID: Sanitize(in.DownloadID), Folder: Sanitize(in.Folder), Files: []ImportFileOut{}, Skipped: []SkippedFile{}}
-	var ready []sonarr.ReprocessItem
+	out := make([]evalFile, 0, len(plan.items))
 	for i, it := range plan.items {
 		c, ok := byPath[it.Path]
 		if ok && c.Series == nil && c.SeriesID > 0 { // the reprocess reply has seriesId, never series (research §7.3)
@@ -631,35 +730,127 @@ func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in 
 				ReleaseGroup: it.ReleaseGroup, Rejections: []sonarr.Rejection{{Reason: "Sonarr returned no decision for this file", Type: "permanent"}}}
 		}
 		co := candidate(c)
-		out.Files = append(out.Files, ImportFileOut{Path: co.Path, SeriesID: co.SeriesID, SeriesTitle: co.SeriesTitle, SeasonNumber: co.SeasonNumber,
+		e := evalFile{out: ImportFileOut{Path: co.Path, SeriesID: co.SeriesID, SeriesTitle: co.SeriesTitle, SeasonNumber: co.SeasonNumber,
 			Episodes: co.Episodes, Quality: co.Quality, Languages: co.Languages, ReleaseGroup: co.ReleaseGroup, Rejections: co.Rejections,
-			Importable: co.Importable, Changes: plan.changes[i]})
-		if !in.Confirm {
-			continue
+			Importable: co.Importable, Changes: plan.changes[i]}}
+		if confirm {
+			reasons := []string{}
+			for _, r := range co.Rejections {
+				reasons = append(reasons, r.Reason)
+			}
+			switch {
+			case co.SeriesID == 0 || len(co.Episodes) == 0 || !ok:
+				e.skip = &SkippedFile{Path: co.Path, Error: "incomplete", Reasons: reasons}
+			case !co.Importable && !allowRejected:
+				e.skip = &SkippedFile{Path: co.Path, Error: "rejected", Reasons: reasons}
+			default:
+				f := it
+				f.SeriesID = co.SeriesID
+				f.EpisodeIDs = nil
+				for _, e := range c.Episodes {
+					f.EpisodeIDs = append(f.EpisodeIDs, e.ID)
+				}
+				if c.Quality != nil {
+					f.Quality = c.Quality
+				}
+				if len(c.Languages) > 0 {
+					f.Languages = c.Languages
+				}
+				e.ready = &f
+			}
 		}
-		reasons := []string{}
-		for _, r := range co.Rejections {
-			reasons = append(reasons, r.Reason)
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// importRun is what postImport needs besides the files.
+type importRun struct {
+	keys          []string // the locks held; postImport hands them to release
+	startAttrs    []any    // log attributes naming the download(s) or folder on the start line
+	idAttrs       []any    // the same, for the later lines
+	mode          string
+	allowRejected bool
+}
+
+// postImport posts one ManualImport command for ready, awaits it and
+// releases run.keys when it ends (or after LockHold). On a failed post it
+// frees the keys itself.
+func (w *writes) postImport(ctx context.Context, req *sdk.CallToolRequest, started time.Time, run importRun, ready []sonarr.ReprocessItem) (CommandState, error) {
+	client := clientOf(req)
+	paths := make([]string, len(ready))
+	files := make([]map[string]any, len(ready))
+	for i, f := range ready {
+		paths[i] = Sanitize(f.Path)
+		files[i] = map[string]any{"path": f.Path, "seriesId": f.SeriesID, "episodeIds": f.EpisodeIDs, "quality": f.Quality,
+			"languages": f.Languages, "releaseGroup": f.ReleaseGroup, "indexerFlags": f.IndexerFlags, "releaseType": f.ReleaseType}
+		if f.DownloadID != "" {
+			files[i]["downloadId"] = f.DownloadID
 		}
-		switch {
-		case co.SeriesID == 0 || len(co.Episodes) == 0 || !ok:
-			out.Skipped = append(out.Skipped, SkippedFile{Path: co.Path, Error: "incomplete", Reasons: reasons})
-		case !co.Importable && !in.AllowRejected:
-			out.Skipped = append(out.Skipped, SkippedFile{Path: co.Path, Error: "rejected", Reasons: reasons})
-		default:
-			f := it
-			f.SeriesID = co.SeriesID
-			f.EpisodeIDs = nil
-			for _, e := range c.Episodes {
-				f.EpisodeIDs = append(f.EpisodeIDs, e.ID)
-			}
-			if c.Quality != nil {
-				f.Quality = c.Quality
-			}
-			if len(c.Languages) > 0 {
-				f.Languages = c.Languages
-			}
-			ready = append(ready, f)
+	}
+	w.log.Warn("manual_import start", append(slices.Clone(run.startAttrs), "files", paths,
+		"import_mode", run.mode, "allow_rejected", run.allowRejected, "client_id", client)...)
+	cmd, err := w.c.PostCommand(ctx, map[string]any{"name": "ManualImport", "importMode": run.mode, "files": files})
+	if err != nil {
+		w.unlockAll(run.keys)
+		w.log.Warn("manual_import finish", append(slices.Clone(run.idAttrs), "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)...)
+		return CommandState{}, sonarrErr(w.log, "manual_import", "", err)
+	}
+	cmd, ended := w.await(ctx, started, cmd)
+	logEnd := func(c sonarr.Command, done bool) {
+		w.log.Warn("manual_import finish", append(slices.Clone(run.idAttrs), "command_id", c.ID, "status", c.Status, "ended", done, "client_id", client)...)
+	}
+	if ended {
+		logEnd(cmd, true)
+	} else {
+		w.log.Warn("manual_import running", append(slices.Clone(run.idAttrs), "command_id", cmd.ID, "client_id", client)...)
+	}
+	w.releaseAll(run.keys, cmd, ended, logEnd)
+	return commandState(cmd, ended), nil
+}
+
+func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in ManualImportIn) (*sdk.CallToolResult, ManualImportOut, error) {
+	started := time.Now()
+	fail := func(err error) (*sdk.CallToolResult, ManualImportOut, error) { return nil, ManualImportOut{}, err }
+	if err := needScope(req, oauth.ScopeWrite); err != nil {
+		return fail(err)
+	}
+	if in.Downloads != nil {
+		return w.manualImportBatch(ctx, req, in, started)
+	}
+	in.DownloadID, in.Folder = strings.TrimSpace(in.DownloadID), strings.TrimSpace(in.Folder)
+	if err := checkDownloadID(in.DownloadID); err != nil {
+		return fail(err)
+	}
+	if (in.DownloadID == "") == (in.Folder == "") {
+		return fail(&toolError{CodeInvalidInput, "Give exactly one of download_id, folder or downloads."})
+	}
+	if in.Folder != "" && !strings.HasPrefix(in.Folder, "/") && !isWindowsPath(in.Folder) {
+		return fail(&toolError{CodeInvalidInput, "folder must be an absolute path as Sonarr sees it."})
+	}
+	if len(in.Files) == 0 || len(in.Files) > MaxImportFiles {
+		return fail(&toolError{CodeInvalidInput, "files must hold 1 to 50 files."})
+	}
+	if err := checkImportMode(&in.ImportMode); err != nil {
+		return fail(err)
+	}
+	cands, err := w.c.ImportCandidates(ctx, in.DownloadID, in.Folder)
+	if err != nil {
+		return fail(sonarrErr(w.log, "manual_import", "such download or folder", err))
+	}
+	ev, err := w.evaluateImport(ctx, cands, in.Files, in.Confirm, in.AllowRejected)
+	if err != nil {
+		return fail(err)
+	}
+	out := ManualImportOut{DownloadID: Sanitize(in.DownloadID), Folder: Sanitize(in.Folder), Files: []ImportFileOut{}, Skipped: []SkippedFile{}}
+	var ready []sonarr.ReprocessItem
+	for _, e := range ev {
+		out.Files = append(out.Files, e.out)
+		if e.skip != nil {
+			out.Skipped = append(out.Skipped, *e.skip)
+		}
+		if e.ready != nil {
+			ready = append(ready, *e.ready)
 		}
 	}
 	if !in.Confirm {
@@ -676,36 +867,200 @@ func (w *writes) manualImport(ctx context.Context, req *sdk.CallToolRequest, in 
 	if !w.locks.tryLock(key) {
 		return fail(busy("this download"))
 	}
-	client := clientOf(req)
-	paths := make([]string, len(ready))
-	files := make([]map[string]any, len(ready))
-	for i, f := range ready {
-		paths[i] = Sanitize(f.Path)
-		files[i] = map[string]any{"path": f.Path, "seriesId": f.SeriesID, "episodeIds": f.EpisodeIDs, "quality": f.Quality,
-			"languages": f.Languages, "releaseGroup": f.ReleaseGroup, "indexerFlags": f.IndexerFlags, "releaseType": f.ReleaseType}
-		if f.DownloadID != "" {
-			files[i]["downloadId"] = f.DownloadID
+	st, err := w.postImport(ctx, req, started, importRun{keys: []string{key},
+		startAttrs: []any{"download_id", short(in.DownloadID), "folder", Sanitize(in.Folder)}, idAttrs: []any{"download_id", short(in.DownloadID)},
+		mode: in.ImportMode, allowRejected: in.AllowRejected}, ready)
+	if err != nil {
+		return fail(err)
+	}
+	out.Command, out.ImportedCount = &st, len(ready)
+	return nil, out, nil
+}
+
+func checkImportMode(mode *string) error {
+	if *mode == "" {
+		*mode = "auto"
+	}
+	if *mode != "auto" && *mode != "move" && *mode != "copy" {
+		return &toolError{CodeInvalidInput, "import_mode must be auto, move or copy."}
+	}
+	return nil
+}
+
+// importDownload is one entry of a batch manual_import while it is worked on.
+type importDownload struct {
+	id    string
+	files []ImportFileIn
+	cands []sonarr.ImportCandidate
+	ev    []evalFile
+	err   *ErrorOut
+}
+
+// manualImportBatch is manual_import with downloads (design §5.3, D19):
+// one preview and one ManualImport command for several downloads.
+func (w *writes) manualImportBatch(ctx context.Context, req *sdk.CallToolRequest, in ManualImportIn, started time.Time) (*sdk.CallToolResult, ManualImportOut, error) {
+	fail := func(err error) (*sdk.CallToolResult, ManualImportOut, error) { return nil, ManualImportOut{}, err }
+	bad := func(msg string) (*sdk.CallToolResult, ManualImportOut, error) {
+		return fail(&toolError{CodeInvalidInput, msg})
+	}
+	if strings.TrimSpace(in.DownloadID) != "" || strings.TrimSpace(in.Folder) != "" || len(in.Files) > 0 {
+		return bad("downloads cannot be combined with download_id, folder or files: give exactly one of the three ways.")
+	}
+	if len(in.Downloads) == 0 || len(in.Downloads) > MaxImportDownloads {
+		return bad("downloads must hold 1 to 20 downloads.")
+	}
+	dls := make([]*importDownload, len(in.Downloads))
+	seen := map[string]bool{}
+	given := 0
+	for i, d := range in.Downloads {
+		id := strings.TrimSpace(d.DownloadID)
+		if id == "" {
+			return bad("Every entry of downloads needs a download_id: take them from list_stuck_imports.")
+		}
+		if err := checkDownloadID(id); err != nil {
+			return fail(err)
+		}
+		if seen[id] {
+			return bad("Each download_id may appear once in downloads: " + short(id))
+		}
+		seen[id] = true
+		if len(d.Files) > MaxImportFiles {
+			return bad("Each entry's files must hold 1 to 50 files: " + short(id))
+		}
+		given += len(d.Files)
+		dls[i] = &importDownload{id: id, files: d.Files}
+	}
+	if given > MaxBatchImportFiles {
+		return bad("At most 100 files in all: pass fewer downloads.")
+	}
+	if err := checkImportMode(&in.ImportMode); err != nil {
+		return fail(err)
+	}
+	keys := make([]string, len(dls))
+	for i, d := range dls {
+		keys[i] = "download:" + d.id
+	}
+	if in.Confirm {
+		// Before anything else: all the locks, or none.
+		if k, ok := w.tryLockAll(keys); !ok {
+			return fail(busy("download " + short(strings.TrimPrefix(k, "download:"))))
 		}
 	}
-	w.log.Warn("manual_import start", "download_id", short(in.DownloadID), "folder", Sanitize(in.Folder), "files", paths,
-		"import_mode", in.ImportMode, "allow_rejected", in.AllowRejected, "client_id", client)
-	cmd, err := w.c.PostCommand(ctx, map[string]any{"name": "ManualImport", "importMode": in.ImportMode, "files": files})
+	held := in.Confirm
+	defer func() {
+		if held {
+			w.unlockAll(keys)
+		}
+	}()
+
+	forEachLimit(len(dls), FanOutLimit, func(i int) {
+		d := dls[i]
+		cands, err := w.c.ImportCandidates(ctx, d.id, "")
+		if err != nil {
+			d.err = errorOut(sonarrErr(w.log, "manual_import", "such download", err))
+			return
+		}
+		d.cands = cands
+		if len(d.files) == 0 {
+			for _, c := range cands {
+				d.files = append(d.files, ImportFileIn{Path: c.Path})
+			}
+			if len(d.files) == 0 {
+				d.err = &ErrorOut{Code: CodeNothingToImport, Message: "This download has no candidate files (see get_import_candidates)."}
+			}
+		}
+	})
+	// Every download failing the same way is the call's failure, Sonarr
+	// being down above all, not a per-download detail (design §5.3).
+	allFailed := func() *toolError {
+		for _, d := range dls {
+			if d.err == nil || d.err.Code != dls[0].err.Code {
+				return nil
+			}
+		}
+		return &toolError{dls[0].err.Code, dls[0].err.Message}
+	}
+	if te := allFailed(); te != nil {
+		return fail(te)
+	}
+	total := 0
+	for _, d := range dls {
+		if d.err == nil {
+			total += len(d.files)
+		}
+	}
+	if total > MaxBatchImportFiles {
+		return bad(fmt.Sprintf("These downloads hold %d files; at most 100 in all: pass fewer downloads.", total))
+	}
+	forEachLimit(len(dls), FanOutLimit, func(i int) {
+		d := dls[i]
+		if d.err != nil {
+			return
+		}
+		ev, err := w.evaluateImport(ctx, d.cands, d.files, in.Confirm, in.AllowRejected)
+		if err != nil {
+			d.err = errorOut(err)
+			return
+		}
+		d.ev = ev
+	})
+	if te := allFailed(); te != nil {
+		return fail(te)
+	}
+
+	out := ManualImportOut{Confirmed: in.Confirm, Downloads: make([]DownloadImportOut, 0, len(dls)), Skipped: []SkippedFile{}}
+	var ready []sonarr.ReprocessItem
+	failed := 0
+	for _, d := range dls {
+		do := DownloadImportOut{DownloadID: Sanitize(d.id), Files: []ImportFileOut{}, Error: d.err}
+		if d.err != nil {
+			failed++
+		}
+		for _, e := range d.ev {
+			do.Files = append(do.Files, e.out)
+			if e.out.Importable {
+				out.ImportableCount++
+			} else {
+				out.BlockedCount++
+			}
+			if e.skip != nil {
+				s := *e.skip
+				s.DownloadID = do.DownloadID
+				out.Skipped = append(out.Skipped, s)
+			}
+			if e.ready != nil {
+				ready = append(ready, *e.ready)
+			}
+		}
+		out.Downloads = append(out.Downloads, do)
+	}
+	if !in.Confirm {
+		return nil, out, nil
+	}
+	if len(ready) == 0 {
+		msg := "No file is left to import."
+		if len(out.Skipped) > 0 {
+			msg = "No file is left to import: " + skippedSummary(out.Skipped)
+		}
+		if failed > 0 {
+			msg += fmt.Sprintf(" %d of %d downloads could not be read or resolved (a preview shows why).", failed, len(dls))
+		}
+		if len(out.Skipped) > 0 {
+			msg += " Correct them, or set allow_rejected after the user agrees."
+		}
+		return fail(&toolError{CodeNothingToImport, msg})
+	}
+	ids := make([]string, len(dls))
+	for i, d := range dls {
+		ids[i] = short(d.id)
+	}
+	held = false // postImport frees or releases the locks from here
+	st, err := w.postImport(ctx, req, started, importRun{keys: keys,
+		startAttrs: []any{"download_ids", ids}, idAttrs: []any{"download_ids", ids},
+		mode: in.ImportMode, allowRejected: in.AllowRejected}, ready)
 	if err != nil {
-		w.locks.unlock(key)
-		w.log.Warn("manual_import finish", "download_id", short(in.DownloadID), "outcome", "error", "kind", sonarr.KindOf(err), "client_id", client)
-		return fail(sonarrErr(w.log, "manual_import", "", err))
+		return fail(err)
 	}
-	cmd, ended := w.await(ctx, started, cmd)
-	logEnd := func(c sonarr.Command, done bool) {
-		w.log.Warn("manual_import finish", "download_id", short(in.DownloadID), "command_id", c.ID, "status", c.Status, "ended", done, "client_id", client)
-	}
-	if ended {
-		logEnd(cmd, true)
-	} else {
-		w.log.Warn("manual_import running", "download_id", short(in.DownloadID), "command_id", cmd.ID, "client_id", client)
-	}
-	w.release(key, cmd, ended, logEnd)
-	st := commandState(cmd, ended)
 	out.Command, out.ImportedCount = &st, len(ready)
 	return nil, out, nil
 }
@@ -1074,24 +1429,13 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 	if writes {
 		w.registerMonitor(s)
 		sdk.AddTool(s, &sdk.Tool{Name: "add_series", Title: "Add a series",
-			Description: "Add a series to Sonarr, only one the user asked for. First call without confirm: the preview shows the series, " +
-				"the quality profile and root folder it would use (either may be omitted when only one exists; otherwise the error lists " +
-				"the choices), the folder Sonarr will create, and what will be monitored and searched. Show the preview to the user, then " +
-				"call again with the same arguments and confirm: true. Needs the tvdb_id from lookup_series. " + untrustedNote,
+			Description: "Add a series, only one the user asked for, by the tvdb_id from lookup_series. Without confirm it only previews: the series, the quality profile and root folder (the error lists the choices when one must be picked), the folder, and what will be monitored and searched. Show the preview, then call again with the same arguments and confirm: true. " + untrustedShort,
 			Annotations: ann("Add a series", false)}, w.addSeries)
 		sdk.AddTool(s, &sdk.Tool{Name: "run_command", Title: "Run a Sonarr command",
-			Description: "Run one of Sonarr's commands: RefreshSeries, RescanSeries, RssSync, DownloadedEpisodesScan, MissingEpisodeSearch, " +
-				"CutoffUnmetEpisodeSearch, SeriesSearch, SeasonSearch, EpisodeSearch, RefreshMonitoredDownloads or CheckHealth. Run searches " +
-				"the user asked for. A search without series_id hits every indexer for the whole library: never run one on your own initiative. " +
-				"Waits up to 80 seconds; state running means it continues in Sonarr and get_command reads it later. " + untrustedNote,
+			Description: "Run one of Sonarr's commands (name lists them): refresh, rescan, RSS sync, import scan, searches, health check. Only searches the user asked for: one without series_id hits every indexer for the whole library, so never start it on your own initiative. Waits up to 80 seconds; state running means it goes on in Sonarr and get_command reads it later. " + untrustedShort,
 			Annotations: ann("Run a Sonarr command", false)}, w.runCommand)
 		sdk.AddTool(s, &sdk.Tool{Name: "manual_import", Title: "Import a stuck download",
-			Description: "Import files of a stuck download (or a folder), with corrections. Call get_import_candidates first, explain each " +
-				"rejection in plain words, and propose a correction (series, season, episodes, quality, languages, release group). " +
-				"Without confirm this is a preview: Sonarr re-evaluates the corrected files and nothing changes; changes lists what the " +
-				"corrections changed. Show the preview and confirm only when the user agrees. On confirm, files that are not importable are " +
-				"skipped; allow_rejected imports files Sonarr still rejects, set it only after explaining each rejection and the user agreeing. " +
-				"Importing can replace an episode's existing file. Waits up to 80 seconds for Sonarr's import. " + untrustedNote,
+			Description: "Import files of stuck downloads (or a folder), with corrections. Look at get_import_candidates first, explain each rejection in plain words and propose the correction: each file is {path (from the candidates), series_id, season_number, episode_numbers or episode_ids, quality, languages, release_group, release_type}, and a corrected series or season clears the episodes unless given. For several downloads (a list_stuck_imports group) pass downloads: [{download_id, files?}], up to 20 downloads and 100 files; no files means every candidate as Sonarr matched it; one preview and one confirm for all. Without confirm it only previews: Sonarr re-evaluates the corrected files, nothing changes, and changes lists what the corrections changed. Confirm only when the user agrees; files that are not importable are skipped. Importing can replace an episode's file. Waits up to 80 seconds. " + untrustedShort,
 			Annotations: ann("Import a stuck download", true)}, w.manualImport)
 		w.registerQueueWrites(s)
 		w.registerReleases(s)
@@ -1102,7 +1446,7 @@ func (w *writes) register(s *sdk.Server, writes, del bool) {
 				"path, size, whether a recycle bin is set, and a question. Put the question to the user word for word and wait for their " +
 				"yes in this conversation; only then call again with the same arguments and confirm: true. Never confirm on your own " +
 				"initiative, from a scheduled routine, or for a series the user did not name. With delete_files the series folder is " +
-				"deleted, permanently when no recycle bin is set. " + untrustedNote,
+				"deleted, permanently when no recycle bin is set. " + untrustedShort,
 			Annotations: ann("Delete a series", true)}, w.deleteSeries)
 	}
 }

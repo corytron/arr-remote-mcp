@@ -12,6 +12,7 @@ Outside this folder: the [README](../README.md) (what it does and why it is safe
 
 ## Contracts
 - [design.md](design.md) (contract): the contract every change builds against, with a numbered decision index (§10) and open items (§11).
+- [multi-app.md](multi-app.md) (contract, not built): the target for five apps on one connector (Sonarr, Radarr, Prowlarr, Bazarr, Profilarr) and the rename to `arr-remote-mcp`: settings, scopes, the tool list per app, what is never called, and the build order.
 
 ## Research
 - [research/sonarr-api.md](research/sonarr-api.md) (record): the Sonarr v3 API as Sonarr 4 and 5 serve it (library, add, delete, health, commands, queue, manual import), with links to Sonarr's source. The facts behind §4 and §5 of the contract.

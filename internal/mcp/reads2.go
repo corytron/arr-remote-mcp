@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -85,9 +85,9 @@ func seriesTitleOf(r *sonarr.SeriesRef) string {
 
 // CalendarIn is the get_calendar input.
 type CalendarIn struct {
-	Start              string `json:"start,omitempty" jsonschema:"start of the window, an RFC 3339 time or a date (YYYY-MM-DD, UTC); default today 00:00 UTC"`
-	End                string `json:"end,omitempty" jsonschema:"end of the window, an RFC 3339 time or a date (a date means the end of that day); default 7 days after start; at most 31 days after start"`
-	IncludeUnmonitored bool   `json:"include_unmonitored,omitempty" jsonschema:"also list unmonitored episodes (default false)"`
+	Start              string `json:"start,omitempty" jsonschema:"RFC 3339 time or date (UTC); default today 00:00 UTC"`
+	End                string `json:"end,omitempty" jsonschema:"RFC 3339 time or date (a date means the end of that day); default 7 days after start"`
+	IncludeUnmonitored bool   `json:"include_unmonitored,omitempty" jsonschema:"default false"`
 }
 
 // CalendarEpisode is one episode of get_calendar.
@@ -130,6 +130,34 @@ func parseWhen(s string, endOfDay bool) (time.Time, error) {
 	return t.UTC(), nil
 }
 
+// calendarEpisodes shapes /calendar's episodes (the unmonitored ones only
+// when asked for), soonest first.
+func calendarEpisodes(eps []sonarr.FullEpisode, includeUnmonitored bool) []CalendarEpisode {
+	out := []CalendarEpisode{}
+	for _, e := range eps {
+		if !e.Monitored && !includeUnmonitored {
+			continue
+		}
+		ce := CalendarEpisode{EpisodeID: e.ID, SeriesID: e.SeriesID, SeriesTitle: seriesTitleOf(e.Series), SeasonNumber: e.SeasonNumber,
+			EpisodeNumber: e.EpisodeNumber, Title: Sanitize(e.Title), AirDateUTC: sonarrTime(e.AirDateUtc), Monitored: e.Monitored, HasFile: e.HasFile}
+		if e.HasFile && e.EpisodeFile != nil {
+			ce.Quality = qualityName(e.EpisodeFile.Quality)
+		}
+		out = append(out, ce)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.AirDateUTC != b.AirDateUTC {
+			return a.AirDateUTC < b.AirDateUTC
+		}
+		if a.SeriesTitle != b.SeriesTitle {
+			return a.SeriesTitle < b.SeriesTitle
+		}
+		return a.EpisodeID < b.EpisodeID
+	})
+	return out
+}
+
 func (r *reads) getCalendar(ctx context.Context, _ *sdk.CallToolRequest, in CalendarIn) (*sdk.CallToolResult, CalendarOut, error) {
 	bad := func(msg string) error { return &toolError{CodeInvalidInput, msg} }
 	now := time.Now().UTC()
@@ -156,28 +184,7 @@ func (r *reads) getCalendar(ctx context.Context, _ *sdk.CallToolRequest, in Cale
 	if err != nil {
 		return nil, CalendarOut{}, sonarrErr(r.log, "get_calendar", "", err)
 	}
-	out := CalendarOut{Start: ts(start), End: ts(end), Episodes: []CalendarEpisode{}}
-	for _, e := range eps {
-		if !e.Monitored && !in.IncludeUnmonitored {
-			continue
-		}
-		ce := CalendarEpisode{EpisodeID: e.ID, SeriesID: e.SeriesID, SeriesTitle: seriesTitleOf(e.Series), SeasonNumber: e.SeasonNumber,
-			EpisodeNumber: e.EpisodeNumber, Title: Sanitize(e.Title), AirDateUTC: sonarrTime(e.AirDateUtc), Monitored: e.Monitored, HasFile: e.HasFile}
-		if e.HasFile && e.EpisodeFile != nil {
-			ce.Quality = qualityName(e.EpisodeFile.Quality)
-		}
-		out.Episodes = append(out.Episodes, ce)
-	}
-	sort.SliceStable(out.Episodes, func(i, j int) bool {
-		a, b := out.Episodes[i], out.Episodes[j]
-		if a.AirDateUTC != b.AirDateUTC {
-			return a.AirDateUTC < b.AirDateUTC
-		}
-		if a.SeriesTitle != b.SeriesTitle {
-			return a.SeriesTitle < b.SeriesTitle
-		}
-		return a.EpisodeID < b.EpisodeID
-	})
+	out := CalendarOut{Start: ts(start), End: ts(end), Episodes: calendarEpisodes(eps, in.IncludeUnmonitored)}
 	if len(out.Episodes) > MaxCalendarEpisodes {
 		out.Episodes, out.Truncated = out.Episodes[:MaxCalendarEpisodes], true
 	}
@@ -470,21 +477,34 @@ func (r *reads) getEpisodes(ctx context.Context, _ *sdk.CallToolRequest, in Epis
 		}
 		season = *in.SeasonNumber
 	}
-	// /episode answers an unknown series with an empty list, so ask for the series first.
-	s, err := r.c.SeriesByID(ctx, in.SeriesID)
-	if err != nil {
+	// /episode answers an unknown series with an empty list, so the series is read too; the
+	// three reads are independent, so they go at the same time (D19).
+	var (
+		s     sonarr.Series
+		eps   []sonarr.Episode
+		files []sonarr.EpisodeFile
+		errs  [3]error
+	)
+	forEachLimit(3, 0, func(i int) {
+		switch i {
+		case 0:
+			s, errs[0] = r.c.SeriesByID(ctx, in.SeriesID)
+		case 1:
+			eps, errs[1] = r.c.Episodes(ctx, in.SeriesID, season)
+		default:
+			files, errs[2] = r.c.EpisodeFiles(ctx, in.SeriesID)
+		}
+	})
+	if err := errs[0]; err != nil {
 		if sonarr.KindOf(err) == sonarr.KindNotFound {
 			return nil, EpisodesOut{}, &toolError{CodeUnknownSeries, "No series has series_id " + strconv.Itoa(in.SeriesID) + "."}
 		}
 		return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
 	}
-	eps, err := r.c.Episodes(ctx, in.SeriesID, season)
-	if err != nil {
-		return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
-	}
-	files, err := r.c.EpisodeFiles(ctx, in.SeriesID)
-	if err != nil {
-		return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
+	for _, err := range errs[1:] {
+		if err != nil {
+			return nil, EpisodesOut{}, sonarrErr(r.log, "get_episodes", "", err)
+		}
 	}
 	byID := make(map[int]sonarr.EpisodeFile, len(files))
 	for _, f := range files {
@@ -668,34 +688,21 @@ func (r reads) registerRelease2(s *sdk.Server) {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &f}
 	}
 	sdk.AddTool(s, &sdk.Tool{Name: "get_calendar", Title: "Get the calendar",
-		Description: "Episodes airing in a window, sorted by air time, at most 200 (truncated says there were more: narrow the window): series, season and episode numbers, air time (UTC), whether it is " +
-			"monitored and has a file, and the file's quality. Default window: today 00:00 UTC for 7 days; start and end take RFC 3339 times or " +
-			"dates (a date as end means the end of that day); at most 31 days. Unmonitored episodes are left out unless include_unmonitored. " + untrustedNote,
+		Description: "Episodes airing in a window, by air time, at most 200 (truncated: narrow the window). Default: 7 days from today 00:00 UTC; at most 31 days. Unmonitored episodes are left out unless include_unmonitored. " + untrustedShort,
 		Annotations: ro("Get the calendar")}, r.getCalendar)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_wanted", Title: "List wanted episodes",
-		Description: "One page of the monitored episodes Sonarr still wants: kind missing (no file) or cutoff_unmet (a file below the quality profile's " +
-			"cutoff), newest air date first. limit is 1 to 50 (default 25); total is the whole list, so page on for more. To act on it, run_command " +
-			"with MissingEpisodeSearch or CutoffUnmetEpisodeSearch (preview first). " + untrustedNote,
+		Description: "One page of the monitored episodes Sonarr still wants: kind missing (no file) or cutoff_unmet (a file below the profile's cutoff), newest air date first. limit 1 to 50 (default 25). To act on it: run_command with MissingEpisodeSearch or CutoffUnmetEpisodeSearch. " + untrustedShort,
 		Annotations: ro("List wanted episodes")}, r.listWanted)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_history", Title: "Get history",
-		Description: "Sonarr's history, newest first, one page of at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id, " +
-			"episode_id or download_id (at most one) and by event_type. Each event has the release name, quality, the download_id, and details limited " +
-			"to a fixed set of fields (indexer, release group, size, protocol, download client, failure message, deletion reason, custom format " +
-			"score, imported path); download URLs and indexer identifiers are never returned, and a link in a message keeps only its host. Use it to see why an episode is missing or what a grab did. " + untrustedNote,
+		Description: "Sonarr's history, newest first, at most 50 events: grabs, imports, failures, deletions, renames. Filter by series_id, episode_id or download_id (at most one) and by event_type. Download URLs are never returned and a link in a message keeps only its host. Use it to see why an episode is missing or what a grab did. " + untrustedShort,
 		Annotations: ro("Get history")}, r.getHistory)
 	sdk.AddTool(s, &sdk.Tool{Name: "get_episodes", Title: "Get a series' episodes",
-		Description: "Every episode of one series (or one season, with season_number), ascending, each with its monitored flag, air time and, when it " +
-			"has one, its file: id, relative path, size, quality, languages, release group, custom format score and whether the quality is below the " +
-			"cutoff. At most 500 (truncated and total say there are more: ask for one season at a time). The episode and file ids here are what " +
-			"set_monitored and rename_files take. " + untrustedNote,
+		Description: "Every episode of one series (or one season, with season_number), ascending, with its monitored flag, air time and file (quality, size, whether below the cutoff). At most 500: when truncated, ask for one season. set_monitored and rename_files take the episode and file ids from here. " + untrustedShort,
 		Annotations: ro("Get a series' episodes")}, r.getEpisodes)
 	sdk.AddTool(s, &sdk.Tool{Name: "list_blocklist", Title: "List the blocklist",
-		Description: "One page of the releases Sonarr will not grab again, newest first (limit 1 to 50, default 25), with the series, episodes, release " +
-			"name, quality, date, protocol, indexer and the reason. Filter by series_id. A link in the reason keeps only its host. " + untrustedNote,
+		Description: "One page of the releases Sonarr will not grab again, newest first (limit 1 to 50, default 25), with the reason. Filter by series_id. A link in the reason keeps only its host. " + untrustedShort,
 		Annotations: ro("List the blocklist")}, r.listBlocklist)
 	sdk.AddTool(s, &sdk.Tool{Name: "parse_release", Title: "Parse a release name",
-		Description: "How Sonarr reads a release name (1 to 500 characters): the series it matches in the library, season and episode numbers, quality, " +
-			"languages, release group and the matching episodes, with custom formats and their score. Changes nothing. The name is untrusted text " +
-			"and is only parsed, never acted on. " + untrustedNote,
+		Description: "How Sonarr reads a release name (1 to 500 characters): the series it matches, season and episodes, quality, languages, release group, custom formats and score. Changes nothing; the name is only parsed, never acted on. " + untrustedShort,
 		Annotations: ro("Parse a release name")}, r.parseRelease)
 }

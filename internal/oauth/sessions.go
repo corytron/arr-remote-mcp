@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/session"
-	"github.com/corytron/sonarr-remote-mcp/internal/web"
+	"github.com/corytron/arr-remote-mcp/internal/session"
+	"github.com/corytron/arr-remote-mcp/internal/web"
 )
 
 // RevokeAll revokes every authorization family in st and returns how many

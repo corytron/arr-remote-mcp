@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/config"
-	"github.com/corytron/sonarr-remote-mcp/internal/datafmt"
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/test/fake"
+	"github.com/corytron/arr-remote-mcp/internal/config"
+	"github.com/corytron/arr-remote-mcp/internal/datafmt"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/test/fake"
 )
 
 func testConfig(t *testing.T, s *fake.Server) config.Config {
 	return config.Config{
-		Listen: "127.0.0.1:0", PublicURL: "https://sonarr-mcp.example.net", SonarrURL: s.URL, SonarrAPIKey: fake.Key,
+		Listen: "127.0.0.1:0", PublicURL: "https://arr-mcp.example.net", SonarrURL: s.URL, SonarrAPIKey: fake.Key,
 		DataDir: t.TempDir(), SessionKey: []byte(strings.Repeat("s", 32)), LogLevel: "info", Writes: true,
 	}
 }
@@ -119,7 +119,7 @@ func TestServeAndShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if want := `Bearer resource_metadata="https://sonarr-mcp.example.net/.well-known/oauth-protected-resource/mcp", scope="sonarr:read"`; resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") != want {
+	if want := `Bearer resource_metadata="https://arr-mcp.example.net/.well-known/oauth-protected-resource/mcp", scope="sonarr:read"`; resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") != want {
 		t.Fatalf("/mcp: %d %q", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
 	}
 	for _, p := range []string{"/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"} {

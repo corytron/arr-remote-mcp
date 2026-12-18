@@ -69,10 +69,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image (no push)
-        run: docker build -t sonarr-remote-mcp:ci --build-arg COMMIT="$GITHUB_SHA" .
+        run: docker build -t arr-remote-mcp:ci --build-arg COMMIT="$GITHUB_SHA" .
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: sonarr-remote-mcp:ci
+          image-ref: arr-remote-mcp:ci
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"

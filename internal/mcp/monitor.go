@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/corytron/sonarr-remote-mcp/internal/oauth"
-	"github.com/corytron/sonarr-remote-mcp/internal/sonarr"
+	"github.com/corytron/arr-remote-mcp/internal/oauth"
+	"github.com/corytron/arr-remote-mcp/internal/sonarr"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -46,10 +46,10 @@ func unknownSeries(id int) error {
 type SetMonitoredIn struct {
 	SeriesID        int    `json:"series_id" jsonschema:"the series id from list_series"`
 	Monitored       bool   `json:"monitored" jsonschema:"true to monitor the target, false to stop monitoring it"`
-	SeasonNumbers   []int  `json:"season_numbers,omitempty" jsonschema:"target these seasons (1 to 100 season numbers of the series; 0 is specials) instead of the whole series. Changes only the seasons' flags, not their episodes'"`
-	EpisodeIDs      []int  `json:"episode_ids,omitempty" jsonschema:"target these episodes (1 to 500 episode ids of this series, from get_episodes) instead of the whole series"`
-	MonitorNewItems string `json:"monitor_new_items,omitempty" jsonschema:"all or none: whether Sonarr monitors seasons added to the series later; only with the series as target"`
-	Confirm         bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: apply, only after the user agreed to the preview"`
+	SeasonNumbers   []int  `json:"season_numbers,omitempty" jsonschema:"these seasons (1 to 100 numbers; 0 is specials) instead of the whole series"`
+	EpisodeIDs      []int  `json:"episode_ids,omitempty" jsonschema:"these episodes (1 to 500 ids from get_episodes) instead of the whole series"`
+	MonitorNewItems string `json:"monitor_new_items,omitempty" jsonschema:"all or none: whether seasons added later are monitored; series target only"`
+	Confirm         bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // SetMonitoredOut is the set_monitored output.
@@ -273,7 +273,7 @@ type RenameFilesIn struct {
 	SeriesID     int    `json:"series_id" jsonschema:"the series id from list_series"`
 	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"only this season's files; omit for the whole series"`
 	PlanID       string `json:"plan_id,omitempty" jsonschema:"required with confirm: the plan_id of the preview the user agreed to"`
-	Confirm      bool   `json:"confirm,omitempty" jsonschema:"false or absent: preview only, nothing changes; true: rename the previewed files, only after the user agreed to the preview"`
+	Confirm      bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
 // RenameFileOut is one file the rename would change.
@@ -424,17 +424,12 @@ func (w *writes) registerMonitor(s *sdk.Server) {
 		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: false, IdempotentHint: false, DestructiveHint: &f, OpenWorldHint: &f}
 	}
 	sdk.AddTool(s, &sdk.Tool{Name: "set_monitored", Title: "Monitor or unmonitor",
-		Description: "Change what Sonarr monitors, only as the user asked: the series itself (give neither list), some seasons (season_numbers) or some " +
-			"episodes (episode_ids): exactly one target. monitor_new_items (all or none) sets whether later seasons are monitored and goes only with " +
-			"the series target. Changing a season's flag does not change its episodes' flags: to change episodes, give episode_ids. First call without " +
-			"confirm: the preview lists only what differs. Show it, and call again with the same arguments and confirm: true only when the user agrees; " +
-			"a confirm with nothing to change is the error nothing_to_change. A confirm returns the changes as Sonarr now stores them. " + untrustedNote,
+		Description: "Change what Sonarr monitors, only as the user asked. Exactly one target: the series (neither list), seasons (season_numbers) or episodes (episode_ids). monitor_new_items (all or none) goes only with the series target. A season's flag does not change its episodes' flags: for those give episode_ids. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedShort,
 		Annotations: ann("Monitor or unmonitor")}, w.setMonitored)
+	sdk.AddTool(s, &sdk.Tool{Name: "edit_series", Title: "Edit a series",
+		Description: "Change a series' series_type, quality_profile or season_folder, only as the user asked. A series typed anime is searched differently: check the type when a show finds no releases. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedShort,
+		Annotations: ann("Edit a series")}, w.editSeries)
 	sdk.AddTool(s, &sdk.Tool{Name: "rename_files", Title: "Rename episode files",
-		Description: "Rename a series' episode files (or one season's) to the naming Sonarr is set to use. This moves files on disk. First call without " +
-			"confirm: the preview lists each file's current and new path, relative to the series folder, at most 500. Show it, and call again with the " +
-			"same arguments plus confirm: true and the preview's plan_id, only when the user agrees; run it only for a series the user named. A confirm with nothing to rename is " +
-			"the error nothing_to_rename, and a list that changed since the preview is preview_changed (nothing renamed: preview again). Waits up to 80 seconds for Sonarr; state running means it continues in Sonarr and get_command reads it " +
-			"later. " + untrustedNote,
+		Description: "Rename a series' episode files (or one season's) to Sonarr's naming, only for a series the user named. This moves files on disk. Without confirm it only previews each file's current and new path (at most 500) and a plan_id. Confirm with the same arguments, confirm: true and that plan_id, only when the user agrees. preview_changed means the list changed and nothing was renamed: preview again. Waits up to 80 seconds, as run_command does. " + untrustedShort,
 		Annotations: ann("Rename episode files")}, w.renameFiles)
 }
