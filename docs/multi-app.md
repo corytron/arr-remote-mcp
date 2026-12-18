@@ -148,7 +148,7 @@ Rules:
 | Tool | Scope | Notes |
 |---|---|---|
 | `list_profile_databases` | read | Linked databases: counts, sync strategy, last pull. Never a token |
-| `get_profilarr_job(job_id)` | read | The result of one job. Profilarr has no job list, so this serves the jobs this server started |
+| `get_profilarr_job(job_id)` | read | The result of one pull job. Profilarr has no job list, so this serves the jobs this server started; a job of another kind is not shown |
 | `sync_profile_database(database_id, confirm?)` | write | Pulls the linked repository. Profilarr answers with a job id at once; the tool waits briefly for the job and returns its result, or the job id if it is still running |
 
 ### 5.3 What each shared tool accepts
@@ -167,7 +167,7 @@ A value for another app's input is `invalid_input`. Each tool checks `<app>:read
 
 - **Error codes.** Every `sonarr_*` code of design.md §5.4 has a twin per app (`radarr_unreachable`, `bazarr_unauthorized`, `prowlarr_error`, ...). The codes that name no app are unchanged (`invalid_input`, `insufficient_scope`, `not_found`, `timeout`, `busy`, `internal`). One code is new: `app_not_configured`, for an `app` value that is valid in general but off in this deployment, which can only happen when a client sends a value its schema did not offer.
 - **The answer of a confirmed write** has `confirmed: true`, `app`, the title acted on, and `status`: `done` (the app finished and the answer holds the result), `queued` (the app took the work and will do it later; the answer names the read tool that will show the result) or `running` (the work started, and a `command_id` or `job_id` is returned for `get_command` or `get_profilarr_job`).
-- **The waiting rule** for a call that may hold the connection (Bazarr's episode download and `search-missing`, Profilarr's pull): the server waits at most 20 s. If the app answers in time, the status is `done` or `queued` as the app's answer says. If not, the server stops waiting, leaves the work running in the app, and answers `queued` with a note that it is still in progress. Such a call is never retried.
+- **The waiting rule** for a call that may hold the connection (Bazarr's episode download and `search-missing`, Profilarr's pull): the server waits at most 20 s. If the app answers in time, the status is `done` or `queued` as the app's answer says. If not, the server stops waiting, leaves the work running in the app, and answers `queued` with a note that it is still in progress (Profilarr's pull answers `running` with its `job_id`, which `get_profilarr_job` reads). Such a call is never retried.
 
 ### 5.5 Size budget
 

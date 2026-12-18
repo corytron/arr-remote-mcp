@@ -395,3 +395,35 @@ func TestProfilarrScheduledJob(t *testing.T) {
 		t.Fatalf("scheduled job: %s", mustJSON(m))
 	}
 }
+
+// A job that is not a pull is not shown: its result can quote a linked
+// app's address.
+func TestProfilarrOtherJobHidden(t *testing.T) {
+	r, _, _ := pfRig(t, false)
+	res := call(t, r.session(t), "get_profilarr_job", map[string]any{"job_id": fake.ProfilarrAppJob})
+	b := mustJSON(res)
+	if !res.IsError || !strings.Contains(b, "not_found") || strings.Contains(b, fake.ProfilarrLeakMarker) {
+		t.Fatalf("an app sync job: %s", b)
+	}
+}
+
+// A link is cut before the text is: a URL that the length cut would split
+// inside its token must not come back as a host.
+func TestPfTextCutsLinksFirst(t *testing.T) {
+	tok := "ghp_" + strings.Repeat("t", 60)
+	for pad := MaxFieldBytes - 80; pad < MaxFieldBytes+10; pad++ {
+		got := pfText(strings.Repeat("a", pad) + " https://" + tok + "@example.net/owner/repo.git failed")
+		if strings.Contains(got, "ghp_") || strings.Contains(got, "tttt") {
+			t.Fatalf("pad %d: a token part is shown: %q", pad, got[len(got)-90:])
+		}
+	}
+}
+
+// With auto-pull off the preview says that Profilarr only checks.
+func TestProfilarrAutoPullOffPreview(t *testing.T) {
+	r, _, _ := pfRig(t, true)
+	m := structured(t, call(t, r.session(t), "sync_profile_database", map[string]any{"database_id": 2}))
+	if e := mustJSON(m["effects"]); !strings.Contains(e, "Auto-pull is off") || strings.Contains(e, "pulls the linked") {
+		t.Fatalf("effects: %s", e)
+	}
+}
