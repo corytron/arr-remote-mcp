@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 2.0 beta 5 (2026-12-18)
+
+Bazarr joins: the server can now work with one Bazarr, to see which episodes and movies lack subtitles and what Bazarr did about it, and, with a preview first, to download a subtitle, search for the missing ones of a series or movie, or change a subtitle profile. Nothing changes for a server without Bazarr. After adding Bazarr, reconnect Claude to approve it.
+
 ### Added
 - **Profilarr (#76).** Set `ARR_MCP_PROFILARR_URL` and a Profilarr API key and the server also works with one Profilarr 2.x ([Adding Profilarr](https://github.com/corytron/arr-remote-mcp/blob/main/docs/install.md#adding-profilarr)). `list_profile_databases` shows the linked profile databases, `get_profilarr_job` how a job ended, `get_health` with `app: "profilarr"` whether each linked Sonarr and Radarr is in sync, and `get_overview` has a `profilarr` section. One write tool, with a preview first: `sync_profile_database` has Profilarr pull one database's repository. The key needs read on System, Databases and Jobs, and write on Databases for the pull. The read tools were run against a real Profilarr 2.3; the pull was tested against a fake one.
 - **Two new permissions, `profilarr:read` and `profilarr:write` (#76).** Profilarr has its own block on the consent page, with a checkbox for the pull (ticked by default). Reconnect Claude after adding Profilarr. It has no delete tool and no delete permission.
