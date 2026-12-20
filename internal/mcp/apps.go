@@ -202,7 +202,7 @@ var soleRequired = map[string]map[string][]string{
 	"set_monitored":   {AppSonarr: {"series_id"}},
 	"rename_files":    {AppSonarr: {"series_id"}, AppRadarr: {"movie_id"}},
 	"search_releases": {AppRadarr: {"movie_id"}},
-	"delete_file":     {AppSonarr: {"episode_file_id"}, AppRadarr: {"movie_id"}},
+	"delete_file":     {AppSonarr: {"episode_file_id"}, AppRadarr: {"movie_file_id"}},
 }
 
 // toolText is a tool's title and description here: its Sonarr text on a
@@ -232,7 +232,7 @@ var idApp = map[string]string{
 	"episode_ids": AppSonarr, "season_numbers": AppSonarr, "episode_numbers": AppSonarr,
 	"release_type": AppSonarr, "monitor_new_items": AppSonarr, "episode_file_id": AppSonarr,
 	"indexer_id": AppProwlarr, "failed_only": AppProwlarr,
-	"movie_id": AppRadarr, "movie_ids": AppRadarr, "collection_id": AppRadarr,
+	"movie_id": AppRadarr, "movie_ids": AppRadarr, "collection_id": AppRadarr, "movie_file_id": AppRadarr,
 }
 
 // toolScope is the scope guard of every tool call (multi-app.md §4): a tool

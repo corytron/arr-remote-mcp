@@ -103,7 +103,7 @@ Rules:
 | `parse_release` | Returns the movie match, year and edition |
 | `search_releases`, `grab_release` | `movie_id` only. Release keys are per app (D17) |
 | `rename_files` | No season scope |
-| `delete_file` | Added after step 6 (#103, design.md §5.3, D35). `movie_id` in place of `episode_file_id`: a movie has one file. Needs the app's delete scope |
+| `delete_file` | Added after step 6 (#103, design.md §5.3, D35). `movie_file_id` (shown by `get_movie`) in place of `episode_file_id`. Needs the app's delete scope |
 | `set_monitored` | A movie, or a collection with `collection_id`. Monitoring a collection makes Radarr add every movie of it that is missing from the library: the preview lists them (at most 50, with the total) and the confirmed answer repeats that total. Radarr adds them itself afterwards; the server does not, and does not wait for it (design.md D29) |
 
 **Sonarr only (7):** `list_series`, `get_series`, `lookup_series`, `get_episodes`, `add_series`, `edit_series`, `delete_series`. Unchanged.

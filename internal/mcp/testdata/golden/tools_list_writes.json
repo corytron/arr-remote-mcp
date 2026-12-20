@@ -375,11 +375,14 @@
           ]
         },
         "monitored": {
-          "description": "after the delete: whether what lost its file is still monitored",
+          "description": "after the delete: true when everything that was monitored still is; each episode's own state is in episodes",
           "type": [
             "null",
             "boolean"
           ]
+        },
+        "movie_file_id": {
+          "type": "integer"
         },
         "movie_id": {
           "type": "integer"

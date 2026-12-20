@@ -561,7 +561,7 @@ Every confirmed write is logged at WARN in the server's log, with the tool, the 
 2. Claude puts that question to you in the chat, word for word, and waits for your yes. It is told never to confirm on its own initiative, from a scheduled routine, or for a series you did not name.
 3. Only then does it call again with `confirm: true`. It can delete the series entry alone, or the files too when you asked (`delete_files`), and add an import exclusion.
 
-**One file (`delete_file`, from 2.0 beta 10).** The same box and the same guard also let Claude delete a single episode file, or with Radarr a movie's file, and keep the series or movie: for a bad copy that should be replaced. Its question tells you two things that Sonarr's own delete button does not:
+**One file (`delete_file`, from 2.0 beta 10).** The same box and the same guard also let Claude delete a single episode file, or with Radarr a movie's file, and keep the series or movie: for a bad copy that should be replaced. Its question tells you two things:
 
 - whether the file goes to the recycle bin or is deleted for good;
 - whether Sonarr will then **stop monitoring** that episode. It does when "Unmonitor Deleted Episodes" is on (Settings → Media Management), and then it does not fetch a new copy by itself. Claude's answer says what happened, and can turn monitoring back on when you ask.

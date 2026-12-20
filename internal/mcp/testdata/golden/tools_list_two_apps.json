@@ -476,8 +476,8 @@
           "description": "Sonarr: from get_episodes",
           "type": "integer"
         },
-        "movie_id": {
-          "description": "Radarr: the movie",
+        "movie_file_id": {
+          "description": "Radarr: from get_movie",
           "type": "integer"
         }
       },
@@ -540,11 +540,14 @@
           ]
         },
         "monitored": {
-          "description": "after the delete: whether what lost its file is still monitored",
+          "description": "after the delete: true when everything that was monitored still is; each episode's own state is in episodes",
           "type": [
             "null",
             "boolean"
           ]
+        },
+        "movie_file_id": {
+          "type": "integer"
         },
         "movie_id": {
           "type": "integer"
@@ -2933,6 +2936,9 @@
                 "array"
               ]
             },
+            "movie_file_id": {
+              "type": "integer"
+            },
             "quality": {
               "type": "string"
             },
@@ -2961,6 +2967,7 @@
             }
           },
           "required": [
+            "movie_file_id",
             "relative_path",
             "size_bytes",
             "quality",

@@ -106,6 +106,7 @@ type episode struct {
 	HasFile                      bool
 	Aired                        bool
 	Unmon                        bool // not monitored
+	FileOf                       int  // the episode whose file this one shares; 0 = its own
 }
 
 type queueItem struct {
@@ -626,7 +627,7 @@ func (s *Server) listEpisodes(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	if fid, err := strconv.Atoi(r.URL.Query().Get("episodeFileId")); err == nil {
 		// ?episodeFileId=: the episodes of one file, whatever the series.
-		if e := s.episodeOfFile(fid); e != nil {
+		for _, e := range s.episodesOfFile(fid) {
 			out = append(out, s.epJSON(e))
 		}
 		s.writeJSON(w, out)

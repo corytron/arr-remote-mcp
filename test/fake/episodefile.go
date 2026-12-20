@@ -5,8 +5,8 @@ import (
 	"strconv"
 )
 
-// One episode file by id, and its delete (#103). In this fake a file holds
-// one episode, and its id is fileIDOf.
+// One episode file by id, and its delete (#103). A file's id is fileIDOf;
+// it holds one episode unless ShareFile adds another.
 
 func (s *Server) registerEpisodeFile(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v3/episodefile/{id}", s.episodeFile)
@@ -31,44 +31,60 @@ func (s *Server) EpisodeState(id int) (hasFile, monitored bool) {
 	return false, false
 }
 
-func (s *Server) episodeOfFile(id int) *episode {
+// ShareFile makes episode second part of episode first's file (a double
+// episode), and sets whether second is monitored.
+func (s *Server) ShareFile(first, second int, secondMonitored bool) {
+	s.Set(func(s *Server) {
+		for _, e := range s.episodes {
+			if e.ID == second {
+				e.HasFile, e.FileOf, e.Unmon = true, first, !secondMonitored
+			}
+		}
+	})
+}
+
+// episodesOfFile are the episodes one file holds, the file's own first.
+func (s *Server) episodesOfFile(id int) []*episode {
+	var out []*episode
 	for _, e := range s.episodes {
 		if e.HasFile && fileIDOf(e) == id {
-			return e
+			out = append(out, e)
 		}
 	}
-	return nil
+	return out
 }
 
 func (s *Server) episodeFile(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	e := s.episodeOfFile(id)
-	if e == nil {
+	eps := s.episodesOfFile(id)
+	if len(eps) == 0 {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	s.writeJSON(w, s.fileJSON(e))
+	s.writeJSON(w, s.fileJSON(eps[0]))
 }
 
-// deleteEpisodeFile is DELETE /episodefile/{id}: the episode loses its file
-// and, with "Unmonitor Deleted Episodes" on, is no longer monitored.
+// deleteEpisodeFile is DELETE /episodefile/{id}: its episodes lose the file
+// and, with "Unmonitor Deleted Episodes" on, are no longer monitored.
 func (s *Server) deleteEpisodeFile(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.record(r, nil)
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	e := s.episodeOfFile(id)
-	if e == nil {
+	eps := s.episodesOfFile(id)
+	if len(eps) == 0 {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"message":"Episode file not found"}`))
 		return
 	}
-	e.HasFile = false
-	if s.autoUnmonitor {
-		e.Unmon = true
+	for _, e := range eps {
+		e.HasFile, e.FileOf = false, 0
+		if s.autoUnmonitor {
+			e.Unmon = true
+		}
 	}
 	s.writeJSON(w, map[string]any{})
 }

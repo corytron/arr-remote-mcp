@@ -14,7 +14,7 @@ import (
 )
 
 // delete_file (design §5.3, D35, #103): one episode file in Sonarr or a
-// movie's file in Radarr, under the app's delete scope and the plain "Are
+// movie's file in Radarr, each named by the file's own id, under the app's delete scope and the plain "Are
 // you sure?" of delete_series (D8). The preview says what the question
 // must say: what loses its file, whether the file is gone for good, and
 // whether the app then stops monitoring it.
@@ -23,7 +23,7 @@ import (
 type DeleteFileIn struct {
 	AppArg
 	EpisodeFileID int  `json:"episode_file_id,omitempty" jsonschema:"from get_episodes"`
-	MovieID       int  `json:"movie_id,omitempty" jsonschema:"the movie"`
+	MovieFileID   int  `json:"movie_file_id,omitempty" jsonschema:"from get_movie"`
 	Confirm       bool `json:"confirm,omitempty" jsonschema:"true: delete, only after the user said yes to the question; otherwise preview only"`
 }
 
@@ -45,6 +45,7 @@ type DeleteFileOut struct {
 	SeriesID      int                 `json:"series_id,omitempty"`
 	MovieID       int                 `json:"movie_id,omitempty"`
 	EpisodeFileID int                 `json:"episode_file_id,omitempty"`
+	MovieFileID   int                 `json:"movie_file_id,omitempty"`
 	Episodes      []DeleteFileEpisode `json:"episodes" jsonschema:"Sonarr: the episodes that lose their file"`
 	RelativePath  string              `json:"relative_path" jsonschema:"untrusted text"`
 	SizeBytes     int64               `json:"size_bytes"`
@@ -54,7 +55,7 @@ type DeleteFileOut struct {
 	Warning       string              `json:"warning,omitempty"`
 	Question      string              `json:"question,omitempty" jsonschema:"put this to the user, word for word, and wait for their yes"`
 	Deleted       bool                `json:"deleted,omitempty"`
-	Monitored     *bool               `json:"monitored,omitempty" jsonschema:"after the delete: whether what lost its file is still monitored"`
+	Monitored     *bool               `json:"monitored,omitempty" jsonschema:"after the delete: true when everything that was monitored still is; each episode's own state is in episodes"`
 	Note          string              `json:"note,omitempty"`
 }
 
@@ -90,7 +91,7 @@ func (w *writes) deleteFile(ctx context.Context, req *sdk.CallToolRequest, in De
 	if err := needScope(req, oauth.ScopeDelete); err != nil {
 		return fail(err)
 	}
-	if err := wrongAppID(AppSonarr, in.MovieID != 0, "movie_id"); err != nil {
+	if err := wrongAppID(AppSonarr, in.MovieFileID != 0, "movie_file_id"); err != nil {
 		return fail(err)
 	}
 	if in.EpisodeFileID <= 0 {
@@ -155,40 +156,48 @@ func (w *writes) deleteFile(ctx context.Context, req *sdk.CallToolRequest, in De
 	}
 	w.log.Warn("delete_file finish", "app", AppSonarr, "series_id", s.ID, "title", out.Title, "episode_file_id", f.ID, "outcome", "deleted", "client_id", client)
 	out.Confirmed, out.Deleted = true, true
+	out.Note = "The file is deleted. It held no episode."
 	// What Sonarr did to the episodes is read back, not assumed. The file is
 	// gone either way, so a failed read is a note, not an error.
 	if len(eps) > 0 {
+		unread := "The file is deleted. Whether Sonarr still monitors what was in it could not be read: get_episodes shows it."
 		after, err := w.c.Episodes(ctx, s.ID, f.SeasonNumber)
 		if err != nil {
-			out.Note = "The file is deleted. Whether Sonarr still monitors what was in it could not be read: get_episodes shows it."
+			out.Note = unread
 			return nil, out, nil
 		}
 		now := make(map[int]bool, len(after))
 		for _, e := range after {
 			now[e.ID] = e.Monitored
 		}
-		still := true
-		for i := range out.Episodes {
-			m, ok := now[out.Episodes[i].EpisodeID]
+		stopped := false
+		for _, e := range out.Episodes {
+			m, ok := now[e.EpisodeID]
 			if !ok {
-				m = out.Episodes[i].Monitored
+				out.Note = unread
+				return nil, out, nil
 			}
-			still = still && m
-			out.Episodes[i].Monitored = m
+			stopped = stopped || (e.Monitored && !m)
 		}
+		for i := range out.Episodes {
+			out.Episodes[i].Monitored = now[out.Episodes[i].EpisodeID]
+		}
+		still := wasMonitored && !stopped
 		out.Monitored = &still
-		out.Note = deleteFileNote("Sonarr", wasMonitored, still)
+		out.Note = deleteFileNote("Sonarr", wasMonitored, stopped)
 	}
 	return nil, out, nil
 }
 
-// deleteFileNote says, after a delete, what the app will do about a new copy.
-func deleteFileNote(app string, wasMonitored, still bool) string {
+// deleteFileNote says, after a delete, what the app will do about a new
+// copy: wasMonitored when anything that lost its file was monitored before,
+// stopped when the app unmonitored any of it.
+func deleteFileNote(app string, wasMonitored, stopped bool) string {
 	switch {
-	case still:
-		return "Still monitored: " + app + " takes a new copy when one comes up. It does not search by itself; search_releases or run_command can."
-	case wasMonitored:
+	case stopped:
 		return app + " stopped monitoring it, so it will not get a new copy by itself: set_monitored turns monitoring back on, when the user wants one."
+	case wasMonitored:
+		return "Monitored as before: " + app + " takes a new copy when one comes up. It does not search by itself; search_releases or run_command can."
 	default:
 		return "Not monitored, as before: " + app + " will not get a new copy by itself."
 	}
@@ -203,17 +212,27 @@ func (w *radarrWrites) deleteFile(ctx context.Context, req *sdk.CallToolRequest,
 	if err := wrongAppID(AppRadarr, in.EpisodeFileID != 0, "episode_file_id"); err != nil {
 		return fail(err)
 	}
-	if in.MovieID <= 0 {
-		return fail(movieIDErr())
+	if in.MovieFileID <= 0 {
+		return fail(&toolError{CodeInvalidInput, "movie_file_id must be a positive movie_file_id from get_movie."})
 	}
-	m, err := w.c.MovieByID(ctx, in.MovieID)
+	// The call names the file itself, so a confirm can only delete the file
+	// that was previewed: a file Radarr imported since has another id.
+	gone := &toolError{CodeNotFound, "No movie file has movie_file_id " + strconv.Itoa(in.MovieFileID) + ": get_movie shows a movie's file."}
+	mf, err := w.c.MovieFileByID(ctx, in.MovieFileID)
 	if err != nil {
-		return fail(w.movieErr(tool, in.MovieID, err))
+		if radarr.KindOf(err) == radarr.KindNotFound {
+			return fail(gone)
+		}
+		return fail(w.err(tool, "", err))
 	}
-	if !m.HasFile || m.File == nil || m.File.ID <= 0 {
-		return fail(&toolError{CodeNothingToChange, "This movie has no file to delete."})
+	m, err := w.c.MovieByID(ctx, mf.MovieID)
+	if err != nil {
+		return fail(w.movieErr(tool, mf.MovieID, err))
 	}
-	out := DeleteFileOut{Title: Sanitize(m.Title), Year: m.Year, MovieID: m.ID, Episodes: []DeleteFileEpisode{},
+	if m.File == nil || m.File.ID != mf.ID {
+		return fail(gone)
+	}
+	out := DeleteFileOut{Title: Sanitize(m.Title), Year: m.Year, MovieID: m.ID, MovieFileID: mf.ID, Episodes: []DeleteFileEpisode{},
 		RelativePath: Sanitize(m.File.RelativePath), SizeBytes: m.File.Size, Quality: rQuality(m.File.Quality)}
 	name := strconv.Quote(out.Title)
 	if out.Year > 0 {
@@ -244,7 +263,7 @@ func (w *radarrWrites) deleteFile(ctx context.Context, req *sdk.CallToolRequest,
 	if err := w.c.DeleteMovieFile(ctx, m.File.ID); err != nil {
 		w.log.Warn("delete_file finish", "app", AppRadarr, "movie_id", m.ID, "outcome", "error", "kind", radarr.KindOf(err), "client_id", client)
 		if radarr.KindOf(err) == radarr.KindNotFound {
-			return fail(&toolError{CodeNothingToChange, "This movie's file is already gone."})
+			return fail(gone)
 		}
 		return fail(w.movieErr(tool, m.ID, err))
 	}
@@ -257,7 +276,7 @@ func (w *radarrWrites) deleteFile(ctx context.Context, req *sdk.CallToolRequest,
 	}
 	still := after.Monitored
 	out.Monitored = &still
-	out.Note = deleteFileNote("Radarr", m.Monitored, still)
+	out.Note = deleteFileNote("Radarr", m.Monitored, m.Monitored && !still)
 	return nil, out, nil
 }
 

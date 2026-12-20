@@ -13,7 +13,7 @@
     }
   ],
   "monitored": true,
-  "note": "Still monitored: Sonarr takes a new copy when one comes up. It does not search by itself; search_releases or run_command can.",
+  "note": "Monitored as before: Sonarr takes a new copy when one comes up. It does not search by itself; search_releases or run_command can.",
   "quality": "WEBDL-1080p",
   "relative_path": "Season 01/Episode S01E01.mkv",
   "series_id": 1,

@@ -163,6 +163,13 @@ func (c *Client) AddMovie(ctx context.Context, r AddMovieRequest) (Movie, error)
 	return out, err
 }
 
+// MovieFileByID is GET /moviefile/{id}.
+func (c *Client) MovieFileByID(ctx context.Context, id int) (FileBrief, error) {
+	var out FileBrief
+	err := c.get(ctx, "/moviefile/"+strconv.Itoa(id), nil, &out)
+	return out, err
+}
+
 // DeleteMovieFile is DELETE /moviefile/{id}: Radarr moves the file to the
 // recycle bin when one is set and deletes it otherwise, then detaches it
 // from its movie (and unmonitors the movie when "Unmonitor Deleted Movies"

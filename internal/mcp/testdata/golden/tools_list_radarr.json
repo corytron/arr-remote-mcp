@@ -1754,6 +1754,9 @@
                 "array"
               ]
             },
+            "movie_file_id": {
+              "type": "integer"
+            },
             "quality": {
               "type": "string"
             },
@@ -1782,6 +1785,7 @@
             }
           },
           "required": [
+            "movie_file_id",
             "relative_path",
             "size_bytes",
             "quality",

@@ -90,7 +90,7 @@ var multiProps = map[string]map[string]string{
 	},
 	"delete_file": {
 		"episode_file_id": "Sonarr: from get_episodes",
-		"movie_id":        "Radarr: the movie",
+		"movie_file_id":   "Radarr: from get_movie",
 	},
 	"rename_files": {
 		"series_id":     "Sonarr: from list_series",

@@ -2,6 +2,7 @@
   "app": "radarr",
   "confirmed": false,
   "episodes": [],
+  "movie_file_id": 11,
   "movie_id": 1,
   "quality": "Bluray-1080p",
   "question": "Are you sure you want to delete the file of \"The Lighthouse Letters\" (2019) from Radarr? The movie stays in the library. The file The Lighthouse Letters (2019).mkv (8.0 GiB) is deleted permanently.",

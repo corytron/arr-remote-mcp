@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,7 +59,7 @@ func TestDeleteFileAsksThenDeletes(t *testing.T) {
 	args["confirm"] = true
 	done := structured(t, call(t, cs, "delete_file", args))
 	golden(t, "delete_file_confirm", done)
-	if done["deleted"] != true || done["monitored"] != true || !strings.HasPrefix(done["note"].(string), "Still monitored") || done["question"] != nil {
+	if done["deleted"] != true || done["monitored"] != true || !strings.HasPrefix(done["note"].(string), "Monitored as before") || done["question"] != nil {
 		t.Fatalf("confirm: %v", done)
 	}
 	w := r.fake.Writes()
@@ -141,7 +143,7 @@ func TestDeleteFileNeedsDeleteOn(t *testing.T) {
 func TestRadarrDeleteFile(t *testing.T) {
 	r, f, logs := rwRig(t, nil)
 	cs := r.session(t)
-	args := rargs(map[string]any{"movie_id": 1})
+	args := rargs(map[string]any{"movie_file_id": 11})
 	prev := structured(t, call(t, cs, "delete_file", args))
 	golden(t, "radarr_w_delete_file_preview", prev)
 	q := prev["question"].(string)
@@ -164,17 +166,22 @@ func TestRadarrDeleteFile(t *testing.T) {
 	if m := structured(t, call(t, cs, "get_movie", map[string]any{"movie_id": 1})); m["has_file"] != false {
 		t.Fatalf("movie: %v", m)
 	}
-	wantCode(t, call(t, cs, "delete_file", args), CodeNothingToChange)
-	wantCode(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_id": 2})), CodeNothingToChange)
+	if m := structured(t, call(t, cs, "get_movie", map[string]any{"movie_id": 3})); m["file"].(map[string]any)["movie_file_id"] != float64(13) {
+		t.Fatalf("get_movie does not show the file's id: %v", m["file"])
+	}
+	wantCode(t, call(t, cs, "delete_file", args), CodeNotFound)
+	if len(f.Writes()) != 1 {
+		t.Fatal("a second delete was sent")
+	}
 
 	// A recycle bin and "Unmonitor Deleted Movies".
 	f.Set(func(x *fake.Radarr) { x.RecycleBin, x.AutoUnmonitor = "/recycle", true })
-	prev = structured(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_id": 3})))
+	prev = structured(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_file_id": 13})))
 	if q := prev["question"].(string); prev["recycle_bin"] != "set" || prev["warning"] != nil || prev["unmonitors"] != true ||
 		!strings.Contains(q, "goes to the recycle bin.") || !strings.Contains(q, `"Unmonitor Deleted Movies" setting is on`) {
 		t.Fatalf("preview: %v", prev)
 	}
-	done = structured(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_id": 3, "confirm": true})))
+	done = structured(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_file_id": 13, "confirm": true})))
 	if mon, _, _, _ := f.MovieState(3); mon || done["monitored"] != false || !strings.Contains(done["note"].(string), "set_monitored") {
 		t.Fatalf("confirm: %v", done)
 	}
@@ -185,16 +192,103 @@ func TestRadarrDeleteFileRefusals(t *testing.T) {
 	cs := r.session(t)
 	fid, _ := fileOf(t, cs, map[string]any{}, 0)
 	// With two apps the app is required, and an id of the other app is refused.
-	wantCode(t, call(t, cs, "delete_file", map[string]any{"movie_id": 1}), CodeInvalidInput)
+	wantCode(t, call(t, cs, "delete_file", map[string]any{"movie_file_id": 11}), CodeInvalidInput)
 	wantCode(t, call(t, cs, "delete_file", rargs(map[string]any{"episode_file_id": fid})), CodeInvalidInput)
-	wantCode(t, call(t, cs, "delete_file", map[string]any{"app": "sonarr", "movie_id": 1}), CodeInvalidInput)
-	wantCode(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_id": 0})), CodeInvalidInput)
-	wantCode(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_id": 987654})), CodeNotFound)
+	wantCode(t, call(t, cs, "delete_file", map[string]any{"app": "sonarr", "movie_file_id": 11}), CodeInvalidInput)
+	wantCode(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_file_id": 0})), CodeInvalidInput)
+	wantCode(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_file_id": 987654, "confirm": true})), CodeNotFound)
 	// One app's delete scope does not delete in the other.
 	no := r.sessionWith(t, r.auth.tokenScope(t, "sonarrdelete", resource, time.Hour, "sonarr:read sonarr:write sonarr:delete radarr:read radarr:write offline_access"))
-	wantCode(t, call(t, no, "delete_file", rargs(map[string]any{"movie_id": 1})), CodeInsufficientScope)
-	wantCode(t, call(t, no, "delete_file", rargs(map[string]any{"movie_id": 1, "confirm": true})), CodeInsufficientScope)
+	wantCode(t, call(t, no, "delete_file", rargs(map[string]any{"movie_file_id": 11})), CodeInsufficientScope)
+	wantCode(t, call(t, no, "delete_file", rargs(map[string]any{"movie_file_id": 11, "confirm": true})), CodeInsufficientScope)
 	no = r.sessionWith(t, r.auth.tokenScope(t, "radarrdelete", resource, time.Hour, "sonarr:read sonarr:write radarr:read radarr:write radarr:delete offline_access"))
 	wantCode(t, call(t, no, "delete_file", map[string]any{"app": "sonarr", "episode_file_id": fid, "confirm": true}), CodeInsufficientScope)
 	noWrites(t, r, f)
+}
+
+// A confirm deletes the previewed file or nothing: when Radarr has imported
+// another file for the movie since the preview, the old id is unknown and
+// the new file stays.
+func TestRadarrDeleteFileNotAnotherFile(t *testing.T) {
+	r, f, _ := rwRig(t, nil)
+	cs := r.session(t)
+	structured(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_file_id": 11})))
+	f.ReplaceFile(1, 99)
+	wantCode(t, call(t, cs, "delete_file", rargs(map[string]any{"movie_file_id": 11, "confirm": true})), CodeNotFound)
+	noWrites(t, r, f)
+	if m := structured(t, call(t, cs, "get_movie", map[string]any{"movie_id": 1})); m["has_file"] != true || m["file"].(map[string]any)["movie_file_id"] != float64(99) {
+		t.Fatalf("the new file is gone: %v", m)
+	}
+}
+
+// A file that holds two episodes, one monitored and one not: with the
+// unmonitor setting off nothing stopped being monitored, and the answer
+// says so; with it on, the monitored one stopped.
+func TestDeleteFileDoubleEpisode(t *testing.T) {
+	for _, auto := range []bool{false, true} {
+		r, _ := writeRig(t, nil)
+		cs := r.session(t)
+		fid, eid := fileOf(t, cs, nil, 0)
+		r.fake.SetMediaManagement("", auto)
+		r.fake.ShareFile(eid, eid+1, false)
+		prev := structured(t, call(t, cs, "delete_file", map[string]any{"episode_file_id": fid}))
+		if eps := prev["episodes"].([]any); len(eps) != 2 || !strings.Contains(prev["question"].(string), "S01E01, S01E02") || (prev["unmonitors"] == true) != auto {
+			t.Fatalf("auto %v preview: %v", auto, prev)
+		}
+		done := structured(t, call(t, cs, "delete_file", map[string]any{"episode_file_id": fid, "confirm": true}))
+		eps := done["episodes"].([]any)
+		first, second := eps[0].(map[string]any)["monitored"], eps[1].(map[string]any)["monitored"]
+		note := done["note"].(string)
+		if auto {
+			if done["monitored"] != false || first != false || second != false || !strings.Contains(note, "stopped monitoring") {
+				t.Fatalf("auto on: %v", done)
+			}
+		} else if done["monitored"] != true || first != true || second != false || !strings.HasPrefix(note, "Monitored as before") {
+			t.Fatalf("auto off: %v", done)
+		}
+		for _, id := range []int{eid, eid + 1} {
+			if hasFile, _ := r.fake.EpisodeState(id); hasFile {
+				t.Fatalf("auto %v: episode %d kept its file", auto, id)
+			}
+		}
+	}
+}
+
+// On a Radarr-only server the tool takes the movie file's id and no
+// episode file id.
+func TestRadarrOnlyDeleteFileSchema(t *testing.T) {
+	f, add := withRadarr(t)
+	r, _ := writeRig(t, func(o *Options) { add(o); o.Sonarr = nil })
+	cs := r.sessionWith(t, r.auth.tokenScope(t, "radarr", resource, time.Hour, "radarr:read radarr:write radarr:delete"))
+	res, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, tl := range res.Tools {
+		if tl.Name != "delete_file" {
+			continue
+		}
+		found = true
+		b, _ := json.Marshal(tl.InputSchema)
+		var s struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+			Required   []string                   `json:"required"`
+		}
+		if err := json.Unmarshal(b, &s); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.Properties["episode_file_id"]; ok || s.Properties["movie_file_id"] == nil || !slices.Equal(s.Required, []string{"movie_file_id"}) {
+			t.Fatalf("schema: %s", b)
+		}
+	}
+	if !found {
+		t.Fatal("delete_file is not offered")
+	}
+	// And it works without app.
+	done := structured(t, call(t, cs, "delete_file", map[string]any{"movie_file_id": 11, "confirm": true}))
+	if done["deleted"] != true || done["app"] != "radarr" {
+		t.Fatalf("delete: %v", done)
+	}
+	onlyWrite(t, f, "DELETE", "/moviefile/11")
 }

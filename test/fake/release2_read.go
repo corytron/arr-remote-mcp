@@ -115,6 +115,9 @@ func fileIDOf(e *episode) int {
 	if !e.HasFile {
 		return 0
 	}
+	if e.FileOf > 0 {
+		return 5000 + e.FileOf
+	}
 	return 5000 + e.ID
 }
 
