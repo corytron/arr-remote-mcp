@@ -9,6 +9,10 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+## 2.0 beta 10 (2026-12-20)
+
+One new tool for servers with deleting on, `delete_file` (#103): Claude can delete one episode file, or a movie's file, and keep the series or movie. It asks the same "Are you sure?" question first, and says whether the file is gone for good and whether the app stops monitoring the episode. Nothing to change in the configuration; start a new chat to see the tool.
+
 ### Added
 - **`delete_file` (#103).** With deleting on, Claude can delete one episode file, or with Radarr a movie's file, and keep the series or movie: for a bad copy that should be replaced. It asks the same plain "Are you sure?" as `delete_series`, and the question says whether the file is deleted for good and whether the app will then stop monitoring the episode ("Unmonitor Deleted Episodes"), in which case it would not fetch a new copy by itself. Needs `ARR_MCP_ENABLE_DELETE=true` and the Delete box ticked when connecting; a connection that already has it needs nothing new. Start a new chat to see the tool.
 
