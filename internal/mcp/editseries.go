@@ -16,7 +16,7 @@ import (
 
 // EditSeriesIn is the edit_series input.
 type EditSeriesIn struct {
-	SeriesID       int    `json:"series_id" jsonschema:"the series id from list_series"`
+	SeriesID       int    `json:"series_id" jsonschema:"from list_series"`
 	SeriesType     string `json:"series_type,omitempty" jsonschema:"standard, daily or anime"`
 	QualityProfile string `json:"quality_profile,omitempty" jsonschema:"profile name or id"`
 	SeasonFolder   *bool  `json:"season_folder,omitempty" jsonschema:"use season folders"`

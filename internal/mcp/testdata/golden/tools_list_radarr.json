@@ -1683,7 +1683,7 @@
       "additionalProperties": false,
       "properties": {
         "movie_id": {
-          "description": "the movie id from list_movies or lookup_movie",
+          "description": "from list_movies or lookup_movie",
           "type": "integer"
         }
       },

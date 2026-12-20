@@ -1,0 +1,23 @@
+{
+  "app": "sonarr",
+  "confirmed": false,
+  "episode_file_id": 5103,
+  "episodes": [
+    {
+      "episode_id": 103,
+      "episode_number": 1,
+      "monitored": true,
+      "season_number": 1,
+      "title": "Episode 1"
+    }
+  ],
+  "quality": "WEBDL-1080p",
+  "question": "Are you sure you want to delete the file of \"The Quiet Harbor\" S01E01 from Sonarr? The file Season 01/Episode S01E01.mkv (1.0 GiB) is deleted permanently.",
+  "recycle_bin": "not set",
+  "relative_path": "Season 01/Episode S01E01.mkv",
+  "series_id": 1,
+  "size_bytes": 1073741825,
+  "title": "The Quiet Harbor",
+  "warning": "the file will be permanently deleted",
+  "year": 2019
+}

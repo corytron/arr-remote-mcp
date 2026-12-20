@@ -9,6 +9,12 @@ from the entry that matches its tag (`tools/changelog`, design §9.3).
 
 ## Unreleased
 
+### Added
+- **`delete_file` (#103).** With deleting on, Claude can delete one episode file, or with Radarr a movie's file, and keep the series or movie: for a bad copy that should be replaced. It asks the same plain "Are you sure?" as `delete_series`, and the question says whether the file is deleted for good and whether the app will then stop monitoring the episode ("Unmonitor Deleted Episodes"), in which case it would not fetch a new copy by itself. Needs `ARR_MCP_ENABLE_DELETE=true` and the Delete box ticked when connecting; a connection that already has it needs nothing new. Start a new chat to see the tool.
+
+### Changed
+- **Shorter input descriptions (#103).** Some tool inputs repeated what their tool's description already says; those texts are shorter, so the tool list stays within its size limit. No behaviour changes.
+
 ## 2.0 beta 9 (2026-12-18)
 
 One new read tool, `list_profilarr_jobs` (#99): Claude can say what Profilarr's queued jobs are, and which jobs finished or failed lately. Nothing to change in the configuration; start a new chat to see the tool.

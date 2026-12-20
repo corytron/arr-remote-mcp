@@ -22,7 +22,7 @@ import (
 // RemoveFromQueueIn is the remove_from_queue input.
 type RemoveFromQueueIn struct {
 	AppArg
-	DownloadID       string   `json:"download_id,omitempty" jsonschema:"the download_id from list_queue"`
+	DownloadID       string   `json:"download_id,omitempty" jsonschema:"from list_queue"`
 	DownloadIDs      []string `json:"download_ids,omitempty" jsonschema:"1 to 20 distinct download_ids instead of download_id"`
 	RemoveFromClient *bool    `json:"remove_from_client,omitempty" jsonschema:"also delete the download and its files in the download client; default true"`
 	Blocklist        bool     `json:"blocklist,omitempty" jsonschema:"also blocklist the release; default false"`
@@ -292,9 +292,9 @@ func (w *writes) removeFromQueueBatch(ctx context.Context, req *sdk.CallToolRequ
 // MarkFailedIn is the mark_failed input.
 type MarkFailedIn struct {
 	AppArg
-	HistoryID int  `json:"history_id" jsonschema:"the history_id of a grabbed event, from get_history"`
+	HistoryID int  `json:"history_id" jsonschema:"a grabbed event, from get_history"`
 	MovieID   *int `json:"movie_id,omitempty" jsonschema:"Radarr: the event's movie_id as get_history shows it"`
-	SeriesID  *int `json:"series_id,omitempty" jsonschema:"the event's series_id as get_history shows it: narrows the search, so an old event is found fast"`
+	SeriesID  *int `json:"series_id,omitempty" jsonschema:"the event's series_id as get_history shows it"`
 	Confirm   bool `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 
@@ -385,7 +385,7 @@ type RemoveBlocklistIn struct {
 	AppArg
 	BlocklistID int  `json:"blocklist_id" jsonschema:"the blocklist_id from list_blocklist"`
 	MovieID     *int `json:"movie_id,omitempty" jsonschema:"Radarr: the item's movie_id as list_blocklist shows it"`
-	SeriesID    *int `json:"series_id,omitempty" jsonschema:"the item's series_id as list_blocklist shows it: narrows the search, so an old item is found fast"`
+	SeriesID    *int `json:"series_id,omitempty" jsonschema:"the item's series_id as list_blocklist shows it"`
 	Confirm     bool `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
 }
 

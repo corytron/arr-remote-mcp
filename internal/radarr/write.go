@@ -163,6 +163,17 @@ func (c *Client) AddMovie(ctx context.Context, r AddMovieRequest) (Movie, error)
 	return out, err
 }
 
+// DeleteMovieFile is DELETE /moviefile/{id}: Radarr moves the file to the
+// recycle bin when one is set and deletes it otherwise, then detaches it
+// from its movie (and unmonitors the movie when "Unmonitor Deleted Movies"
+// is on).
+func (c *Client) DeleteMovieFile(ctx context.Context, id int) error {
+	if id <= 0 {
+		return errors.New("radarr: movie file id must be positive")
+	}
+	return c.Do(ctx, http.MethodDelete, "/moviefile/"+strconv.Itoa(id), nil, nil, nil, RequestTimeout)
+}
+
 // DeleteMovie is DELETE /movie/{id}. With deleteFiles Radarr removes the
 // movie folder (to the recycle bin when one is set); with addImportExclusion
 // it also keeps the movie from coming back through an import list.

@@ -42,6 +42,8 @@ type Radarr struct {
 	ProwlarrSynced []int
 	// RecycleBin is the path GET /config/mediamanagement reports ("" = none).
 	RecycleBin string
+	// AutoUnmonitor is "Unmonitor Deleted Movies".
+	AutoUnmonitor bool
 
 	movies      []*rdMovie
 	collections []*rdCollection

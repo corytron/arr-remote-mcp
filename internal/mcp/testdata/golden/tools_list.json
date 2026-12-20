@@ -297,7 +297,7 @@
           ]
         },
         "series_id": {
-          "description": "the series id from list_series",
+          "description": "from list_series",
           "type": "integer"
         }
       },
@@ -2419,7 +2419,7 @@
       "additionalProperties": false,
       "properties": {
         "series_id": {
-          "description": "the series id from list_series or lookup_series",
+          "description": "from list_series or lookup_series",
           "type": "integer"
         }
       },

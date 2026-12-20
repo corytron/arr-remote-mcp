@@ -50,6 +50,7 @@ func (s *Radarr) registerWrites(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v3/movie/lookup/tmdb", s.lookupTMDB)
 	mux.HandleFunc("POST /api/v3/movie", s.addMovie)
 	mux.HandleFunc("DELETE /api/v3/movie/{id}", s.deleteMovie)
+	mux.HandleFunc("DELETE /api/v3/moviefile/{id}", s.deleteMovieFile)
 	mux.HandleFunc("PUT /api/v3/movie/editor", s.movieEditor)
 	mux.HandleFunc("PUT /api/v3/collection", s.collectionEditor)
 	mux.HandleFunc("POST /api/v3/command", s.postCommand)
@@ -300,6 +301,24 @@ func (s *Radarr) deleteMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.movies = slices.Delete(s.movies, i, i+1)
+	w.WriteHeader(http.StatusOK)
+}
+
+// deleteMovieFile is DELETE /moviefile/{id}: the movie stays, loses its file
+// and, with "Unmonitor Deleted Movies" on, is no longer monitored.
+func (s *Radarr) deleteMovieFile(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	i := slices.IndexFunc(s.movies, func(m *rdMovie) bool { return m.File != nil && m.File.ID == id })
+	if i < 0 {
+		rdNotFound(w)
+		return
+	}
+	s.movies[i].File = nil
+	if s.AutoUnmonitor {
+		s.movies[i].Monitored = false
+	}
 	w.WriteHeader(http.StatusOK)
 }
 

@@ -51,7 +51,7 @@ var toolApps = map[string][]string{
 	"set_monitored": {AppSonarr, AppRadarr}, "rename_files": {AppSonarr, AppRadarr},
 	"search_releases": {AppSonarr, AppRadarr}, "grab_release": {AppSonarr, AppRadarr},
 	"remove_from_queue": {AppSonarr, AppRadarr}, "mark_failed": {AppSonarr, AppRadarr},
-	"remove_blocklist": {AppSonarr, AppRadarr},
+	"remove_blocklist": {AppSonarr, AppRadarr}, "delete_file": {AppSonarr, AppRadarr},
 	// Radarr only (multi-app.md §5.2).
 	"list_movies": {AppRadarr}, "get_movie": {AppRadarr}, "lookup_movie": {AppRadarr}, "list_collections": {AppRadarr},
 	"add_movie": {AppRadarr}, "edit_movie": {AppRadarr}, "delete_movie": {AppRadarr},
@@ -202,6 +202,7 @@ var soleRequired = map[string]map[string][]string{
 	"set_monitored":   {AppSonarr: {"series_id"}},
 	"rename_files":    {AppSonarr: {"series_id"}, AppRadarr: {"movie_id"}},
 	"search_releases": {AppRadarr: {"movie_id"}},
+	"delete_file":     {AppSonarr: {"episode_file_id"}, AppRadarr: {"movie_id"}},
 }
 
 // toolText is a tool's title and description here: its Sonarr text on a
@@ -229,7 +230,7 @@ func (a appSet) needOwner(app string, given bool, owner, from string) *toolError
 var idApp = map[string]string{
 	"series_id": AppSonarr, "episode_id": AppSonarr, "season_number": AppSonarr,
 	"episode_ids": AppSonarr, "season_numbers": AppSonarr, "episode_numbers": AppSonarr,
-	"release_type": AppSonarr, "monitor_new_items": AppSonarr,
+	"release_type": AppSonarr, "monitor_new_items": AppSonarr, "episode_file_id": AppSonarr,
 	"indexer_id": AppProwlarr, "failed_only": AppProwlarr,
 	"movie_id": AppRadarr, "movie_ids": AppRadarr, "collection_id": AppRadarr,
 }

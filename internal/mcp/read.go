@@ -323,7 +323,7 @@ type SeasonOut struct {
 
 // SeriesIn names one series.
 type SeriesIn struct {
-	SeriesID int `json:"series_id" jsonschema:"the series id from list_series or lookup_series"`
+	SeriesID int `json:"series_id" jsonschema:"from list_series or lookup_series"`
 }
 
 // GetSeriesOut is the get_series output.

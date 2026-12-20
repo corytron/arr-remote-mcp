@@ -1,0 +1,14 @@
+{
+  "app": "radarr",
+  "confirmed": true,
+  "deleted": true,
+  "episodes": [],
+  "monitored": true,
+  "movie_id": 1,
+  "note": "Still monitored: Radarr takes a new copy when one comes up. It does not search by itself; search_releases or run_command can.",
+  "quality": "Bluray-1080p",
+  "relative_path": "The Lighthouse Letters (2019).mkv",
+  "size_bytes": 8589934592,
+  "title": "The Lighthouse Letters",
+  "year": 2019
+}

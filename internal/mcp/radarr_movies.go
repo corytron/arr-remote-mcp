@@ -168,7 +168,7 @@ func (r *reads) listMovies(ctx context.Context, _ *sdk.CallToolRequest, in ListM
 
 // MovieIn names one movie.
 type MovieIn struct {
-	MovieID int `json:"movie_id" jsonschema:"the movie id from list_movies or lookup_movie"`
+	MovieID int `json:"movie_id" jsonschema:"from list_movies or lookup_movie"`
 }
 
 // MovieFileOut is the file of a movie.

@@ -291,4 +291,7 @@ type Command struct {
 // MediaManagement is the part of GET /config/mediamanagement we read.
 type MediaManagement struct {
 	RecycleBin string `json:"recycleBin"`
+	// AutoUnmonitor is "Unmonitor Deleted Episodes": an episode whose file
+	// is deleted by hand stops being monitored.
+	AutoUnmonitor bool `json:"autoUnmonitorPreviouslyDownloadedEpisodes"`
 }
