@@ -60,8 +60,10 @@ type Server struct {
 	nextID     int
 	lookup     []lookupSeries
 	recycleBin string
-	renames    []renameItem // files whose name differs from the naming scheme
-	rel        releaseState
+	// autoUnmonitor is "Unmonitor Deleted Episodes".
+	autoUnmonitor bool
+	renames       []renameItem // files whose name differs from the naming scheme
+	rel           releaseState
 
 	// Requests records "METHOD /path" of every authorized request.
 	Requests []string
@@ -104,6 +106,7 @@ type episode struct {
 	HasFile                      bool
 	Aired                        bool
 	Unmon                        bool // not monitored
+	FileOf                       int  // the episode whose file this one shares; 0 = its own
 }
 
 type queueItem struct {
@@ -178,6 +181,7 @@ func New() *Server {
 	mux.HandleFunc("GET /api/v3/series/{id}", s.getSeries)
 	mux.HandleFunc("POST /api/v3/series", s.addSeries)
 	mux.HandleFunc("DELETE /api/v3/series/{id}", s.deleteSeries)
+	s.registerEpisodeFile(mux)
 	mux.HandleFunc("GET /api/v3/episode", s.listEpisodes)
 	mux.HandleFunc("GET /api/v3/qualityprofile", s.static(qualityProfiles))
 	mux.HandleFunc("GET /api/v3/qualitydefinition", s.static(qualityDefinitions))
@@ -397,7 +401,7 @@ func (s *Server) systemStatus(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) mediaManagement(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.writeJSON(w, map[string]any{"recycleBin": s.recycleBin, "recycleBinCleanupDays": 7, "autoUnmonitorPreviouslyDownloadedEpisodes": false})
+	s.writeJSON(w, map[string]any{"recycleBin": s.recycleBin, "recycleBinCleanupDays": 7, "autoUnmonitorPreviouslyDownloadedEpisodes": s.autoUnmonitor})
 }
 
 // ---- series ----
@@ -621,6 +625,14 @@ func (s *Server) listEpisodes(w http.ResponseWriter, r *http.Request) {
 		season, _ = strconv.Atoi(r.URL.Query().Get("seasonNumber"))
 	}
 	out := []map[string]any{}
+	if fid, err := strconv.Atoi(r.URL.Query().Get("episodeFileId")); err == nil {
+		// ?episodeFileId=: the episodes of one file, whatever the series.
+		for _, e := range s.episodesOfFile(fid) {
+			out = append(out, s.epJSON(e))
+		}
+		s.writeJSON(w, out)
+		return
+	}
 	for _, e := range s.episodes {
 		if e.SeriesID == sid && (!hasSeason || e.Season == season) {
 			out = append(out, s.epJSON(e))

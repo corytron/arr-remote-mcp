@@ -52,6 +52,14 @@ Paths below are relative to `src/` on `main` unless a branch is named.
 - `DELETE /api/v3/series/{id}?deleteFiles=<bool>&addImportListExclusion=<bool>` (`SeriesController.DeleteSeries`). With `deleteFiles=true` Sonarr deletes the series folder: to the recycle bin when one is set (Settings → Media Management), otherwise permanently. The call returns at once. Deleting the files runs in the request on Sonarr 4 and 5.
 - The preview gets everything it shows from `GET /series/{id}`: `path`, `statistics.sizeOnDisk` and `statistics.episodeFileCount`. Whether a recycle bin is set comes from `GET /api/v3/config/mediamanagement` (`recycleBin`, a path or empty), which the preview reports so the "Are you sure?" can say whether deleted files are recoverable.
 
+**Deleting one file (#103), read in the source (`develop`) and by read-only `GET`s on a real Sonarr 5 and Radarr 7:**
+- `DELETE /api/v3/episodefile/{id}` (`EpisodeFileController.DeleteEpisodeFile`); an unknown id is 404, "Episode file not found". `MediaFileDeletionService.DeleteEpisodeFile` refuses with 409 when the series' root folder is missing or empty, moves the file to the recycle bin when one is set and deletes it otherwise, then removes the file record even when the file was already gone from disk. A bulk form, `DELETE /episodefile/bulk`, exists and is not used.
+- **A manual delete can unmonitor.** `EpisodeService.Handle(EpisodeFileDeletedEvent)` clears the file from its episodes and, for a manual delete with `autoUnmonitorPreviouslyDownloadedEpisodes` on ("Unmonitor Deleted Episodes" in Settings → Media Management, part of `GET /config/mediamanagement`), sets them unmonitored. Sonarr's own delete button goes the same way. The real Sonarr had it on, with no recycle bin.
+- `GET /episodefile/{id}` answers one file (`seriesId`, `seasonNumber`, `relativePath`, `size`, `quality`); `GET /episode?episodeFileId=` its episodes, one or several.
+- Radarr: `DELETE /api/v3/moviefile/{id}` (`MovieFileController.DeleteMovieFile`), 404 for an unknown id, the same root-folder refusals and recycle bin; `MovieService.Handle(MovieFileDeletedEvent)` unmonitors the movie when `autoUnmonitorPreviouslyDownloadedMovies` is on. A movie's file id is `movieFile.id` of `GET /movie/{id}`, and `GET /moviefile/{id}` answers the file with its `movieId`.
+- Neither delete starts a search or adds to the blocklist.
+- The tool's preview was run through the server against both real apps with a transport that refuses anything but `GET` (2026-12-20): four `GET`s for an episode file, three for a movie. No delete was sent to a real app.
+
 ## 5. Health and what Sonarr connects to
 
 - `GET /api/v3/health` → `HealthResource[]`: `{source, type, message, wikiUrl}`. `type` is `ok`, `notice`, `warning` or `error`, and `source` is the check's class name.

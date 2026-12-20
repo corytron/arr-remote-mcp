@@ -66,7 +66,7 @@ func run(out string) error {
 			"AnyOptional": true,
 			"Apps": []app{{Title: "Sonarr", Scopes: []scope{{oauth.ScopeRead, "Read your Sonarr library, queue and health"}}, Optional: []opt{
 				{oauth.ScopeWrite, "Add series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files", "allow_write", "i-refresh", "Lets Claude add series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first. You can revoke this any time on Connected apps.", true},
-				{oauth.ScopeDelete, "Delete series (and, when asked, their files)", "allow_delete", "i-trash", "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk. You can revoke this any time on Connected apps.", false},
+				{oauth.ScopeDelete, "Delete series (and, when asked, their files)", "allow_delete", "i-trash", "Lets Claude delete a series, or one episode file, that you name, after asking you \"Are you sure?\". With files, this removes them from disk. You can revoke this any time on Connected apps.", false},
 			}}, {Title: "Radarr", Scopes: []scope{{oauth.Scope("radarr", "read"), "Read your Radarr library, queue and health"}}}},
 			"Fields": map[string]string{"client_id": "https://claude.ai/oauth/mcp-oauth-client-metadata", "state": "s"},
 		}, false, nil},

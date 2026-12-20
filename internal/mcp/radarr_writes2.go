@@ -563,7 +563,7 @@ func (w *radarrWrites) addMovie(ctx context.Context, req *sdk.CallToolRequest, i
 
 // EditMovieIn is the edit_movie input.
 type EditMovieIn struct {
-	MovieID             int    `json:"movie_id" jsonschema:"the movie id from list_movies"`
+	MovieID             int    `json:"movie_id" jsonschema:"from list_movies"`
 	QualityProfile      string `json:"quality_profile,omitempty" jsonschema:"profile name or id"`
 	MinimumAvailability string `json:"minimum_availability,omitempty" jsonschema:"tba, announced, in_cinemas or released"`
 	Confirm             bool   `json:"confirm,omitempty" jsonschema:"true: apply, only after the user agreed to the preview; otherwise preview only"`
@@ -686,10 +686,10 @@ func (w *radarrWrites) editMovie(ctx context.Context, req *sdk.CallToolRequest, 
 
 // DeleteMovieIn is the delete_movie input.
 type DeleteMovieIn struct {
-	MovieID            int  `json:"movie_id" jsonschema:"the movie id from list_movies"`
-	DeleteFiles        bool `json:"delete_files,omitempty" jsonschema:"also delete the movie folder and its file (to the recycle bin if one is set, otherwise permanently)"`
+	MovieID            int  `json:"movie_id" jsonschema:"from list_movies"`
+	DeleteFiles        bool `json:"delete_files,omitempty" jsonschema:"also delete the movie folder and its file"`
 	AddImportExclusion bool `json:"add_import_exclusion,omitempty" jsonschema:"stop Radarr's import lists from adding the movie again"`
-	Confirm            bool `json:"confirm,omitempty" jsonschema:"false or absent: preview and question only; true: delete, only after the user said yes to the question"`
+	Confirm            bool `json:"confirm,omitempty" jsonschema:"true: delete, only after the user said yes to the question; otherwise preview only"`
 }
 
 // DeleteMovieOut is the delete_movie output.

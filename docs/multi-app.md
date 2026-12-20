@@ -56,7 +56,7 @@ Rules:
 |---|---|---|
 | `<app>:read` | that app's read tools | always, for each configured app |
 | `<app>:write` | that app's writes except deletes | when writes are on |
-| `sonarr:delete`, `radarr:delete` | `delete_series`, `delete_movie` | only when deleting is on |
+| `sonarr:delete`, `radarr:delete` | `delete_series`, `delete_movie`, and each app's side of `delete_file` | only when deleting is on |
 | `offline_access` | refresh tokens | always |
 
 - The MCP endpoint needs a token with at least one `<app>:read`. The 401 challenge and the resource metadata list the read scope of every configured app, in place of today's `sonarr:read`.
@@ -79,7 +79,7 @@ Rules:
 - Locks gain the app: every lock key starts with its app (`sonarr:series:<id>`, `sonarr:download:<id>`, `sonarr:history:<id>`, `sonarr:blocklist:<id>`, `sonarr:command:<name>`, `sonarr:folder:<path>`, `sonarr:release:<key>`, `sonarr:tvdb:<id>`, and the same kinds under `radarr:` with `movie` and `tmdb`). A release key is made from the app as well as the release, and each app keeps its own store, so a key used with another app is `release_expired`.
 - Every rule of [design.md](design.md) §5.1 holds for every app: structured output with a schema, snake_case, lists never null, sizes in bytes, RFC 3339 UTC times, untrusted text sanitized and labelled, no maps in any schema (#53), writes preview first and act on `confirm: true`.
 
-### 5.2 The list (53 tools with every app and every write on)
+### 5.2 The list (54 tools with every app and every write on)
 
 **Across apps (1):**
 
@@ -87,7 +87,7 @@ Rules:
 |---|---|
 | `get_overview` | One call for "what is going on", with one section per configured app **that the token holds `<app>:read` for**. Apps that are configured but not granted are named in `not_granted[]` and nothing else about them is returned. Sonarr as today. Radarr: health counts, queue and stuck counts, missing and cutoff totals, upcoming releases. Prowlarr: indexers up, failing and disabled. Bazarr: wanted counts, provider and job counts. Profilarr: sync state per app, last pull. A section that fails is reported in place and does not fail the call |
 
-**Shared by Sonarr and Radarr (20), each with `app`:**
+**Shared by Sonarr and Radarr (21), each with `app`:**
 
 | Tool | Radarr differences |
 |---|---|
@@ -103,6 +103,7 @@ Rules:
 | `parse_release` | Returns the movie match, year and edition |
 | `search_releases`, `grab_release` | `movie_id` only. Release keys are per app (D17) |
 | `rename_files` | No season scope |
+| `delete_file` | Added after step 6 (#103, design.md §5.3, D35). `movie_file_id` (shown by `get_movie`) in place of `episode_file_id`. Needs the app's delete scope |
 | `set_monitored` | A movie, or a collection with `collection_id`. Monitoring a collection makes Radarr add every movie of it that is missing from the library: the preview lists them (at most 50, with the total) and the confirmed answer repeats that total. Radarr adds them itself afterwards; the server does not, and does not wait for it (design.md D29) |
 
 **Sonarr only (7):** `list_series`, `get_series`, `lookup_series`, `get_episodes`, `add_series`, `edit_series`, `delete_series`. Unchanged.
@@ -174,7 +175,7 @@ A value for another app's input is `invalid_input`. Each tool checks `<app>:read
 
 Today's list is 28 tools in 23 KB. The budget for all five apps with every write on is **48 KB** of descriptions plus input schemas, held by the same test (design.md §8). Each build step states its measured size, and a step that would pass the budget trims texts first. A deployment pays only for the apps it configures: Sonarr alone stays near today's size.
 
-Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB). Step 3 (#74), with Radarr's writes: 35 tools, 32.7 KB; Sonarr alone 28 tools, 24.3 KB. Step 4 (#75), with Bazarr: 43 tools, 37.7 KB (Bazarr's eight tools are 5.0 KB); the two-app list is unchanged. Step 5 (#76), with Profilarr: 46 tools, 39.0 KB (Profilarr's three tools are 1.3 KB). Step 6 (#77), all five apps: 52 tools, 42.3 KB (Prowlarr's six own tools are 2.8 KB). With `list_profilarr_jobs` (#99): 53 tools, 42.9 KB.
+Measured: step 2 (#69), Sonarr and Radarr reads with Sonarr's writes on: 32 tools, 27.5 KB. Sonarr alone: 28 tools, 23.9 KB (the `app` argument added 0.3 KB). Step 3 (#74), with Radarr's writes: 35 tools, 32.7 KB; Sonarr alone 28 tools, 24.3 KB. Step 4 (#75), with Bazarr: 43 tools, 37.7 KB (Bazarr's eight tools are 5.0 KB); the two-app list is unchanged. Step 5 (#76), with Profilarr: 46 tools, 39.0 KB (Profilarr's three tools are 1.3 KB). Step 6 (#77), all five apps: 52 tools, 42.3 KB (Prowlarr's six own tools are 2.8 KB). With `list_profilarr_jobs` (#99): 53 tools, 42.9 KB. With `delete_file` (#103): 54 tools, 43.3 KB; Sonarr and Radarr 36 tools, 33.2 KB; Sonarr alone 29 tools, 24.5 KB, after shortening input texts that repeated their tool's description.
 
 ## 6. Per-app rules
 

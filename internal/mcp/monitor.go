@@ -45,7 +45,7 @@ func unknownSeries(id int) error {
 // SetMonitoredIn is the set_monitored input.
 type SetMonitoredIn struct {
 	AppArg
-	SeriesID        int    `json:"series_id,omitempty" jsonschema:"the series id from list_series"`
+	SeriesID        int    `json:"series_id,omitempty" jsonschema:"from list_series"`
 	MovieID         int    `json:"movie_id,omitempty" jsonschema:"Radarr: the movie id from list_movies"`
 	CollectionID    int    `json:"collection_id,omitempty" jsonschema:"Radarr: a collection id from list_collections, instead of movie_id"`
 	Monitored       bool   `json:"monitored" jsonschema:"true to monitor the target, false to stop monitoring it"`
@@ -289,7 +289,7 @@ func (w *writes) setMonitored(ctx context.Context, req *sdk.CallToolRequest, in 
 // RenameFilesIn is the rename_files input.
 type RenameFilesIn struct {
 	AppArg
-	SeriesID     int    `json:"series_id,omitempty" jsonschema:"the series id from list_series"`
+	SeriesID     int    `json:"series_id,omitempty" jsonschema:"from list_series"`
 	MovieID      int    `json:"movie_id,omitempty" jsonschema:"Radarr: the movie id from list_movies"`
 	SeasonNumber *int   `json:"season_number,omitempty" jsonschema:"only this season's files; omit for the whole series"`
 	PlanID       string `json:"plan_id,omitempty" jsonschema:"required with confirm: the plan_id of the preview the user agreed to"`
@@ -453,7 +453,7 @@ func (t *writeTools) registerMonitor(srv *sdk.Server) {
 	}
 	a := t.apps
 	title, d := a.toolText("set_monitored", "Monitor or unmonitor",
-		"Change what Sonarr monitors, only as the user asked. Exactly one target: the series (neither list), seasons (season_numbers) or episodes (episode_ids). monitor_new_items (all or none) goes only with the series target. A season's flag does not change its episodes' flags: for those give episode_ids. Without confirm it only previews what differs; show it and confirm only when the user agrees. "+untrustedShort)
+		"Change what Sonarr monitors, only as the user asked. Exactly one target: the series (neither list), seasons (season_numbers) or episodes (episode_ids). A season's flag does not change its episodes' flags: for those give episode_ids. Without confirm it only previews what differs; show it and confirm only when the user agrees. "+untrustedShort)
 	addShared(a, srv, &sdk.Tool{Name: "set_monitored", Title: title, Description: d, Annotations: ann(title)},
 		map[string]handler[SetMonitoredIn, SetMonitoredOut]{AppSonarr: t.s.setMonitored, AppRadarr: t.r.setMonitored})
 	if t.s != nil {

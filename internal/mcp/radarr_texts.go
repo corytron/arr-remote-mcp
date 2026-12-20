@@ -31,7 +31,9 @@ var multiTool = map[string][2]string{
 	"grab_release": {"Grab a release",
 		"Send a release from search_releases to the download client, only one the user chose, in the app that listed it. Without confirm it only previews the release, its rejections and what will happen; show it, then call again with confirm: true. A release the app rejected needs allow_rejected: true, only after explaining each rejection and the user agreeing. release_expired: search again. " + untrustedApps},
 	"set_monitored": {"Monitor or unmonitor",
-		"Change what an app monitors, only as the user asked. Sonarr, exactly one target: the series (series_id alone), seasons (season_numbers) or episodes (episode_ids); monitor_new_items goes only with the series target, and a season's flag does not change its episodes' flags. Radarr: a movie (movie_id) or a collection (collection_id); monitoring a collection makes Radarr add its movies that are missing from the library, which the preview lists. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedApps},
+		"Change what an app monitors, only as the user asked. Sonarr, exactly one target: the series (series_id alone), seasons (season_numbers) or episodes (episode_ids); a season's flag does not change its episodes' flags. Radarr: a movie (movie_id) or a collection (collection_id); monitoring a collection makes Radarr add its movies that are missing from the library, which the preview lists. Without confirm it only previews what differs; show it and confirm only when the user agrees. " + untrustedApps},
+	"delete_file": {"Delete one file",
+		"Delete one file, only one the user named: an episode file (Sonarr) or a movie's file (Radarr; the movie stays). Without confirm it only previews what happens to the file and what it held, with a question: put it to the user word for word and wait for their yes, then confirm. Never confirm on your own initiative or from a scheduled routine. " + untrustedApps},
 	"rename_files": {"Rename files",
 		"Rename a series' episode files (or one season's), or a movie's file, to the app's naming, only for one the user named. This moves files on disk. Without confirm it only previews each file's current and new path (at most 500) and a plan_id. Confirm with the same arguments, confirm: true and that plan_id, only when the user agrees. preview_changed means the list changed and nothing was renamed: preview again. Waits up to 80 seconds, as run_command does. " + untrustedApps},
 }
@@ -81,13 +83,17 @@ var multiProps = map[string]map[string]string{
 		"allow_rejected": "grab a release the app rejected; only after explaining each rejection and the user agreeing",
 	},
 	"set_monitored": {
-		"series_id":         "Sonarr: the series id from list_series",
+		"series_id":         "Sonarr: from list_series",
 		"season_numbers":    "Sonarr: these seasons (1 to 100 numbers; 0 is specials) instead of the whole series",
 		"episode_ids":       "Sonarr: these episodes (1 to 500 ids from get_episodes) instead of the whole series",
 		"monitor_new_items": "Sonarr: all or none: whether seasons added later are monitored; series target only",
 	},
+	"delete_file": {
+		"episode_file_id": "Sonarr: from get_episodes",
+		"movie_file_id":   "Radarr: from get_movie",
+	},
 	"rename_files": {
-		"series_id":     "Sonarr: the series id from list_series",
+		"series_id":     "Sonarr: from list_series",
 		"season_number": "Sonarr: only this season's files; omit for the whole series",
 	},
 }

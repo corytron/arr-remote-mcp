@@ -482,7 +482,7 @@ func (r *reads) getHistory(ctx context.Context, _ *sdk.CallToolRequest, in Histo
 
 // EpisodesIn is the get_episodes input.
 type EpisodesIn struct {
-	SeriesID     int  `json:"series_id" jsonschema:"the series id from list_series"`
+	SeriesID     int  `json:"series_id" jsonschema:"from list_series"`
 	SeasonNumber *int `json:"season_number,omitempty" jsonschema:"only this season (0 is specials)"`
 }
 

@@ -59,6 +59,30 @@ func (c *Client) DeleteSeries(ctx context.Context, id int, deleteFiles, addExclu
 	return c.do(ctx, http.MethodDelete, "/series/"+strconv.Itoa(id), q, nil, nil, RequestTimeout)
 }
 
+// EpisodeFileByID is GET /episodefile/{id}.
+func (c *Client) EpisodeFileByID(ctx context.Context, id int) (EpisodeFile, error) {
+	var out EpisodeFile
+	err := c.get(ctx, "/episodefile/"+strconv.Itoa(id), nil, &out)
+	return out, err
+}
+
+// EpisodesOfFile is GET /episode?episodeFileId=: the episodes one file holds.
+func (c *Client) EpisodesOfFile(ctx context.Context, fileID int) ([]Episode, error) {
+	var out []Episode
+	err := c.get(ctx, "/episode", url.Values{"episodeFileId": {strconv.Itoa(fileID)}}, &out)
+	return out, err
+}
+
+// DeleteEpisodeFile is DELETE /episodefile/{id}: Sonarr moves the file to
+// the recycle bin when one is set and deletes it otherwise, then detaches
+// its episodes (and unmonitors them when "Unmonitor Deleted Episodes" is on).
+func (c *Client) DeleteEpisodeFile(ctx context.Context, id int) error {
+	if id <= 0 {
+		return errors.New("sonarr: episode file id must be positive")
+	}
+	return c.do(ctx, http.MethodDelete, "/episodefile/"+strconv.Itoa(id), nil, nil, nil, RequestTimeout)
+}
+
 // PostCommand is POST /command with body (which must hold "name"). Sonarr
 // returns the queued command, or an identical one already queued or running.
 func (c *Client) PostCommand(ctx context.Context, body map[string]any) (Command, error) {

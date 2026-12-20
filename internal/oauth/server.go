@@ -193,14 +193,14 @@ var appScopes = map[string]appScope{
 		Write:      "Add and edit series, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
 		WriteHelp:  "Lets Claude add and edit series, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first." + revokeHelp,
 		Delete:     "Delete series (and, when asked, their files)",
-		DeleteHelp: "Lets Claude delete a series you name, after asking you \"Are you sure?\". With files, this removes them from disk." + revokeHelp,
+		DeleteHelp: "Lets Claude delete a series, or one episode file, that you name, after asking you \"Are you sure?\". With files, this removes them from disk." + revokeHelp,
 	},
 	"radarr": {
 		Read:       "Read your Radarr library, queue and health",
 		Write:      "Add and edit movies, change monitoring, run searches, grab releases, manage the queue and blocklist, import and rename files",
 		WriteHelp:  "Lets Claude add and edit movies, change monitoring, run searches, grab a release you pick, manage the queue and blocklist, and import or rename files when you ask. It shows you a preview first." + revokeHelp,
 		Delete:     "Delete movies (and, when asked, their files)",
-		DeleteHelp: "Lets Claude delete a movie you name, after asking you \"Are you sure?\". With files, this removes them from disk." + revokeHelp,
+		DeleteHelp: "Lets Claude delete a movie, or only its file, that you name, after asking you \"Are you sure?\". With files, this removes them from disk." + revokeHelp,
 	},
 	"bazarr": {
 		Read:      "Read Bazarr's subtitle state, history and health",

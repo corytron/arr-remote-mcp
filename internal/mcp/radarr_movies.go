@@ -168,11 +168,12 @@ func (r *reads) listMovies(ctx context.Context, _ *sdk.CallToolRequest, in ListM
 
 // MovieIn names one movie.
 type MovieIn struct {
-	MovieID int `json:"movie_id" jsonschema:"the movie id from list_movies or lookup_movie"`
+	MovieID int `json:"movie_id" jsonschema:"from list_movies or lookup_movie"`
 }
 
 // MovieFileOut is the file of a movie.
 type MovieFileOut struct {
+	MovieFileID       int      `json:"movie_file_id"`
 	RelativePath      string   `json:"relative_path" jsonschema:"untrusted text"`
 	SizeBytes         int64    `json:"size_bytes"`
 	Quality           string   `json:"quality"`
@@ -248,7 +249,7 @@ func (r *reads) getMovie(ctx context.Context, _ *sdk.CallToolRequest, in MovieIn
 		}
 	}
 	if f := m.File; f != nil {
-		fo := &MovieFileOut{RelativePath: Sanitize(f.RelativePath), SizeBytes: f.Size, Quality: rQuality(f.Quality), Languages: rLanguages(f.Languages),
+		fo := &MovieFileOut{MovieFileID: f.ID, RelativePath: Sanitize(f.RelativePath), SizeBytes: f.Size, Quality: rQuality(f.Quality), Languages: rLanguages(f.Languages),
 			ReleaseGroup: Sanitize(f.ReleaseGroup), Edition: Sanitize(f.Edition), CustomFormatScore: f.CustomFormatScore,
 			CutoffNotMet: f.QualityCutoffNotMet, DateAdded: sonarrTime(f.DateAdded)}
 		if mi := f.MediaInfo; mi != nil {

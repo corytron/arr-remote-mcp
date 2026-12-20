@@ -303,7 +303,7 @@ func NewServer(o Options) *sdk.Server {
 		instr += "It can have Profilarr pull a linked database, only when the user asks (preview first). "
 	}
 	if o.Delete && len(thing) > 0 {
-		instr += "It can delete " + strings.Join(thing, " or ") + ", only after the user says yes to the preview's question. "
+		instr += "It can delete " + strings.Join(thing, " or ") + ", or one file of it, only after the user says yes to the preview's question. "
 	}
 	s := sdk.NewServer(&sdk.Implementation{Name: "arr-remote-mcp", Title: "Arr", Version: o.Version,
 		WebsiteURL: "https://github.com/corytron/arr-remote-mcp", Icons: serverIcons(o.Resource)}, &sdk.ServerOptions{

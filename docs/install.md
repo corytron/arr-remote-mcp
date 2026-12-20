@@ -44,7 +44,7 @@ arr-remote-mcp is a small server that runs as a container next to your Sonarr. I
 - **Health and quality:** Sonarr's version and health issues, its download clients, indexers, import lists, notifications, root folders and disks, and the quality profiles.
 - **Queue and stuck imports:** the download queue, the downloads Sonarr will not import by itself with its reasons, and what a manual import would do.
 - **Writes (on by default):** add a series, change monitoring, run a scan or search command, search for releases and grab one, import a stuck download with corrections, rename files, and manage the queue and blocklist (remove a download, mark a grab failed, unblock a release). Each has a preview first (commands and release searches excepted), and the consent page has a box for them, ticked by default.
-- **Delete (off by default):** `delete_series`, only if you set `ARR_MCP_ENABLE_DELETE=true`, and then only after a plain "Are you sure?".
+- **Delete (off by default):** `delete_series` and `delete_file` (one episode file), only if you set `ARR_MCP_ENABLE_DELETE=true`, and then only after a plain "Are you sure?".
 
 It speaks **MCP** (Model Context Protocol, the standard way an assistant such as Claude calls tools on another system). Unlike most Sonarr MCP servers, which run on your own computer, this one is a **remote** MCP server: claude.ai's servers reach it over the internet. That is why it has its own sign-in with a **passkey** (a login stored on your phone, laptop or security key, unlocked by your fingerprint, face or PIN; there is no password to steal).
 
@@ -223,7 +223,7 @@ You should now see `arr-remote-mcp` under **Apps > Installed**, first `Deploying
 | `ARR_MCP_PROFILARR_URL`, and `ARR_MCP_PROFILARR_API_KEY` or `ARR_MCP_PROFILARR_API_KEY_FILE` | optional: Profilarr 2.x as the container sees it, and a key made for this server | Adds Profilarr's tools ([Adding Profilarr](#adding-profilarr)). Give both or neither. |
 | `ARR_MCP_PROWLARR_URL`, and `ARR_MCP_PROWLARR_API_KEY` or `ARR_MCP_PROWLARR_API_KEY_FILE` | optional: Prowlarr as the container sees it, and its API key | Adds Prowlarr's tools ([Adding Prowlarr](#adding-prowlarr)). Give both or neither. |
 | `ARR_MCP_ENABLE_WRITES` | `true` (default) | `false` turns off `add_series`, `run_command` and `manual_import` and the `sonarr:write` scope. |
-| `ARR_MCP_ENABLE_DELETE` | `false` (default) | `true` turns on `delete_series` and the `sonarr:delete` scope (Part 8). The log says at start, at WARN, when it is on. |
+| `ARR_MCP_ENABLE_DELETE` | `false` (default) | `true` turns on `delete_series`, `delete_file` and the `sonarr:delete` scope (Part 8). The log says at start, at WARN, when it is on. |
 | `ARR_MCP_TRUSTED_PROXY_HEADER`, `ARR_MCP_TRUSTED_PROXY_CIDRS` | empty for now | Filled in Part 5. |
 | data folder | `<folder>:/data` | The folder from Part 2. |
 
@@ -534,6 +534,7 @@ All 13 tools. The reads need `sonarr:read`; the three writes need `sonarr:write`
 | `run_command` | Runs one allowlisted command and waits for it (up to 80 seconds; a longer one carries on in Sonarr and `get_command` reads it later): `RefreshSeries`, `RescanSeries`, `RssSync`, `DownloadedEpisodesScan`, `MissingEpisodeSearch`, `CutoffUnmetEpisodeSearch`, `SeriesSearch`, `SeasonSearch`, `EpisodeSearch`, `RefreshMonitoredDownloads`, `CheckHealth`. |
 | `manual_import` | Imports the files of a stuck download (or a folder) with corrections. A preview first, then a confirm. See the next section. |
 | `delete_series` | Only with `ARR_MCP_ENABLE_DELETE=true`. A preview, then a plain "Are you sure?". See "The delete guard". |
+| `delete_file` | The same, for one episode file (or a movie's file): the series or movie stays. From 2.0 beta 10. |
 
 Series are always named by their numeric id, which `list_series` and `lookup_series` give.
 
@@ -559,6 +560,11 @@ Every confirmed write is logged at WARN in the server's log, with the tool, the 
 1. Claude first calls it without `confirm`. Nothing is deleted. The preview gives the title, year, path, size on disk, the number of episode files, whether Sonarr's recycle bin is set and, if files would be deleted with no recycle bin, a warning that they will be permanently deleted. It also gives a ready-made "Are you sure?" question.
 2. Claude puts that question to you in the chat, word for word, and waits for your yes. It is told never to confirm on its own initiative, from a scheduled routine, or for a series you did not name.
 3. Only then does it call again with `confirm: true`. It can delete the series entry alone, or the files too when you asked (`delete_files`), and add an import exclusion.
+
+**One file (`delete_file`, from 2.0 beta 10).** The same box and the same guard also let Claude delete a single episode file, or with Radarr a movie's file, and keep the series or movie: for a bad copy that should be replaced. Its question tells you two things:
+
+- whether the file goes to the recycle bin or is deleted for good;
+- whether Sonarr will then **stop monitoring** that episode. It does when "Unmonitor Deleted Episodes" is on (Settings → Media Management), and then it does not fetch a new copy by itself. Claude's answer says what happened, and can turn monitoring back on when you ask.
 
 There is no code to type: the guard is a plain "Are you sure?" and a preview you read (D8). Deleting is logged at WARN with the title, path, size and client. If you never want it, leave the flag off: the tool is then not even offered.
 
@@ -812,7 +818,7 @@ Start with the server's log ([Reading the log](#reading-the-log)). If it keeps r
 - **Profilarr: it can read the state and pull a database, nothing else.** It cannot link, change or delete a database, edit a profile or custom format, push to Sonarr or Radarr, or touch backups.
 - **Bazarr: no upload, delete, sync or translation of a subtitle, no manual pick among candidates, and none of Bazarr's settings.**
 - **No Sonarr settings.** It cannot edit series, quality profiles, indexers, download clients, import lists or Sonarr's UI settings, rename or move files, or run Sonarr updates or backups. Adding a series, running allowlisted commands, importing a stuck download and (when on) deleting a series are the only changes.
-- **No deleting episode files.** `delete_series` removes a series, and its files with it only when you ask; there is no tool to delete a single episode file.
+- **Deleting is one series, one movie or one file at a time.** There is no bulk delete, and a deleted file is not blocklisted or searched for again by the delete itself.
 - **Sonarr v4 and v5 through `/api/v3`.** Sonarr v3 is untested.
 - **The Sonarr API key is full access** and is held by an internet-facing container (see "What Claude can and cannot do").
 - **The edge allow list is only as current as you keep it** (D15). If Anthropic adds addresses, Claude fails until you update the rule.

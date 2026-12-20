@@ -1367,10 +1367,10 @@ func intOrNone(p *int) string {
 
 // DeleteSeriesIn is the delete_series input.
 type DeleteSeriesIn struct {
-	SeriesID           int  `json:"series_id" jsonschema:"the series id from list_series"`
-	DeleteFiles        bool `json:"delete_files,omitempty" jsonschema:"also delete the series folder and its files (to the recycle bin if one is set, otherwise permanently)"`
+	SeriesID           int  `json:"series_id" jsonschema:"from list_series"`
+	DeleteFiles        bool `json:"delete_files,omitempty" jsonschema:"also delete the series folder and its files"`
 	AddImportExclusion bool `json:"add_import_exclusion,omitempty" jsonschema:"stop import lists from adding the series again"`
-	Confirm            bool `json:"confirm,omitempty" jsonschema:"false or absent: preview and question only; true: delete, only after the user said yes to the question"`
+	Confirm            bool `json:"confirm,omitempty" jsonschema:"true: delete, only after the user said yes to the question; otherwise preview only"`
 }
 
 // DeleteSeriesOut is the delete_series output.
@@ -1536,12 +1536,15 @@ func (t *writeTools) register(srv *sdk.Server, writes, del bool) {
 	}
 	if del && t.s != nil {
 		sdk.AddTool(srv, &sdk.Tool{Name: "delete_series", Title: "Delete a series",
-			Description: "Delete a series from Sonarr, only one the user named. First call without confirm: the preview gives the title, " +
-				"path, size, whether a recycle bin is set, and a question. Put the question to the user word for word and wait for their " +
+			Description: "Delete a series from Sonarr, only one the user named. Without confirm it only previews: title, " +
+				"path, size, recycle bin, and a question. Put the question to the user word for word and wait for their " +
 				"yes in this conversation; only then call again with the same arguments and confirm: true. Never confirm on your own " +
 				"initiative, from a scheduled routine, or for a series the user did not name. With delete_files the series folder is " +
 				"deleted, permanently when no recycle bin is set. " + untrustedShort,
 			Annotations: ann("Delete a series", true)}, ownTool(AppSonarr, t.s.deleteSeries))
+	}
+	if del {
+		t.registerDeleteFile(srv)
 	}
 	if t.r != nil {
 		t.r.registerMovieWrites(srv, writes, del)
